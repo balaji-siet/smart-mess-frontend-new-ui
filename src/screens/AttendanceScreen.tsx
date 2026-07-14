@@ -1,0 +1,456 @@
+import React, { useState, useEffect } from 'react';
+import { StyleSheet, Text, View, ScrollView, ActivityIndicator, TextInput, Alert, Platform } from 'react-native';
+import { useAuth } from '../context/AuthContext';
+import axios from 'axios';
+import AnimatedCard from '../components/AnimatedCard';
+import AnimatedButton from '../components/AnimatedButton';
+
+const AttendanceScreen: React.FC = () => {
+  const { apiUrl, user } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState<any>(null);
+  const [searchRoll, setSearchRoll] = useState('');
+  const [searchedRoll, setSearchedRoll] = useState('');
+
+  const fetchAttendance = async (roll?: string) => {
+    const targetRoll = roll || searchRoll;
+    if (user?.role === 'admin' && !targetRoll.trim()) {
+      Alert.alert('Validation Error', 'Please enter a student Roll Number.');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      let url = `${apiUrl}/nfc/attendance/me`;
+      if (user?.role === 'admin') {
+        url = `${apiUrl}/nfc/attendance/student/${targetRoll.trim().toUpperCase()}`;
+      }
+      const res = await axios.get(url);
+      setData(res.data);
+      if (user?.role === 'admin') {
+        setSearchedRoll(targetRoll.trim().toUpperCase());
+      }
+    } catch (err: any) {
+      console.error('Error fetching student attendance:', err);
+      Alert.alert('Search Error', err.response?.data?.error || 'Failed to fetch student attendance.');
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (user?.role !== 'admin') {
+      fetchAttendance();
+    }
+  }, [user]);
+
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#edf96b" />
+      </View>
+    );
+  }
+
+  const history = data?.history || [];
+  const pct = data?.attendance_percentage ?? 0;
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+      
+      {/* Header card styled like the alerts status banner */}
+      <View style={styles.cardHeader}>
+        <View style={styles.headerLeftIcon}>
+          <Text style={styles.headerIconText}>⚡</Text>
+        </View>
+        <View style={styles.headerContent}>
+          <Text style={styles.cardHeaderTitle}>NFC Mess Attendance</Text>
+          <Text style={styles.cardHeaderSubtitle}>
+            {user?.role === 'admin' 
+              ? 'Query check-in status and attendance history of hostel students.' 
+              : 'Tap your NFC-enabled ID card at the entrance to verify entry.'}
+          </Text>
+        </View>
+        <View style={styles.headerIndicator} />
+      </View>
+
+      {/* Supervisor Search Bar */}
+      {user?.role === 'admin' && (
+        <AnimatedCard style={styles.searchCard} delay={50}>
+          <Text style={styles.searchTitle}>Student Lookup</Text>
+          <View style={styles.searchRow}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="e.g. RA1001"
+              placeholderTextColor="#64748b"
+              value={searchRoll}
+              onChangeText={setSearchRoll}
+              autoCapitalize="characters"
+            />
+            <AnimatedButton style={styles.searchBtn} onPress={() => fetchAttendance()}>
+              <Text style={styles.searchBtnText}>Search</Text>
+            </AnimatedButton>
+          </View>
+        </AnimatedCard>
+      )}
+
+      {/* Supervisor Student Info Header */}
+      {user?.role === 'admin' && data && (
+        <View style={styles.studentInfoCard}>
+          <Text style={styles.studentInfoLabel}>Viewing Attendance for:</Text>
+          <Text style={styles.studentInfoName}>{data.student_name}</Text>
+          <Text style={styles.studentInfoRoll}>Roll Number: {searchedRoll}</Text>
+        </View>
+      )}
+
+      {/* Empty State for Supervisor */}
+      {user?.role === 'admin' && !data && (
+        <AnimatedCard style={styles.card} delay={100}>
+          <Text style={styles.emptyText}>
+            No student record selected. Enter a valid student roll number in the search bar above to view their details.
+          </Text>
+        </AnimatedCard>
+      )}
+
+      {data && (
+        <>
+          {/* Stats Grid */}
+          <View style={styles.grid}>
+            {/* Status Card */}
+            <AnimatedCard style={[styles.card, styles.statusCard]} delay={100}>
+              <Text style={styles.cardLabel}>Today's Status</Text>
+              <Text style={[styles.statusText, data?.today_status === 'Present' ? styles.presentText : styles.absentText]}>
+                {data?.today_status || 'Absent'}
+              </Text>
+              {data?.entry_time && (
+                <View style={styles.timeBadge}>
+                  <Text style={styles.timeBadgeText}>⏱️ Entry: {data.entry_time} ({data.meal_type?.toUpperCase()})</Text>
+                </View>
+              )}
+            </AnimatedCard>
+
+            {/* Percentage Circular Ring Card */}
+            <AnimatedCard style={[styles.card, styles.pctCard]} delay={150}>
+              <Text style={styles.cardLabel}>Attendance Rate</Text>
+              <View style={styles.progressCircle}>
+                <Text style={styles.pctText}>{pct}%</Text>
+              </View>
+              <Text style={styles.pctSub}>Reserved vs Attended</Text>
+            </AnimatedCard>
+          </View>
+
+          {/* History List */}
+          <AnimatedCard style={styles.historyCard} delay={200}>
+            <Text style={styles.sectionTitle}>Attendance History</Text>
+            {history.length === 0 ? (
+              <Text style={styles.emptyText}>No attendance records found yet.</Text>
+            ) : (
+              history.map((item: any, idx: number) => (
+                <View key={idx} style={styles.historyRow}>
+                  <View>
+                    <Text style={styles.historyDate}>{item.date}</Text>
+                    <Text style={styles.historyMeal}>{item.meal_type?.toUpperCase()}</Text>
+                  </View>
+                  <View style={[styles.statusBadge, item.status === 'present' ? styles.presentBadge : styles.absentBadge]}>
+                    <Text style={styles.statusBadgeText}>{item.status?.toUpperCase()}</Text>
+                  </View>
+                </View>
+              ))
+            )}
+          </AnimatedCard>
+        </>
+      )}
+      
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  contentContainer: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+    padding: 24,
+    gap: 20,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(237, 249, 107, 0.35)',
+    borderRadius: 24,
+    padding: 16,
+    alignItems: 'center',
+    marginBottom: 10,
+    shadowColor: '#edf96b',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    ...Platform.select({
+      web: {
+        backdropFilter: 'blur(20px) saturate(160%)',
+        webkitBackdropFilter: 'blur(20px) saturate(160%)',
+      }
+    })
+  },
+  headerLeftIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  headerIconText: {
+    fontSize: 18,
+  },
+  headerContent: {
+    flex: 1,
+  },
+  cardHeaderTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#1a1f26',
+    marginBottom: 2,
+  },
+  cardHeaderSubtitle: {
+    fontSize: 11,
+    color: '#4a5568',
+    lineHeight: 15,
+  },
+  headerIndicator: {
+    width: 8,
+    height: 24,
+    borderRadius: 4,
+    backgroundColor: '#1a1f26',
+    marginLeft: 8,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+  },
+  card: {
+    flex: 1,
+    minWidth: 240,
+    backgroundColor: 'rgba(35, 41, 49, 0.45)',
+    borderRadius: 24,
+    padding: 20,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    ...Platform.select({
+      web: {
+        backdropFilter: 'blur(20px) saturate(160%)',
+        webkitBackdropFilter: 'blur(20px) saturate(160%)',
+      }
+    })
+  },
+  statusCard: {
+    borderLeftWidth: 5,
+    borderLeftColor: '#f43f5e',
+  },
+  pctCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardLabel: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    marginBottom: 12,
+    textTransform: 'uppercase',
+  },
+  statusText: {
+    fontSize: 24,
+    fontWeight: '900',
+    marginBottom: 8,
+  },
+  presentText: {
+    color: '#2dd4bf',
+  },
+  absentText: {
+    color: '#f43f5e',
+  },
+  timeBadge: {
+    backgroundColor: '#1a1f26',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    marginTop: 4,
+  },
+  timeBadgeText: {
+    fontSize: 9,
+    color: '#38bdf8',
+    fontWeight: '700',
+  },
+  progressCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 8,
+    borderColor: '#1a1f26',
+    borderTopColor: '#38bdf8',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  pctText: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  pctSub: {
+    fontSize: 10,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  historyCard: {
+    backgroundColor: 'rgba(35, 41, 49, 0.45)',
+    borderRadius: 24,
+    padding: 20,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    marginBottom: 40,
+    ...Platform.select({
+      web: {
+        backdropFilter: 'blur(20px) saturate(160%)',
+        webkitBackdropFilter: 'blur(20px) saturate(160%)',
+      }
+    })
+  },
+  sectionTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    marginBottom: 16,
+  },
+  emptyText: {
+    color: '#64748b',
+    fontSize: 12,
+    textAlign: 'center',
+    marginVertical: 12,
+  },
+  historyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1a1f26',
+  },
+  historyDate: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  historyMeal: {
+    color: '#38bdf8',
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  presentBadge: {
+    backgroundColor: 'rgba(45, 212, 191, 0.15)',
+  },
+  absentBadge: {
+    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+  },
+  statusBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  searchCard: {
+    backgroundColor: 'rgba(35, 41, 49, 0.45)',
+    borderRadius: 24,
+    padding: 20,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    ...Platform.select({
+      web: {
+        backdropFilter: 'blur(20px) saturate(160%)',
+        webkitBackdropFilter: 'blur(20px) saturate(160%)',
+      }
+    })
+  },
+  searchTitle: {
+    color: '#edf96b',
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 12,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  searchInput: {
+    flex: 1,
+    backgroundColor: '#1a1f26',
+    borderWidth: 1,
+    borderColor: '#2e3640',
+    borderRadius: 14,
+    color: '#ffffff',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  searchBtn: {
+    backgroundColor: '#edf96b',
+    borderRadius: 14,
+    paddingHorizontal: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  searchBtnText: {
+    color: '#1a1f26',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  studentInfoCard: {
+    backgroundColor: '#1a1f26',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#2e3640',
+    alignItems: 'center',
+  },
+  studentInfoLabel: {
+    color: '#64748b',
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  studentInfoName: {
+    color: '#edf96b',
+    fontSize: 18,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  studentInfoRoll: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 2,
+    fontWeight: '700',
+  },
+});
+
+export default AttendanceScreen;
