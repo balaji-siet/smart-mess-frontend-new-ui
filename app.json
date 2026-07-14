@@ -24,6 +24,12 @@
       "bundler": "metro",
       "favicon": "./assets/favicon.png"
     },
-    "newArchEnabled": true
+    "newArchEnabled": true,
+    "extra": {
+      "eas": {
+        "projectId": "e49150ca-379d-463e-bfc3-7b44cf21cf09"
+      }
+    },
+    "owner": "bala5139"
   }
 }
