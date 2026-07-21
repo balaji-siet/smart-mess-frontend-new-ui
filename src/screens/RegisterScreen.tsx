@@ -7,7 +7,8 @@ import {
   KeyboardAvoidingView, 
   Platform, 
   ScrollView,
-  ActivityIndicator
+  ActivityIndicator,
+  Alert
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -23,16 +24,25 @@ interface Props {
 
 const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const { register, error, clearError } = useAuth();
+  const [activeTab, setActiveTab] = useState<'Student' | 'Supervisor'>('Student');
   const [name, setName] = useState('');
   const [rollNumber, setRollNumber] = useState('');
   const [department, setDepartment] = useState('');
+  const [hostelBlock, setHostelBlock] = useState('');
+  const [mobileNumber, setMobileNumber] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleRegister = async () => {
-    if (!name.trim() || !rollNumber.trim() || !department.trim() || !email.trim() || !password.trim()) {
-      alert('All fields are required.');
+    // Validation
+    if (!name.trim() || !rollNumber.trim() || !mobileNumber.trim() || !email.trim() || !password.trim()) {
+      Alert.alert('Validation Error', 'All standard fields are required.');
+      return;
+    }
+
+    if (activeTab === 'Student' && (!department.trim() || !hostelBlock.trim())) {
+      Alert.alert('Validation Error', 'Department and Hostel Block are required for Students.');
       return;
     }
 
@@ -41,11 +51,14 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
       await register(
         name.trim(),
         rollNumber.trim(),
-        department.trim(),
+        activeTab === 'Student' ? department.trim() : 'Administration',
         email.trim().toLowerCase(),
-        password.trim()
+        password.trim(),
+        activeTab === 'Student' ? hostelBlock.trim() : 'Admin-Block',
+        mobileNumber.trim(),
+        activeTab === 'Supervisor' ? 'admin' : 'student'
       );
-      alert('Registration successful! Please log in.');
+      Alert.alert('Registration Successful', 'Registration successful! Please log in.');
       navigation.navigate('Login');
     } catch (err: any) {
       // Error is handled in context
@@ -75,9 +88,31 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
             </View>
             <View style={styles.bannerContent}>
               <Text style={styles.bannerTitle}>Account Setup</Text>
-              <Text style={styles.bannerDesc}>Provide your valid college details to access meal planning features.</Text>
+              <Text style={styles.bannerDesc}>Provide your valid details to access Mess features.</Text>
             </View>
             <View style={styles.bannerIndicator} />
+          </View>
+
+          {/* Role Toggle Selector */}
+          <View style={styles.tabRow}>
+            <AnimatedButton 
+              style={[styles.tabButton, activeTab === 'Student' ? styles.tabButtonActive : {}]}
+              onPress={() => {
+                clearError();
+                setActiveTab('Student');
+              }}
+            >
+              <Text style={[styles.tabText, activeTab === 'Student' ? styles.tabTextActive : {}]}>Student</Text>
+            </AnimatedButton>
+            <AnimatedButton 
+              style={[styles.tabButton, activeTab === 'Supervisor' ? styles.tabButtonActive : {}]}
+              onPress={() => {
+                clearError();
+                setActiveTab('Supervisor');
+              }}
+            >
+              <Text style={[styles.tabText, activeTab === 'Supervisor' ? styles.tabTextActive : {}]}>Supervisor</Text>
+            </AnimatedButton>
           </View>
 
           {/* Error Message Box */}
@@ -104,10 +139,10 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Roll Number</Text>
+              <Text style={styles.label}>{activeTab === 'Student' ? 'Roll Number' : 'Employee ID'}</Text>
               <TextInput 
                 style={styles.input}
-                placeholder="e.g. RA1001"
+                placeholder={activeTab === 'Student' ? 'e.g. RA1001' : 'e.g. EMP101'}
                 placeholderTextColor="#64748b"
                 value={rollNumber}
                 onChangeText={(text) => {
@@ -119,23 +154,56 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               />
             </View>
 
+            {activeTab === 'Student' && (
+              <>
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Department</Text>
+                  <TextInput 
+                    style={styles.input}
+                    placeholder="e.g. CSE"
+                    placeholderTextColor="#64748b"
+                    value={department}
+                    onChangeText={(text) => {
+                      clearError();
+                      setDepartment(text);
+                    }}
+                    autoCapitalize="characters"
+                  />
+                </View>
+
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>Hostel Block</Text>
+                  <TextInput 
+                    style={styles.input}
+                    placeholder="e.g. A-Block"
+                    placeholderTextColor="#64748b"
+                    value={hostelBlock}
+                    onChangeText={(text) => {
+                      clearError();
+                      setHostelBlock(text);
+                    }}
+                  />
+                </View>
+              </>
+            )}
+
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Department</Text>
+              <Text style={styles.label}>Mobile Number</Text>
               <TextInput 
                 style={styles.input}
-                placeholder="e.g. CSE"
+                placeholder="e.g. 9876543210"
                 placeholderTextColor="#64748b"
-                value={department}
+                value={mobileNumber}
                 onChangeText={(text) => {
                   clearError();
-                  setDepartment(text);
+                  setMobileNumber(text);
                 }}
-                autoCapitalize="characters"
+                keyboardType="phone-pad"
               />
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>College Email</Text>
+              <Text style={styles.label}>Email Address</Text>
               <TextInput 
                 style={styles.input}
                 placeholder="e.g. alice@college.edu"
@@ -306,9 +374,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   formContainer: {
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     borderRadius: 24,
     padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   inputGroup: {
     marginBottom: 12,
@@ -322,9 +392,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   input: {
-    backgroundColor: '#232931',
+    backgroundColor: 'rgba(15, 23, 42, 0.3)',
     borderWidth: 1,
-    borderColor: '#2e3640',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 14,
     color: '#ffffff',
     paddingHorizontal: 14,
@@ -359,6 +429,31 @@ const styles = StyleSheet.create({
     color: '#38bdf8',
     fontSize: 12,
     fontWeight: '800',
+  },
+  tabRow: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    borderRadius: 18,
+    padding: 4,
+    marginBottom: 24,
+    gap: 4,
+  },
+  tabButton: {
+    flex: 1,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderRadius: 14,
+  },
+  tabButtonActive: {
+    backgroundColor: '#edf96b',
+  },
+  tabText: {
+    fontSize: 12,
+    color: '#94a3b8',
+    fontWeight: '700',
+  },
+  tabTextActive: {
+    color: '#1a1f26',
   },
 });
 

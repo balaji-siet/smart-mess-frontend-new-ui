@@ -128,13 +128,13 @@ const ReservationScreen: React.FC = () => {
       ? { borderLeftColor: '#f97316' } 
       : meal === 'lunch' 
         ? { borderLeftColor: '#2dd4bf' } 
-        : { borderLeftColor: '#f43f5e' };
+        : { borderLeftColor: '#edf96b' };
 
     const badgeStyle = meal === 'breakfast' 
       ? { backgroundColor: 'rgba(249, 115, 22, 0.15)' } 
       : meal === 'lunch' 
         ? { backgroundColor: 'rgba(45, 212, 191, 0.15)' } 
-        : { backgroundColor: 'rgba(244, 63, 94, 0.15)' };
+        : { backgroundColor: 'rgba(237, 249, 107, 0.15)' };
 
     return (
       <View style={[styles.mealCard, borderAccentStyle, !isOpen ? styles.mealCardClosed : {}]}>
@@ -177,24 +177,6 @@ const ReservationScreen: React.FC = () => {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       
-      {/* Dev Bypass Section */}
-      <AnimatedCard style={styles.devPanel} delay={0}>
-        <View style={styles.devRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.devTitle}>🛠️ Developer Bypass Mode</Text>
-            <Text style={styles.devDesc}>Forces reservation windows to stay open for test inputs.</Text>
-          </View>
-          <Switch 
-            value={devBypass}
-            onValueChange={setDevBypass}
-            trackColor={{ false: '#1a1f26', true: '#f43f5e' }}
-            thumbColor={devBypass ? '#ffffff' : '#64748b'}
-          />
-        </View>
-        {serverTime ? (
-          <Text style={styles.timeInfo}>Mock Server Time: {new Date(serverTime).toLocaleString()}</Text>
-        ) : null}
-      </AnimatedCard>
 
       {/* Tab Selector */}
       <View style={styles.tabsContainer}>
@@ -320,7 +302,7 @@ const styles = StyleSheet.create({
   tabsContainer: {
     flexDirection: 'row',
     width: '100%',
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     borderRadius: 18,
     padding: 4,
     marginBottom: 20,
@@ -333,7 +315,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   activeTabButton: {
-    backgroundColor: '#2d353f',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   tabText: {
     color: '#94a3b8',
@@ -408,7 +390,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(45, 212, 191, 0.15)',
   },
   badgeClosed: {
-    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+    backgroundColor: 'rgba(237, 249, 107, 0.15)',
   },
   badgeText: {
     fontSize: 9,
@@ -418,7 +400,7 @@ const styles = StyleSheet.create({
     color: '#2dd4bf',
   },
   badgeTextClosed: {
-    color: '#f43f5e',
+    color: '#edf96b',
   },
   mealActions: {
     flexDirection: 'row',

@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "Sri Shakthi Smart Mess",
+    "name": "Smart Mess",
     "slug": "ssm-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#121214"
+      "resizeMode": "cover",
+      "backgroundColor": "#1e2329"
     },
     "ios": {
       "supportsTablet": true
@@ -17,14 +17,14 @@
       "package": "com.shakthimess.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#121214"
+        "backgroundColor": "#1e2329"
       }
     },
     "web": {
       "bundler": "metro",
       "favicon": "./assets/favicon.png"
     },
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "extra": {
       "eas": {
         "projectId": "e49150ca-379d-463e-bfc3-7b44cf21cf09"

@@ -1,0 +1,17 @@
+Running 18 checks on your project...
+12/18 checks passed. 6 checks failed. Possible issues detected:
+Use the --verbose flag to see more details about passed checks.
+
+✖ Check Expo config (app.json/ app.config.js) schema
+✖ Check npm/yarn versions
+Warning: Could not determine npm version. Make sure your version is >= 3.0.0 - we recommend latest.
+Advice:
+Update your package manager to a supported version.
+
+✖ Check that native modules do not use incompatible support packages
+✖ Check for legacy global CLI installed locally
+✖ Check for app config fields that may not be synced in a non-CNG project
+This project contains native project folders but also has native configuration properties in app.json, indicating it is configured to use Prebuild. When the android/ios folders are present, EAS Build will not sync the following properties: orientation, icon, splash, ios, android. 
+
+
+✖ Check that packages match versions required by installed Expo SDK

@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
   },
   statusCard: {
     borderLeftWidth: 5,
-    borderLeftColor: '#f43f5e',
+    borderLeftColor: '#edf96b',
   },
   pctCard: {
     alignItems: 'center',
@@ -279,10 +279,10 @@ const styles = StyleSheet.create({
     color: '#2dd4bf',
   },
   absentText: {
-    color: '#f43f5e',
+    color: '#edf96b',
   },
   timeBadge: {
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.4)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
@@ -404,9 +404,9 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.3)',
     borderWidth: 1,
-    borderColor: '#2e3640',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 14,
     color: '#ffffff',
     paddingHorizontal: 14,
@@ -426,11 +426,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   studentInfoCard: {
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(35, 41, 49, 0.35)',
     borderRadius: 20,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#2e3640',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
   },
   studentInfoLabel: {

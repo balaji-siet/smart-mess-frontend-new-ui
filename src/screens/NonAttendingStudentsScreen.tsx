@@ -66,7 +66,7 @@ const NonAttendingStudentsScreen: React.FC = () => {
 
       {/* Student List */}
       {loading ? (
-        <ActivityIndicator size="large" color="#f43f5e" style={{ marginVertical: 40 }} />
+        <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
       ) : (
         <View style={styles.card}>
           <View style={styles.cardHeader}>
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   },
   mealSelector: {
     flexDirection: 'row',
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     borderRadius: 12,
     padding: 4,
     gap: 4,

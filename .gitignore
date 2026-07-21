@@ -5,3 +5,6 @@ yarn-debug.log*
 yarn-error.log*
 web-build/
 dist/
+android/
+ios/
+

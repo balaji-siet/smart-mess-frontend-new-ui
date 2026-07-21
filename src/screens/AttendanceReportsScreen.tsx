@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
   },
   tabsRow: {
     flexDirection: 'row',
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     borderRadius: 12,
     padding: 4,
     gap: 4,

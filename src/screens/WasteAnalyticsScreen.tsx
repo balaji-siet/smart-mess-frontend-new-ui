@@ -152,8 +152,8 @@ const WasteAnalyticsScreen: React.FC = () => {
           <Text style={styles.activityTitle}>Dinner Cutoff Dispatch</Text>
           <Text style={styles.activityDesc}>Cutoff SMS notifications summary synced</Text>
         </View>
-        <View style={[styles.badge, { backgroundColor: 'rgba(244, 63, 94, 0.15)' }]}>
-          <Text style={[styles.badgeText, { color: '#f43f5e' }]}>Cutoff Run</Text>
+        <View style={[styles.badge, { backgroundColor: 'rgba(237, 249, 107, 0.15)' }]}>
+          <Text style={[styles.badgeText, { color: '#edf96b' }]}>Cutoff Run</Text>
         </View>
       </AnimatedCard>
 
@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
   kpiCard: {
     alignItems: 'center',
     borderLeftWidth: 6,
-    borderLeftColor: '#f43f5e',
+    borderLeftColor: '#edf96b',
   },
   kpiLabel: {
     fontSize: 11,
@@ -316,15 +316,15 @@ const styles = StyleSheet.create({
   kpiVal: {
     fontSize: 48,
     fontWeight: '900',
-    color: '#f43f5e',
+    color: '#edf96b',
     marginVertical: 8,
   },
   formulaBox: {
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.4)',
     padding: 12,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#2e3640',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     width: '100%',
   },
   formulaText: {

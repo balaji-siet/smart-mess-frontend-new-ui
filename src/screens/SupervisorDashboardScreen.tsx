@@ -153,7 +153,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.barsRow}>
                   <View style={[styles.bar, { height: Math.max(5, d.breakfast_count * heightScale), backgroundColor: '#38bdf8' }]} />
                   <View style={[styles.bar, { height: Math.max(5, d.lunch_count * heightScale), backgroundColor: '#2dd4bf' }]} />
-                  <View style={[styles.bar, { height: Math.max(5, d.dinner_count * heightScale), backgroundColor: '#f43f5e' }]} />
+                  <View style={[styles.bar, { height: Math.max(5, d.dinner_count * heightScale), backgroundColor: '#edf96b' }]} />
                 </View>
                 <Text style={styles.barLabel}>{shortDate}</Text>
               </View>
@@ -170,7 +170,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.legendText}>Lunch</Text>
           </View>
           <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#f43f5e' }]} />
+            <View style={[styles.legendDot, { backgroundColor: '#edf96b' }]} />
             <Text style={styles.legendText}>Dinner</Text>
           </View>
         </View>
@@ -321,74 +321,6 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
         )}
       </AnimatedCard>
 
-      {/* Cutoff Debug Tools */}
-      <Text style={styles.sectionTitle}>Cutoff Dispatcher</Text>
-      <AnimatedCard style={styles.debugCard} delay={300}>
-        <Text style={styles.debugIntro}>Simulate cutoff calculations. This triggers compilation of reports and sends SMS summaries.</Text>
-        <View style={styles.dateInputsRow}>
-          <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Meal Type</Text>
-            <View style={styles.mealSelectorRow}>
-              {(['breakfast', 'lunch', 'dinner'] as const).map(meal => (
-                <AnimatedButton 
-                  key={meal} 
-                  style={[styles.mealSelectBtn, triggerMeal === meal ? styles.mealSelectBtnActive : {}]}
-                  onPress={() => setTriggerMeal(meal)}
-                >
-                  <Text style={[styles.mealSelectText, triggerMeal === meal ? styles.mealSelectTextActive : {}]}>
-                    {meal.toUpperCase()}
-                  </Text>
-                </AnimatedButton>
-              ))}
-            </View>
-          </View>
-          
-          <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Target Date</Text>
-            <TextInput 
-              style={styles.dateInput} 
-              value={triggerDate} 
-              onChangeText={setTriggerDate} 
-            />
-          </View>
-        </View>
-
-        <View style={styles.dateInputsRow}>
-          <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Cutoff Time</Text>
-            <TextInput 
-              style={styles.dateInput} 
-              value={triggerTime} 
-              onChangeText={setTriggerTime} 
-              placeholder="e.g. 10:00 PM"
-              placeholderTextColor="#64748b"
-            />
-          </View>
-          
-          <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Phone Number</Text>
-            <TextInput 
-              style={styles.dateInput} 
-              value={triggerPhone} 
-              onChangeText={setTriggerPhone} 
-              placeholder="e.g. 8015667502"
-              placeholderTextColor="#64748b"
-              keyboardType="phone-pad"
-            />
-          </View>
-        </View>
-
-        <AnimatedButton style={styles.triggerBtn} onPress={triggerNotification}>
-          {triggering ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.triggerBtnText}>Trigger Cutoff SMS</Text>}
-        </AnimatedButton>
-
-        {notificationLog ? (
-          <View style={styles.logBox}>
-            <Text style={styles.logText}>{notificationLog}</Text>
-          </View>
-        ) : null}
-      </AnimatedCard>
-
     </ScrollView>
   );
 };
@@ -423,21 +355,21 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   logoutBtn: {
-    backgroundColor: '#232931',
+    backgroundColor: 'rgba(35, 41, 49, 0.45)',
     borderWidth: 1,
-    borderColor: '#f43f5e',
+    borderColor: '#edf96b',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 14,
   },
   logoutText: {
-    color: '#f43f5e',
+    color: '#edf96b',
     fontWeight: '800',
     fontSize: 12,
   },
   filterRow: {
     flexDirection: 'row',
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     borderRadius: 18,
     padding: 4,
     marginBottom: 24,
@@ -450,7 +382,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   filterPillActive: {
-    backgroundColor: '#2d353f',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   filterText: {
     fontSize: 12,
@@ -546,18 +478,18 @@ const styles = StyleSheet.create({
   profileRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(35, 41, 49, 0.35)',
     borderRadius: 20,
     padding: 12,
     width: '100%',
     borderWidth: 1,
-    borderColor: '#2e3640',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   profileAvatarPlaceholder: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#2d353f',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -696,9 +628,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   dateInput: {
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.3)',
     borderWidth: 1,
-    borderColor: '#2e3640',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 12,
     color: '#ffffff',
     paddingHorizontal: 12,
@@ -790,10 +722,10 @@ const styles = StyleSheet.create({
     height: 120,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.25)',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#2e3640',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   placeholderText: {
     color: '#64748b',
@@ -821,9 +753,9 @@ const styles = StyleSheet.create({
   },
   mealSelectorRow: {
     flexDirection: 'row',
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.3)',
     borderWidth: 1,
-    borderColor: '#2e3640',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 12,
     padding: 3,
     gap: 4,
@@ -835,7 +767,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   mealSelectBtnActive: {
-    backgroundColor: '#f43f5e',
+    backgroundColor: '#edf96b',
   },
   mealSelectText: {
     color: '#64748b',
@@ -843,27 +775,27 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   mealSelectTextActive: {
-    color: '#ffffff',
+    color: '#1a1f26',
   },
   triggerBtn: {
-    backgroundColor: '#f43f5e',
+    backgroundColor: '#edf96b',
     borderRadius: 16,
     paddingVertical: 14,
     alignItems: 'center',
     marginTop: 8,
   },
   triggerBtnText: {
-    color: '#ffffff',
+    color: '#1a1f26',
     fontWeight: '800',
     fontSize: 13,
   },
   logBox: {
     marginTop: 16,
-    backgroundColor: '#1a1f26',
+    backgroundColor: 'rgba(15, 23, 42, 0.4)',
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#2e3640',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   logText: {
     color: '#2dd4bf',

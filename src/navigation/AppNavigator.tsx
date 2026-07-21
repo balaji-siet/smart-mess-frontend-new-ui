@@ -13,6 +13,7 @@ import NfcAttendanceDashboardScreen from '../screens/NfcAttendanceDashboardScree
 import NonAttendingStudentsScreen from '../screens/NonAttendingStudentsScreen';
 import AttendanceReportsScreen from '../screens/AttendanceReportsScreen';
 import WasteAnalyticsScreen from '../screens/WasteAnalyticsScreen';
+import DiagnosticsScreen from '../screens/DiagnosticsScreen';
 
 export type RootStackParamList = {
   Login: undefined;
@@ -25,6 +26,7 @@ export type RootStackParamList = {
   NonAttendingStudents: undefined;
   AttendanceReports: undefined;
   WasteAnalytics: undefined;
+  Diagnostics: undefined;
 };
 
 
@@ -139,6 +141,11 @@ const AppNavigator = () => {
           )}
         </>
       )}
+      <Stack.Screen 
+        name="Diagnostics" 
+        component={DiagnosticsScreen} 
+        options={{ title: 'Connection Diagnostics' }}
+      />
     </Stack.Navigator>
   );
 };

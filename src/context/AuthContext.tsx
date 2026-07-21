@@ -2,16 +2,46 @@ import React, { createContext, useState, useEffect, useContext } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+// import './mockApi'; // Import simulated local database API wrapper for complete offline functionality
 
 axios.defaults.timeout = 8000;
 axios.defaults.headers.common['Bypass-Tunnel-Reminder'] = 'true';
 
-const LAN_API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://calm-baths-shout.loca.lt/api';
+// Global Request & Response logging interceptors
+axios.interceptors.request.use(
+  (config) => {
+    console.log(`[API REQUEST] ${config.method?.toUpperCase()} ${config.url}`);
+    return config;
+  },
+  (error) => {
+    console.error('[API REQUEST ERROR]', error);
+    return Promise.reject(error);
+  }
+);
 
-// Phones need the laptop's LAN IP; localhost only works inside the browser.
+axios.interceptors.response.use(
+  (response) => {
+    console.log(`[API RESPONSE] Status ${response.status} from ${response.config.url}`);
+    return response;
+  },
+  (error) => {
+    const errorDetails = {
+      message: error.message,
+      status: error.response?.status || 'NO_RESPONSE',
+      url: error.config?.url || 'UNKNOWN_URL',
+      data: error.response?.data || null
+    };
+    console.error('[API ERROR DETAILS]', JSON.stringify(errorDetails, null, 2));
+    return Promise.reject(error);
+  }
+);
+
+// Define backend URL dynamically using Expo environment variables or fallback to a production Render deployment url
+const LAN_API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://bava-backend.onrender.com/api';
+
 export const getApiUrl = () => {
-  if (Platform.OS === 'web') {
-    return 'http://localhost:5000/api';
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    return `${window.location.protocol}//${window.location.hostname}:5000/api`;
   }
   return LAN_API_URL;
 };
@@ -23,18 +53,20 @@ interface User {
   department: string;
   email: string;
   role: string;
+  points?: number;
 }
 
 interface AuthContextType {
   token: string | null;
   user: User | null;
   login: (rollNumber: string, password: string) => Promise<void>;
-  register: (name: string, rollNumber: string, dept: string, email: string, pass: string) => Promise<void>;
+  register: (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string) => Promise<void>;
   logout: () => Promise<void>;
   isLoading: boolean;
   error: string | null;
   clearError: () => void;
   apiUrl: string;
+  setCustomApiUrl: (url: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -44,8 +76,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [apiUrl, setApiUrl] = useState<string>(getApiUrl());
 
-  const apiUrl = getApiUrl();
+  useEffect(() => {
+    const loadStoredConfig = async () => {
+      try {
+        const storedUrl = await AsyncStorage.getItem('custom_api_url');
+        if (storedUrl) {
+          setApiUrl(storedUrl);
+        }
+      } catch (e) {
+        console.error('Failed to load API URL from storage', e);
+      }
+    };
+    loadStoredConfig();
+  }, []);
+
+  const setCustomApiUrl = async (url: string) => {
+    try {
+      if (url && url.trim()) {
+        const trimmed = url.trim();
+        setApiUrl(trimmed);
+        await AsyncStorage.setItem('custom_api_url', trimmed);
+      } else {
+        const defaultUrl = getApiUrl();
+        setApiUrl(defaultUrl);
+        await AsyncStorage.removeItem('custom_api_url');
+      }
+    } catch (e) {
+      console.error('Failed to save API URL to storage', e);
+    }
+  };
 
   // Load token on startup
   useEffect(() => {
@@ -72,6 +133,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (rollNumber: string, password: string) => {
     setError(null);
+    console.log("Current API URL (Login):", `${apiUrl}/login`);
     try {
       const response = await axios.post(`${apiUrl}/login`, {
         roll_number: rollNumber,
@@ -87,24 +149,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await AsyncStorage.setItem('auth_token', receivedToken);
       await AsyncStorage.setItem('auth_user', JSON.stringify(receivedUser));
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || (err.code === 'ECONNABORTED' ? 'Login request timed out. Please check that the backend is running on port 5000.' : 'Login failed. Please check your credentials.');
+      let errMsg = 'Login failed. Please check your credentials.';
+      if (err.response?.data?.error) {
+        errMsg = err.response.data.error;
+      } else if (err.request) {
+        errMsg = 'Network error: Cannot reach the backend server. Please verify the Server URL/IP address.';
+      } else {
+        errMsg = err.message;
+      }
       setError(errMsg);
       throw new Error(errMsg);
     }
   };
 
-  const register = async (name: string, rollNumber: string, dept: string, email: string, pass: string) => {
+  const register = async (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string) => {
     setError(null);
+    console.log("Current API URL (Register):", `${apiUrl}/register`);
     try {
       await axios.post(`${apiUrl}/register`, {
         name,
         roll_number: rollNumber,
         department: dept,
         email,
-        password: pass
+        password: pass,
+        hostel_block: hostelBlock || null,
+        mobile_number: mobileNumber || null,
+        role: role || 'student'
       });
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || (err.code === 'ECONNABORTED' ? 'Registration request timed out. Please check that the backend is running on port 5000.' : 'Registration failed. Try again.');
+      let errMsg = 'Registration failed. Try again.';
+      if (err.response?.data?.error) {
+        errMsg = err.response.data.error;
+      } else if (err.request) {
+        errMsg = 'Network error: Cannot reach the backend server. Please verify the Server URL/IP address.';
+      } else {
+        errMsg = err.message;
+      }
       setError(errMsg);
       throw new Error(errMsg);
     }
@@ -135,7 +215,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isLoading,
       error,
       clearError,
-      apiUrl
+      apiUrl,
+      setCustomApiUrl
     }}>
       {children}
     </AuthContext.Provider>

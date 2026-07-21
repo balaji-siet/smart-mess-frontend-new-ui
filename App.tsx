@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, Platform, StatusBar, Image, StyleSheet } from 'react-native';
+import { View, Platform, StatusBar, ImageBackground, StyleSheet } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { AuthProvider } from './src/context/AuthContext';
 
@@ -29,8 +29,12 @@ export default function App() {
     style.id = styleId;
     style.textContent = `
       body {
-        background-color: #1e2329 !important;
         margin: 0;
+        background-color: #1e2329 !important;
+        background-image: radial-gradient(circle at 8% 12%, rgba(56, 189, 248, 0.08), transparent 35%), radial-gradient(circle at 88% 18%, rgba(45, 212, 191, 0.06), transparent 30%), linear-gradient(135deg, #181d23 0%, #1e252e 50%, #151a20 100%) !important;
+        background-size: 140% 140%, 120% 120%, 240% 240% !important;
+        animation: ssmBgFlow 18s ease-in-out infinite !important;
+        min-height: 100vh;
       }
       @keyframes ssmBgFlow {
         0% { background-position: 0% 40%, 100% 10%, 0% 0%; }
@@ -58,50 +62,38 @@ export default function App() {
 
   if (Platform.OS === 'web') {
     return (
-      <View style={webStyles.webContainer}>
-        <Image 
-          source={require('./assets/siet_logo_3d.png')} 
-          style={appStyles.bgCollegeLogo}
-          resizeMode="cover"
-        />
-        {AppContent}
-      </View>
+      <ImageBackground 
+        source={require('./assets/siet_logo_3d.jpg')} 
+        style={webStyles.webContainer}
+        resizeMode="contain"
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(30, 35, 41, 0.85)' }}>
+          {AppContent}
+        </View>
+      </ImageBackground>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#1e2329' }}>
+    <ImageBackground 
+      source={require('./assets/siet_logo_3d.jpg')} 
+      style={{ flex: 1, backgroundColor: '#1e2329' }}
+      resizeMode="contain"
+    >
       <StatusBar barStyle="light-content" backgroundColor="#1e2329" />
-      <Image 
-        source={require('./assets/siet_logo_3d.png')} 
-        style={appStyles.bgCollegeLogo}
-        resizeMode="cover"
-      />
-      {AppContent}
-    </View>
+      <View style={{ flex: 1, backgroundColor: 'rgba(30, 35, 41, 0.85)' }}>
+        {AppContent}
+      </View>
+    </ImageBackground>
   );
 }
 
-const appStyles = StyleSheet.create({
-  bgCollegeLogo: {
-    position: 'absolute',
-    width: '100%',
-    height: '100%',
-    top: 0,
-    left: 0,
-    opacity: 0.25,
-    zIndex: -9999,
-  }
-});
+const appStyles = StyleSheet.create({});
 
-const webStyles: Record<string, any> = Platform.OS === 'web' ? {
+const webStyles = StyleSheet.create({
   webContainer: {
     flex: 1,
-    minHeight: '100vh',
     width: '100%',
-    backgroundColor: '#1e2329',
-    backgroundImage: 'radial-gradient(circle at 8% 12%, rgba(56, 189, 248, 0.08), transparent 35%), radial-gradient(circle at 88% 18%, rgba(45, 212, 191, 0.06), transparent 30%), linear-gradient(135deg, #181d23 0%, #1e252e 50%, #151a20 100%)',
-    backgroundSize: '140% 140%, 120% 120%, 240% 240%',
-    animation: 'ssmBgFlow 18s ease-in-out infinite',
+    backgroundColor: 'transparent',
   },
-} : {};
+});
