@@ -30,6 +30,10 @@
         "projectId": "e49150ca-379d-463e-bfc3-7b44cf21cf09"
       }
     },
-    "owner": "bala5139"
+    "owner": "bala5139",
+    "plugins": [
+      "expo-secure-store",
+      "expo-local-authentication"
+    ]
   }
 }

@@ -17,6 +17,21 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import AnimatedCard from '../components/AnimatedCard';
 import AnimatedButton from '../components/AnimatedButton';
+import { 
+  saveRememberedStudent,
+  getRememberedStudent,
+  removeRememberedStudent,
+  saveRememberedSupervisor,
+  getRememberedSupervisor,
+  removeRememberedSupervisor,
+  RememberedAccount,
+  RememberedRole,
+  isFingerprintEnabled,
+  setFingerprintEnabled,
+} from '../services/secureCredentialStorage';
+import { normalizeRole } from '../utils/roleUtils';
+import { networkService, NetworkState } from '../services/networkService';
+import { authenticateWithBiometric, checkBiometricAvailability, BiometricStatus } from '../services/biometricAuth';
 
 type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Login'>;
 
@@ -25,11 +40,51 @@ interface Props {
 }
 
 const LoginScreen: React.FC<Props> = ({ navigation }) => {
-  const { login, error, clearError, apiUrl, setCustomApiUrl } = useAuth();
+  const { login, logout, error, clearError, apiUrl, setCustomApiUrl } = useAuth();
   const [rollNumber, setRollNumber] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'Student' | 'Supervisor'>('Student');
+  
+  // Secure Remember Login state
+  const [rememberAccount, setRememberAccount] = useState(true);
+  const [savedStudent, setSavedStudent] = useState<RememberedAccount | null>(null);
+  const [savedSupervisor, setSavedSupervisor] = useState<RememberedAccount | null>(null);
+  const [savedLoggingIn, setSavedLoggingIn] = useState(false);
+  const [biometricLoggingIn, setBiometricLoggingIn] = useState(false);
+  const [studentFingerprintEnabled, setStudentFingerprintEnabled] = useState(false);
+  const [supervisorFingerprintEnabled, setSupervisorFingerprintEnabled] = useState(false);
+  const [enableFingerprint, setEnableFingerprint] = useState(false);
+  const [biometricStatus, setBiometricStatus] = useState<BiometricStatus | null>(null);
+
+  const selectedRole: RememberedRole = activeTab === 'Student' ? 'student' : 'supervisor';
+  const selectedSavedAccount = activeTab === 'Student' ? savedStudent : savedSupervisor;
+  const selectedFingerprintEnabled = activeTab === 'Student' ? studentFingerprintEnabled : supervisorFingerprintEnabled;
+  const biometricReady = Boolean(biometricStatus?.available);
+
+  const loadSavedAccounts = async () => {
+    try {
+      const student = await getRememberedStudent();
+      const supervisor = await getRememberedSupervisor();
+      const [studentFp, supervisorFp, bioStatus] = await Promise.all([
+        isFingerprintEnabled('student'),
+        isFingerprintEnabled('supervisor'),
+        checkBiometricAvailability(),
+      ]);
+      setSavedStudent(student);
+      setSavedSupervisor(supervisor);
+      setStudentFingerprintEnabled(Boolean(student && studentFp));
+      setSupervisorFingerprintEnabled(Boolean(supervisor && supervisorFp));
+      setBiometricStatus(bioStatus);
+      setEnableFingerprint(activeTab === 'Student' ? Boolean(student && studentFp) : Boolean(supervisor && supervisorFp));
+    } catch (e) {
+      console.error('Failed to load remembered accounts', e);
+    }
+  };
+
+  React.useEffect(() => {
+    loadSavedAccounts();
+  }, [activeTab]);
   
   // Settings/Server configuration state
   const [showSettings, setShowSettings] = useState(false);
@@ -126,13 +181,43 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const submitLogin = async (loginRollNumber: string, loginPassword: string) => {
+  const ensureExpectedRole = async (actualRole: string, expectedRole: RememberedRole) => {
+    const canonicalRole = normalizeRole(actualRole);
+    if (canonicalRole !== expectedRole) {
+      await logout();
+      throw new Error(`Login rejected: backend returned ${canonicalRole} for ${expectedRole} login.`);
+    }
+  };
+
+  const submitLogin = async (loginRollNumber: string, loginPassword: string, loginType: 'Student' | 'Supervisor' = activeTab) => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    if (isOffline) {
+      Alert.alert(
+        'Sign In Unavailable',
+        'Connection to SMART MESS server is required to sign in.'
+      );
+      return;
+    }
+
     clearError();
     setLoading(true);
     try {
-      await login(loginRollNumber.trim(), loginPassword.trim());
+      const expectedRole: RememberedRole = loginType === 'Student' ? 'student' : 'supervisor';
+      const authenticatedUser = await login(loginRollNumber.trim(), loginPassword.trim());
+      await ensureExpectedRole(authenticatedUser.role, expectedRole);
+      
+      // Save credentials in secure storage if remember account is checked
+      if (rememberAccount) {
+        if (expectedRole === 'student') {
+          await saveRememberedStudent(loginRollNumber.trim(), loginPassword.trim());
+        } else {
+          await saveRememberedSupervisor(loginRollNumber.trim(), loginPassword.trim());
+        }
+        await setFingerprintEnabled(expectedRole, enableFingerprint && biometricReady);
+        await loadSavedAccounts();
+      }
     } catch (err: any) {
-      // Error is handled in context
+      Alert.alert('Login Failed', err.message || 'Login failed. Please check your credentials.');
     } finally {
       setLoading(false);
     }
@@ -143,7 +228,83 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
       Alert.alert('Validation Error', 'Please fill in all fields.');
       return;
     }
-    await submitLogin(rollNumber, password);
+    await submitLogin(rollNumber, password, activeTab);
+  };
+
+  const handleSavedLogin = async () => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    if (isOffline) {
+      Alert.alert(
+        'Sign In Unavailable',
+        'Connection to SMART MESS server is required to sign in.'
+      );
+      return;
+    }
+
+    const account = selectedSavedAccount;
+    if (!account || !account.identifier || !account.securePassword) {
+      Alert.alert('Login Error', 'Saved credentials are unavailable.');
+      return;
+    }
+
+    if (savedLoggingIn || loading) return;
+
+    clearError();
+    setSavedLoggingIn(true);
+    try {
+      const authenticatedUser = await login(account.identifier, account.securePassword);
+      await ensureExpectedRole(authenticatedUser.role, selectedRole);
+    } catch (err: any) {
+      Alert.alert(
+        'Login Failed',
+        err.message || 'Saved account login failed. Please enter credentials manually or forget this account.'
+      );
+    } finally {
+      setSavedLoggingIn(false);
+    }
+  };
+
+  const handleFingerprintLogin = async () => {
+    if (biometricLoggingIn || savedLoggingIn || loading) return;
+
+    if (!selectedSavedAccount || !selectedFingerprintEnabled || !biometricReady) {
+      Alert.alert('Fingerprint Unavailable', biometricStatus?.reason || 'Fingerprint login is not available for this account.');
+      return;
+    }
+
+    clearError();
+    setBiometricLoggingIn(true);
+    try {
+      const biometricOk = await authenticateWithBiometric();
+      if (!biometricOk) {
+        Alert.alert('Fingerprint Login Cancelled', 'Manual login is still available.');
+        return;
+      }
+
+      const authenticatedUser = await login(selectedSavedAccount.identifier, selectedSavedAccount.securePassword);
+      await ensureExpectedRole(authenticatedUser.role, selectedRole);
+    } catch (err: any) {
+      Alert.alert(
+        'Fingerprint Login Failed',
+        err.message || 'Connection to SMART MESS server is required to complete fingerprint login.'
+      );
+    } finally {
+      setBiometricLoggingIn(false);
+    }
+  };
+
+
+  const handleForgetAccount = async () => {
+    if (activeTab === 'Student') {
+      await removeRememberedStudent();
+      setSavedStudent(null);
+      setStudentFingerprintEnabled(false);
+    } else {
+      await removeRememberedSupervisor();
+      setSavedSupervisor(null);
+      setSupervisorFingerprintEnabled(false);
+    }
+    setEnableFingerprint(false);
   };
 
   const handleForgotPasswordSubmit = () => {
@@ -177,14 +338,14 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     setActiveTab('Supervisor');
     setRollNumber('supervisor@test.com');
     setPassword('Supervisor@123');
-    await submitLogin('supervisor@test.com', 'Supervisor@123');
+    await submitLogin('supervisor@test.com', 'Supervisor@123', 'Supervisor');
   };
 
   const handleStudentDemo = async () => {
     setActiveTab('Student');
     setRollNumber('student@test.com');
     setPassword('Student@123');
-    await submitLogin('student@test.com', 'Student@123');
+    await submitLogin('student@test.com', 'Student@123', 'Student');
   };
 
   return (
@@ -385,6 +546,64 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
               )}
 
+              {/* Saved Account Card if available */}
+              {(activeTab === 'Student' ? savedStudent : savedSupervisor) && (
+                <View style={styles.savedAccountCard}>
+                  <View style={styles.savedAccountHeader}>
+                    <View style={styles.savedAccountBadge}>
+                      <Text style={styles.savedAccountBadgeText}>
+                        {activeTab === 'Student' ? '🎓 SAVED STUDENT ACCOUNT' : '🛡️ SAVED SUPERVISOR ACCOUNT'}
+                      </Text>
+                    </View>
+                    <AnimatedButton onPress={handleForgetAccount}>
+                      <Text style={styles.forgetBtnText}>Forget</Text>
+                    </AnimatedButton>
+                  </View>
+                  
+                  <View style={styles.savedAccountInfo}>
+                    <Text style={styles.savedAccountIdentifier}>
+                      {(activeTab === 'Student' ? savedStudent : savedSupervisor)?.identifier}
+                    </Text>
+                    <Text style={styles.savedAccountPasswordMask}>••••••••••••</Text>
+                  </View>
+
+                  <AnimatedButton 
+                    style={[styles.savedLoginBtn, savedLoggingIn ? styles.loginBtnDisabled : {}]}
+                    onPress={handleSavedLogin}
+                  >
+                    {savedLoggingIn ? (
+                      <ActivityIndicator color="#111827" />
+                    ) : (
+                      <Text style={styles.savedLoginBtnText}>
+                        ⚡ One-Tap Login
+                      </Text>
+                    )}
+                  </AnimatedButton>
+                  {selectedSavedAccount && selectedFingerprintEnabled && biometricReady && (
+                    <AnimatedButton
+                      style={[styles.fingerprintLoginBtn, biometricLoggingIn ? styles.loginBtnDisabled : {}]}
+                      onPress={handleFingerprintLogin}
+                    >
+                      {biometricLoggingIn ? (
+                        <ActivityIndicator color="#edf96b" />
+                      ) : (
+                        <Text style={styles.fingerprintLoginBtnText}>
+                          🔒 Login with Fingerprint
+                        </Text>
+                      )}
+                    </AnimatedButton>
+                  )}
+                </View>
+              )}
+
+              {(activeTab === 'Student' ? savedStudent : savedSupervisor) && (
+                <View style={styles.orDividerContainer}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>or enter credentials manually</Text>
+                  <View style={styles.dividerLine} />
+                </View>
+              )}
+
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>{activeTab === 'Student' ? 'Roll Number / ID' : 'Employee ID / Email'}</Text>
                 <TextInput 
@@ -417,6 +636,33 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   autoCorrect={false}
                 />
               </View>
+
+              {/* Remember Account Toggle */}
+              <AnimatedButton 
+                style={styles.rememberToggleRow}
+                onPress={() => {
+                  const nextRemember = !rememberAccount;
+                  setRememberAccount(nextRemember);
+                  if (!nextRemember) setEnableFingerprint(false);
+                }}
+              >
+                <View style={[styles.checkboxBox, rememberAccount && styles.checkboxBoxChecked]}>
+                  {rememberAccount && <Text style={styles.checkboxCheckmark}>✓</Text>}
+                </View>
+                <Text style={styles.rememberToggleLabel}>Remember this account securely</Text>
+              </AnimatedButton>
+
+              {rememberAccount && biometricReady && (
+                <AnimatedButton
+                  style={styles.rememberToggleRow}
+                  onPress={() => setEnableFingerprint(!enableFingerprint)}
+                >
+                  <View style={[styles.checkboxBox, enableFingerprint && styles.checkboxBoxChecked]}>
+                    {enableFingerprint && <Text style={styles.checkboxCheckmark}>✓</Text>}
+                  </View>
+                  <Text style={styles.rememberToggleLabel}>Enable fingerprint login</Text>
+                </AnimatedButton>
+              )}
 
               <AnimatedButton 
                 style={[styles.loginBtn, loading ? styles.loginBtnDisabled : {}]} 
@@ -724,6 +970,126 @@ const styles = StyleSheet.create({
     marginBottom: 28,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  savedAccountCard: {
+    backgroundColor: 'rgba(237, 249, 107, 0.08)',
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: 'rgba(237, 249, 107, 0.3)',
+  },
+  savedAccountHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  savedAccountBadge: {
+    backgroundColor: 'rgba(237, 249, 107, 0.18)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  savedAccountBadgeText: {
+    color: '#edf96b',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  forgetBtnText: {
+    color: '#f87171',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  savedAccountInfo: {
+    marginBottom: 12,
+  },
+  savedAccountIdentifier: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '800',
+    marginBottom: 2,
+  },
+  savedAccountPasswordMask: {
+    color: '#94a3b8',
+    fontSize: 12,
+    letterSpacing: 2,
+  },
+  savedLoginBtn: {
+    backgroundColor: '#edf96b',
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  savedLoginBtnText: {
+    color: '#111827',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  fingerprintLoginBtn: {
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#edf96b',
+  },
+  fingerprintLoginBtnText: {
+    color: '#edf96b',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  orDividerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 14,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  dividerText: {
+    color: '#64748b',
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    paddingHorizontal: 10,
+    letterSpacing: 0.5,
+  },
+  rememberToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 10,
+    paddingHorizontal: 2,
+  },
+  checkboxBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#64748b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+  },
+  checkboxBoxChecked: {
+    backgroundColor: '#edf96b',
+    borderColor: '#edf96b',
+  },
+  checkboxCheckmark: {
+    color: '#111827',
+    fontSize: 13,
+    fontWeight: '900',
+    marginTop: -2,
+  },
+  rememberToggleLabel: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    fontWeight: '600',
   },
   inputGroup: {
     marginBottom: 12,

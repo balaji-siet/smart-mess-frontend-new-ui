@@ -96,7 +96,7 @@ interface AuthContextType {
   role: UserRole;
   isSupervisor: boolean;
   isStudent: boolean;
-  login: (rollNumber: string, password: string) => Promise<void>;
+  login: (rollNumber: string, password: string) => Promise<User>;
   register: (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string) => Promise<void>;
   logout: () => Promise<void>;
   isLoading: boolean;
@@ -246,6 +246,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ['auth_token', receivedToken],
         ['auth_user', JSON.stringify(userObject)]
       ]);
+      return userObject;
     } catch (err: any) {
       let errMsg = 'Login failed. Please check your credentials.';
       if (err.response?.data?.error) {
