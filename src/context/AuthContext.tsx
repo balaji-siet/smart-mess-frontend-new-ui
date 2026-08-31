@@ -2,7 +2,7 @@ import React, { createContext, useState, useEffect, useContext } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
-// import './mockApi'; // Import simulated local database API wrapper for complete offline functionality
+import { normalizeRole, isSupervisor, isStudent, UserRole } from '../utils/roleUtils';
 
 axios.defaults.timeout = 8000;
 axios.defaults.headers.common['Bypass-Tunnel-Reminder'] = 'true';
@@ -36,7 +36,7 @@ axios.interceptors.response.use(
   }
 );
 
-// Define backend URL dynamically using Expo environment variables or fallback to a production Render deployment url
+// Define backend URL dynamically using Expo environment variables or fallback
 const LAN_API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://bava-backend.onrender.com/api';
 
 export const getApiUrl = () => {
@@ -46,8 +46,42 @@ export const getApiUrl = () => {
   return LAN_API_URL;
 };
 
-interface User {
-  id: number;
+// Safe helper to decode JWT payload without external dependencies
+const parseJwtPayload = (token: string): any => {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    let jsonPayload = '';
+    if (typeof atob !== 'undefined') {
+      jsonPayload = decodeURIComponent(
+        atob(base64)
+          .split('')
+          .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .join('')
+      );
+    } else {
+      jsonPayload = Buffer.from(base64, 'base64').toString('utf8');
+    }
+    return JSON.parse(jsonPayload);
+  } catch (e) {
+    return null;
+  }
+};
+
+const resolveValidRole = (...candidates: any[]): UserRole | null => {
+  for (const candidate of candidates) {
+    const normalized = normalizeRole(candidate);
+    if (normalized === 'student' || normalized === 'supervisor') {
+      return normalized;
+    }
+  }
+  return null;
+};
+
+export interface User {
+  id: number | string;
   name: string;
   roll_number: string;
   department: string;
@@ -59,6 +93,9 @@ interface User {
 interface AuthContextType {
   token: string | null;
   user: User | null;
+  role: UserRole;
+  isSupervisor: boolean;
+  isStudent: boolean;
   login: (rollNumber: string, password: string) => Promise<void>;
   register: (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -108,17 +145,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Load token on startup
+  // Load token and user atomically on startup
   useEffect(() => {
     const loadStoredAuth = async () => {
       try {
+        const storedSession = await AsyncStorage.getItem('auth_session');
+        if (storedSession) {
+          const parsed = JSON.parse(storedSession);
+          if (parsed && parsed.token && parsed.user) {
+            const normalizedRole = resolveValidRole(parsed.user.role, parseJwtPayload(parsed.token)?.role);
+            if (!normalizedRole) {
+              await AsyncStorage.multiRemove(['auth_session', 'auth_token', 'auth_user']);
+              delete axios.defaults.headers.common['Authorization'];
+              setError('Saved session role is invalid. Please sign in again.');
+              return;
+            }
+            const userWithRole: User = {
+              ...parsed.user,
+              role: normalizedRole
+            };
+            setToken(parsed.token);
+            setUser(userWithRole);
+            axios.defaults.headers.common['Authorization'] = `Bearer ${parsed.token}`;
+            return;
+          }
+        }
+
+        // Fallback to legacy individual keys
         const storedToken = await AsyncStorage.getItem('auth_token');
         const storedUser = await AsyncStorage.getItem('auth_user');
         
         if (storedToken && storedUser) {
+          const parsedUser = JSON.parse(storedUser);
+          const normalizedRole = resolveValidRole(parsedUser.role, parseJwtPayload(storedToken)?.role);
+          if (!normalizedRole) {
+            await AsyncStorage.multiRemove(['auth_session', 'auth_token', 'auth_user']);
+            delete axios.defaults.headers.common['Authorization'];
+            setError('Saved session role is invalid. Please sign in again.');
+            return;
+          }
+          const userWithRole: User = {
+            ...parsedUser,
+            role: normalizedRole
+          };
           setToken(storedToken);
-          setUser(JSON.parse(storedUser));
-          // Configure global Axios authorization header
+          setUser(userWithRole);
           axios.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
         }
       } catch (err) {
@@ -141,13 +212,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       const { token: receivedToken, user: receivedUser } = response.data;
+      
+      // Determine canonical role from response or decoded token
+      const jwtPayload = parseJwtPayload(receivedToken);
+      const canonicalRole = resolveValidRole(receivedUser?.role, jwtPayload?.role);
+      if (!canonicalRole) {
+        delete axios.defaults.headers.common['Authorization'];
+        setToken(null);
+        setUser(null);
+        const errMsg = 'Login rejected: server did not return a valid role.';
+        setError(errMsg);
+        throw new Error(errMsg);
+      }
 
+      const userObject: User = {
+        ...receivedUser,
+        role: canonicalRole
+      };
+
+      // Set state atomically
       setToken(receivedToken);
-      setUser(receivedUser);
+      setUser(userObject);
       axios.defaults.headers.common['Authorization'] = `Bearer ${receivedToken}`;
 
-      await AsyncStorage.setItem('auth_token', receivedToken);
-      await AsyncStorage.setItem('auth_user', JSON.stringify(receivedUser));
+      // Persist atomically to storage
+      const sessionData = {
+        token: receivedToken,
+        user: userObject
+      };
+
+      await AsyncStorage.multiSet([
+        ['auth_session', JSON.stringify(sessionData)],
+        ['auth_token', receivedToken],
+        ['auth_user', JSON.stringify(userObject)]
+      ]);
     } catch (err: any) {
       let errMsg = 'Login failed. Please check your credentials.';
       if (err.response?.data?.error) {
@@ -165,6 +263,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const register = async (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string) => {
     setError(null);
     console.log("Current API URL (Register):", `${apiUrl}/register`);
+    const registrationRole = normalizeRole(role);
     try {
       await axios.post(`${apiUrl}/register`, {
         name,
@@ -174,7 +273,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         password: pass,
         hostel_block: hostelBlock || null,
         mobile_number: mobileNumber || null,
-        role: role || 'student'
+        role: registrationRole === 'supervisor' ? 'supervisor' : 'student'
       });
     } catch (err: any) {
       let errMsg = 'Registration failed. Try again.';
@@ -196,8 +295,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setToken(null);
       setUser(null);
       delete axios.defaults.headers.common['Authorization'];
-      await AsyncStorage.removeItem('auth_token');
-      await AsyncStorage.removeItem('auth_user');
+      await AsyncStorage.multiRemove(['auth_session', 'auth_token', 'auth_user']);
     } catch (err) {
       console.error('Error logging out:', err);
     }
@@ -205,10 +303,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearError = () => setError(null);
 
+  const currentRole: UserRole = user ? normalizeRole(user.role) : 'unknown';
+
   return (
     <AuthContext.Provider value={{
       token,
       user,
+      role: currentRole,
+      isSupervisor: isSupervisor(currentRole),
+      isStudent: isStudent(currentRole),
       login,
       register,
       logout,

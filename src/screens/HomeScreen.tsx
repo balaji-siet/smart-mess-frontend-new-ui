@@ -16,6 +16,11 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import axios from 'axios';
 
+import { saveProfileCache, getProfileCache } from '../repositories/profileCacheRepository';
+import { networkService, NetworkState } from '../services/networkService';
+import { formatSyncTimestamp } from '../utils/dateUtils';
+import { normalizeRole } from '../utils/roleUtils';
+
 type HomeScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
 interface Props {
@@ -31,7 +36,7 @@ interface LeaderboardUser {
 }
 
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
-  const { user, logout, apiUrl } = useAuth();
+  const { user, logout, apiUrl, isSupervisor } = useAuth();
   
   const [studentPoints, setStudentPoints] = useState<number>(user?.points || 0);
   const [leaderboard, setLeaderboard] = useState<LeaderboardUser[]>([]);
@@ -47,13 +52,53 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   });
   const [unreservedTomorrow, setUnreservedTomorrow] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [isOfflineData, setIsOfflineData] = useState<boolean>(false);
+  const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
 
   const fetchUserData = async () => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+
+    if (isOffline && user?.roll_number) {
+      // Load offline cache
+      try {
+        const cached = await getProfileCache(user.roll_number);
+        if (cached && cached.payload_json) {
+          const payload = cached.payload_json;
+          if (payload.points !== undefined) setStudentPoints(payload.points);
+          setLastSyncTime(cached.updated_at || null);
+          setIsOfflineData(true);
+        }
+      } catch (e) {
+        console.warn('Error reading profile cache:', e);
+      }
+      return;
+    }
+
     try {
       // 1. Get latest points/profile info
       const profileRes = await axios.get(`${apiUrl}/me`);
       if (profileRes.data && profileRes.data.points !== undefined) {
         setStudentPoints(profileRes.data.points);
+        setIsOfflineData(false);
+        const now = new Date().toISOString();
+        setLastSyncTime(now);
+
+        // Cache safe profile data in SQLite
+        if (user?.roll_number) {
+          saveProfileCache({
+            id: `profile_${user.roll_number}`,
+            user_identifier: user.roll_number,
+            user_role: normalizeRole(user.role),
+            payload: {
+              points: profileRes.data.points,
+              name: user.name,
+              roll_number: user.roll_number,
+              department: user.department,
+              email: user.email,
+              lastSync: now,
+            },
+          }).catch(() => {});
+        }
       }
 
       // 2. Fetch Leaderboard
@@ -91,13 +136,32 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       }
 
     } catch (err) {
-      console.error('Error loading Home Screen data:', err);
+      console.error('Error loading Home Screen data, falling back to cache:', err);
+      // Fallback to cache on network failure
+      if (user?.roll_number) {
+        try {
+          const cached = await getProfileCache(user.roll_number);
+          if (cached && cached.payload_json) {
+            const payload = cached.payload_json;
+            if (payload.points !== undefined) setStudentPoints(payload.points);
+            setLastSyncTime(cached.updated_at || null);
+            setIsOfflineData(true);
+          }
+        } catch (e) {}
+      }
     }
   };
 
   useEffect(() => {
     fetchUserData();
+    const unsubscribe = networkService.on('change', () => {
+      fetchUserData();
+    });
+    return () => {
+      networkService.off('change', fetchUserData);
+    };
   }, []);
+
 
   const handleRateMeal = async (meal: 'breakfast' | 'lunch' | 'dinner', rating: number) => {
     try {
@@ -123,7 +187,16 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         <Text style={styles.welcomeText}>Welcome Back,</Text>
         <Text style={styles.nameText}>{user?.name || 'Student'}</Text>
         <Text style={styles.taglineText}>Reserve Smart. Save Food. Build Sustainability.</Text>
+        
+        {isOfflineData && (
+          <View style={styles.offlineDataBadge}>
+            <Text style={styles.offlineDataBadgeText}>
+              📱 OFFLINE DATA • Last synchronized: {formatSyncTimestamp(lastSyncTime)}
+            </Text>
+          </View>
+        )}
       </AnimatedCard>
+
 
       {/* Smart Reminder Notification Alert */}
       {unreservedTomorrow && (
@@ -193,7 +266,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           </AnimatedButton>
 
-          {user?.role === 'admin' && (
+          {isSupervisor && (
             <AnimatedButton 
               style={styles.actionButton}
               onPress={() => navigation.navigate('SupervisorDashboard')}
@@ -654,6 +727,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
   },
+  offlineDataBadge: {
+    marginTop: 10,
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    alignSelf: 'flex-start',
+  },
+  offlineDataBadgeText: {
+    color: '#fca5a5',
+    fontSize: 11,
+    fontWeight: '700',
+  },
 });
+
 
 export default HomeScreen;
