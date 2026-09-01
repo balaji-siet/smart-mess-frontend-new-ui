@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
-import AnimatedCard from '../components/AnimatedCard';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { EmptyStateCard } from '../components/ui/EmptyStateCard';
 
 interface LeaderboardItem {
   _id?: string;
@@ -53,157 +54,209 @@ export const LeaderboardScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#edf96b" />}
-    >
-      <AnimatedCard style={styles.headerCard} delay={50}>
-        <Text style={styles.badge}>SUSTAINABILITY RECOGNITION</Text>
-        <Text style={styles.title}>🏆 Hostel XP Leaderboard</Text>
-        <Text style={styles.subtitle}>
-          Top student rankings awarded for consistent mess attendance & zero-wastage compliance.
-        </Text>
-      </AnimatedCard>
+    <View style={styles.screenWrapper}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accentYellow}
+          />
+        }
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topSection}>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>SUSTAINABILITY RECOGNITION</Text>
+          </View>
+          <Text style={styles.headerTitle}>Hostel XP Leaderboard</Text>
+          <Text style={styles.headerSubtitle}>
+            Top student rankings awarded for consistent mess attendance & zero-wastage compliance
+          </Text>
+        </View>
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
-      ) : leaderboard.length === 0 ? (
-        <AnimatedCard style={styles.emptyCard} delay={100}>
-          <Text style={styles.emptyText}>No leaderboard entries recorded yet.</Text>
-        </AnimatedCard>
-      ) : (
-        leaderboard.map((item, idx) => {
-          const badge = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
-          const isTop3 = idx < 3;
-          return (
-            <AnimatedCard
-              key={item.roll_number || idx}
-              style={[styles.rankCard, isTop3 ? styles.topRankCard : {}]}
-              delay={Math.min(idx * 40, 300)}
-            >
-              <Text style={styles.rankBadge}>{badge}</Text>
-              <View style={{ flex: 1, marginHorizontal: 12 }}>
-                <Text style={styles.name}>{item.name}</Text>
-                <Text style={styles.metaText}>
-                  {item.roll_number} • {item.department} {item.hostel_block ? `(${item.hostel_block})` : ''}
-                </Text>
-              </View>
-              <View style={styles.pointsBadge}>
-                <Text style={styles.pointsText}>{item.points || 0} XP</Text>
-              </View>
-            </AnimatedCard>
-          );
-        })
-      )}
-    </ScrollView>
+        {loading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="small" color={colors.accentYellow} />
+            <Text style={styles.loadingText}>Fetching leaderboard rankings...</Text>
+          </View>
+        ) : leaderboard.length === 0 ? (
+          <View style={{ paddingHorizontal: spacing.md, marginTop: spacing.md }}>
+            <EmptyStateCard
+              icon="chart"
+              title="No Leaderboard Entries"
+              description="No student XP records have been accumulated yet."
+            />
+          </View>
+        ) : (
+          <View style={styles.listContainer}>
+            {leaderboard.map((item, idx) => {
+              const isFirst = idx === 0;
+              const isTop3 = idx < 3;
+              const rankSymbol = isFirst ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+
+              return (
+                <View
+                  key={item.roll_number || idx}
+                  style={[
+                    styles.rankCard,
+                    isTop3 ? styles.topRankCard : styles.standardRankCard,
+                    shadows.subtle,
+                  ]}
+                >
+                  <View style={[styles.rankCircle, isTop3 && styles.topRankCircle]}>
+                    <Text style={styles.rankSymbolText}>{rankSymbol}</Text>
+                  </View>
+
+                  <View style={styles.nameMetaBox}>
+                    <Text style={styles.studentNameText} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.studentMetaText} numberOfLines={1}>
+                      {item.roll_number} • {item.department} {item.hostel_block ? `(${item.hostel_block})` : ''}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.pointsBadge, isTop3 && styles.topPointsBadge]}>
+                    <Text style={[styles.pointsText, isTop3 && styles.topPointsText]}>
+                      {item.points || 0} XP
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#181d23',
   },
-  content: {
-    width: '100%',
-    maxWidth: 650,
-    alignSelf: 'center',
-    padding: 20,
-    gap: 10,
+  contentContainer: {
+    paddingBottom: spacing.xxl,
   },
-  headerCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    marginBottom: 8,
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+  topSection: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
   },
-  badge: {
-    color: '#edf96b',
-    fontSize: 10,
+  badgePill: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    alignSelf: 'flex-start',
+    marginBottom: spacing.xs,
+  },
+  badgePillText: {
+    fontSize: typography.micro,
     fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 4,
+    color: colors.accentYellow,
+    letterSpacing: 0.5,
   },
-  title: {
-    fontSize: 22,
+  headerTitle: {
+    fontSize: typography.pageTitle,
     fontWeight: '800',
-    color: '#edf96b',
+    color: colors.textOnDark,
+    letterSpacing: -0.4,
   },
-  subtitle: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginTop: 4,
-    lineHeight: 18,
+  headerSubtitle: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  loadingContainer: {
+    padding: spacing.xxl,
+    alignItems: 'center',
+  },
+  loadingText: {
+    color: colors.textOnDarkMuted,
+    fontSize: typography.caption,
+    marginTop: spacing.sm,
+    fontWeight: '600',
+  },
+  listContainer: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
   },
   rankCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 18,
-    padding: 14,
+    borderRadius: radius.smallCard,
+    padding: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+    marginBottom: spacing.sm,
+    borderWidth: 1,
   },
   topRankCard: {
-    borderColor: 'rgba(237, 249, 107, 0.35)',
-    backgroundColor: 'rgba(35, 41, 49, 0.65)',
+    backgroundColor: colors.pureSurface,
+    borderColor: colors.accentYellow,
   },
-  rankBadge: {
-    fontSize: 22,
-    fontWeight: '900',
-    minWidth: 36,
-    textAlign: 'center',
+  standardRankCard: {
+    backgroundColor: colors.pureSurface,
+    borderColor: colors.subtleBorderLight,
   },
-  name: {
-    fontSize: 15,
+  rankCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.inputBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topRankCircle: {
+    backgroundColor: 'rgba(241, 255, 0, 0.20)',
+  },
+  rankSymbolText: {
+    fontSize: 16,
     fontWeight: '800',
-    color: '#ffffff',
+    color: colors.primaryDarkText,
   },
-  metaText: {
-    fontSize: 11,
-    color: '#94a3b8',
+  nameMetaBox: {
+    flex: 1,
+    marginHorizontal: spacing.sm,
+  },
+  studentNameText: {
+    fontSize: typography.body,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
+  },
+  studentMetaText: {
+    fontSize: typography.micro,
+    color: colors.secondaryDarkText,
     marginTop: 2,
-    fontWeight: '600',
   },
   pointsBadge: {
-    backgroundColor: 'rgba(45, 212, 191, 0.15)',
-    borderWidth: 1,
-    borderColor: '#2dd4bf',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
+    backgroundColor: colors.inputBackground,
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+  },
+  topPointsBadge: {
+    backgroundColor: colors.deepDark,
   },
   pointsText: {
-    color: '#2dd4bf',
-    fontSize: 13,
-    fontWeight: '900',
+    fontSize: typography.caption,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
   },
-  emptyCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 18,
-    padding: 24,
-    alignItems: 'center',
+  topPointsText: {
+    color: colors.accentYellow,
   },
-  emptyText: {
-    color: '#64748b',
-    fontSize: 13,
-    fontWeight: '600',
-  }
 });
 
 export default LeaderboardScreen;

@@ -56,14 +56,14 @@ const AppNavigator = () => {
     <Stack.Navigator
       screenOptions={{
         headerStyle: {
-          backgroundColor: '#232931',
+          backgroundColor: '#5D666C',
         },
-        headerTintColor: '#ffffff',
+        headerTintColor: '#F5F6F3',
         headerTitleStyle: {
           fontWeight: '800',
           fontSize: 16,
         },
-        contentStyle: { backgroundColor: 'transparent' },
+        contentStyle: { backgroundColor: '#272E37' },
         headerShadowVisible: false,
       }}
     >
@@ -193,15 +193,15 @@ const AppNavigator = () => {
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#1a1f26',
+    backgroundColor: '#272E37',
     justifyContent: 'center',
     alignItems: 'center',
   },
   loadingText: {
-    color: '#94a3b8',
+    color: '#F5F6F3',
     marginTop: 12,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   }
 });
 
