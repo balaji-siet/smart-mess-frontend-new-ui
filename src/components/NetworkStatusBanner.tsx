@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator, Animated } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { networkService, NetworkState } from '../services/networkService';
 import { offlineSyncService, SyncState } from '../services/offlineSyncService';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
 
 interface Props {
   onManualSync?: () => void;
@@ -13,19 +14,12 @@ export const NetworkStatusBanner: React.FC<Props> = ({ onManualSync }) => {
   const [isRetrying, setIsRetrying] = useState(false);
 
   useEffect(() => {
-    // Listen to network changes
-    const onNetChange = (state: NetworkState) => {
-      setNetworkState(state);
-    };
+    const onNetChange = (state: NetworkState) => setNetworkState(state);
     networkService.on('change', onNetChange);
 
-    // Listen to sync engine state changes
-    const onSyncChange = (state: SyncState) => {
-      setSyncState(state);
-    };
+    const onSyncChange = (state: SyncState) => setSyncState(state);
     offlineSyncService.on('stateChange', onSyncChange);
 
-    // Initial query
     setNetworkState(networkService.getState());
     setSyncState(offlineSyncService.getState());
 
@@ -49,7 +43,6 @@ export const NetworkStatusBanner: React.FC<Props> = ({ onManualSync }) => {
     }
   };
 
-  // Determine banner mode & details
   const isOffline = networkState === NetworkState.OFFLINE;
   const isServerUnavailable = networkState === NetworkState.SERVER_UNAVAILABLE;
   const isLocalNetwork = networkState === NetworkState.LOCAL_NETWORK;
@@ -57,18 +50,18 @@ export const NetworkStatusBanner: React.FC<Props> = ({ onManualSync }) => {
   const isPending = syncState.pendingCount > 0;
   const isError = syncState.status === 'ERROR';
 
-  // Do not show banner when completely online with 0 pending items (or keep it super minimal)
+  // Completely online with 0 pending items -> no banner needed
   if (networkState === NetworkState.ONLINE && !isSyncing && !isPending && !isError) {
     return null;
   }
 
-  // 1. Syncing State (Priority)
+  // 1. Syncing State
   if (isSyncing) {
     return (
-      <View style={[styles.banner, styles.syncingBanner]}>
-        <ActivityIndicator size="small" color="#f97316" style={styles.iconMargin} />
+      <View style={[styles.container, styles.syncingBg, shadows.subtle]}>
+        <ActivityIndicator size="small" color={colors.primaryDarkText} style={styles.iconMargin} />
         <Text style={styles.syncingText}>
-          Synchronizing changes ({syncState.pendingCount} pending)...
+          SYNCHRONIZING {syncState.pendingCount > 0 ? `(${syncState.pendingCount} PENDING)` : ''}...
         </Text>
       </View>
     );
@@ -77,11 +70,11 @@ export const NetworkStatusBanner: React.FC<Props> = ({ onManualSync }) => {
   // 2. Offline Mode
   if (isOffline) {
     return (
-      <View style={[styles.banner, styles.offlineBanner]}>
-        <View style={styles.row}>
+      <View style={[styles.container, styles.offlineBg, shadows.subtle]}>
+        <View style={styles.pillRow}>
           <View style={[styles.dot, styles.redDot]} />
           <Text style={styles.offlineText}>
-            Offline Mode {isPending ? `• ${syncState.pendingCount} pending sync` : '• Cached data'}
+            OFFLINE MODE {isPending ? `• ${syncState.pendingCount} PENDING SYNC` : '• CACHED DATA'}
           </Text>
         </View>
       </View>
@@ -91,72 +84,49 @@ export const NetworkStatusBanner: React.FC<Props> = ({ onManualSync }) => {
   // 3. Server Unavailable
   if (isServerUnavailable) {
     return (
-      <View style={[styles.banner, styles.serverUnavailBanner]}>
-        <View style={styles.row}>
+      <View style={[styles.container, styles.unavailableBg, shadows.subtle]}>
+        <View style={styles.pillRow}>
           <View style={[styles.dot, styles.redDot]} />
-          <Text style={styles.serverUnavailText}>
-            Server Unavailable {isPending ? `• ${syncState.pendingCount} queued` : '• Using cached data'}
+          <Text style={styles.unavailableText}>
+            SERVER UNAVAILABLE {isPending ? `• ${syncState.pendingCount} QUEUED` : '• CACHED SNAPSHOT'}
           </Text>
         </View>
       </View>
     );
   }
 
-  // 4. Sync Error / Failed
-  if (isError && !isOffline && !isServerUnavailable) {
-    return (
-      <View style={[styles.banner, styles.errorBanner]}>
-        <View style={styles.rowBetween}>
-          <View style={styles.row}>
-            <View style={[styles.dot, styles.redDot]} />
-            <Text style={styles.errorText}>
-              Sync issue: {syncState.pendingCount} pending
-            </Text>
-          </View>
-          <TouchableOpacity 
-            style={styles.retryBtn} 
-            onPress={handleRetrySync}
-            disabled={isSyncing}
-          >
-            <Text style={styles.retryBtnText}>Retry Sync</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  }
-
-  // 5. Pending Changes on Online / Local Network
+  // 4. Pending Sync with available network
   if (isPending) {
     return (
-      <View style={[styles.banner, styles.pendingBanner]}>
-        <View style={styles.rowBetween}>
-          <View style={styles.row}>
-            <View style={[styles.dot, styles.yellowDot]} />
-            <Text style={styles.pendingText}>
-              {syncState.pendingCount} change{syncState.pendingCount > 1 ? 's' : ''} pending sync
-            </Text>
-          </View>
-          <TouchableOpacity 
-            style={styles.syncBtn} 
-            onPress={handleRetrySync}
-            disabled={isSyncing}
-          >
-            <Text style={styles.syncBtnText}>Sync Now</Text>
-          </TouchableOpacity>
+      <View style={[styles.container, styles.pendingBg, shadows.subtle]}>
+        <View style={styles.pillRow}>
+          <View style={[styles.dot, styles.yellowDot]} />
+          <Text style={styles.pendingText}>
+            {syncState.pendingCount} ACTION(S) PENDING SYNC
+          </Text>
         </View>
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={handleRetrySync}
+          disabled={isRetrying}
+          accessibilityRole="button"
+          accessibilityLabel="Sync Now"
+        >
+          <Text style={styles.actionBtnText}>
+            {isRetrying ? 'SYNCING...' : 'SYNC NOW'}
+          </Text>
+        </TouchableOpacity>
       </View>
     );
   }
 
-  // 6. Local Network (Fully operational)
+  // 5. Local Network
   if (isLocalNetwork) {
     return (
-      <View style={[styles.banner, styles.localNetworkBanner]}>
-        <View style={styles.row}>
-          <View style={[styles.dot, styles.greenDot]} />
-          <Text style={styles.localNetworkText}>
-            Local Network • Server Connected
-          </Text>
+      <View style={[styles.container, styles.localBg, shadows.subtle]}>
+        <View style={styles.pillRow}>
+          <View style={[styles.dot, styles.yellowDot]} />
+          <Text style={styles.localText}>LOCAL NETWORK MODE</Text>
         </View>
       </View>
     );
@@ -166,123 +136,102 @@ export const NetworkStatusBanner: React.FC<Props> = ({ onManualSync }) => {
 };
 
 const styles = StyleSheet.create({
-  banner: {
-    paddingVertical: 7,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 9999,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  rowBetween: {
+  container: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.xs,
+    marginBottom: spacing.xs,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    width: '100%',
+    minHeight: 38,
+    borderWidth: 1,
+  },
+  pillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
   },
   dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    marginRight: spacing.xs,
   },
   redDot: {
-    backgroundColor: '#ef4444',
+    backgroundColor: colors.error,
   },
   yellowDot: {
-    backgroundColor: '#eab308',
-  },
-  greenDot: {
-    backgroundColor: '#22c55e',
+    backgroundColor: colors.accentYellow,
   },
   iconMargin: {
-    marginRight: 8,
+    marginRight: spacing.xs,
   },
-  offlineBanner: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(239, 68, 68, 0.3)',
-  },
-  offlineText: {
-    color: '#fca5a5',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  serverUnavailBanner: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(239, 68, 68, 0.3)',
-  },
-  serverUnavailText: {
-    color: '#fca5a5',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  syncingBanner: {
-    backgroundColor: 'rgba(249, 115, 22, 0.15)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(249, 115, 22, 0.3)',
+  // Backgrounds & Borders
+  syncingBg: {
+    backgroundColor: colors.accentYellow,
+    borderColor: colors.accentYellow,
   },
   syncingText: {
-    color: '#fdba74',
-    fontSize: 12,
-    fontWeight: '600',
+    color: colors.primaryDarkText,
+    fontSize: typography.caption,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
-  pendingBanner: {
-    backgroundColor: 'rgba(234, 179, 8, 0.15)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(234, 179, 8, 0.3)',
+  offlineBg: {
+    backgroundColor: colors.deepDark,
+    borderColor: colors.error,
+  },
+  offlineText: {
+    color: colors.error,
+    fontSize: typography.caption,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  unavailableBg: {
+    backgroundColor: colors.deepDark,
+    borderColor: colors.error,
+  },
+  unavailableText: {
+    color: colors.error,
+    fontSize: typography.caption,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  pendingBg: {
+    backgroundColor: colors.deepDark,
+    borderColor: colors.accentYellow,
   },
   pendingText: {
-    color: '#fef08a',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  errorBanner: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(239, 68, 68, 0.3)',
-  },
-  errorText: {
-    color: '#fca5a5',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  localNetworkBanner: {
-    backgroundColor: 'rgba(34, 197, 94, 0.12)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(34, 197, 94, 0.25)',
-  },
-  localNetworkText: {
-    color: '#86efac',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  syncBtn: {
-    backgroundColor: '#ca8a04',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 4,
-  },
-  syncBtnText: {
-    color: '#ffffff',
-    fontSize: 11,
+    color: colors.accentYellow,
+    fontSize: typography.caption,
     fontWeight: '700',
+    letterSpacing: 0.4,
   },
-  retryBtn: {
-    backgroundColor: '#dc2626',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 4,
+  localBg: {
+    backgroundColor: colors.deepDark,
+    borderColor: colors.subtleBorderDark,
   },
-  retryBtnText: {
-    color: '#ffffff',
-    fontSize: 11,
+  localText: {
+    color: colors.textOnDark,
+    fontSize: typography.caption,
     fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  actionBtn: {
+    backgroundColor: colors.accentYellow,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    marginLeft: spacing.xs,
+  },
+  actionBtnText: {
+    color: colors.primaryDarkText,
+    fontSize: typography.micro,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
 });
 
