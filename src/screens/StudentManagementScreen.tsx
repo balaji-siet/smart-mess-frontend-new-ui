@@ -1,0 +1,288 @@
+import React, { useState, useEffect } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  ActivityIndicator,
+  TextInput,
+  Platform,
+  RefreshControl
+} from 'react-native';
+import { useAuth } from '../context/AuthContext';
+import ApiService from '../services/ApiService';
+import AnimatedCard from '../components/AnimatedCard';
+import AnimatedButton from '../components/AnimatedButton';
+
+interface StudentItem {
+  _id?: string;
+  id?: string;
+  name: string;
+  roll_number: string;
+  department: string;
+  hostel_block?: string;
+  points?: number;
+  status?: string;
+  email?: string;
+}
+
+export const StudentManagementScreen: React.FC = () => {
+  const { apiUrl } = useAuth();
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [students, setStudents] = useState<StudentItem[]>([]);
+  const [search, setSearch] = useState('');
+
+  const fetchStudents = async () => {
+    try {
+      setLoading(true);
+      const res = await ApiService.get(`${apiUrl}/students`);
+      if (Array.isArray(res.data)) {
+        setStudents(res.data);
+      }
+    } catch (err) {
+      console.error('Fetch students error:', err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchStudents();
+  }, []);
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchStudents();
+  };
+
+  const filtered = students.filter(s =>
+    (s.name && s.name.toLowerCase().includes(search.toLowerCase())) ||
+    (s.roll_number && s.roll_number.toLowerCase().includes(search.toLowerCase())) ||
+    (s.department && s.department.toLowerCase().includes(search.toLowerCase()))
+  );
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#edf96b" />}
+    >
+      <AnimatedCard style={styles.headerCard} delay={50}>
+        <Text style={styles.badge}>SUPERVISOR DIRECTORY</Text>
+        <Text style={styles.title}>Student Directory & Roster</Text>
+        <Text style={styles.subtitle}>
+          Total Registered Active Students: <Text style={styles.highlightText}>{students.length}</Text>
+        </Text>
+
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search by Roll Number, Name, or Department..."
+          placeholderTextColor="#64748b"
+          value={search}
+          onChangeText={setSearch}
+        />
+      </AnimatedCard>
+
+      {loading ? (
+        <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
+      ) : filtered.length === 0 ? (
+        <AnimatedCard style={styles.emptyCard} delay={100}>
+          <Text style={styles.emptyText}>No matching student records found.</Text>
+        </AnimatedCard>
+      ) : (
+        filtered.map((std, idx) => (
+          <AnimatedCard key={std.roll_number || idx} style={styles.studentCard} delay={Math.min(idx * 30, 300)}>
+            <View style={styles.studentHeader}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{(std.name || 'S')[0].toUpperCase()}</Text>
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={styles.studentName}>{std.name}</Text>
+                <Text style={styles.studentRoll}>{std.roll_number}</Text>
+              </View>
+              <View style={styles.statusBadge}>
+                <Text style={styles.statusText}>{std.status?.toUpperCase() || 'ACTIVE'}</Text>
+              </View>
+            </View>
+
+            <View style={styles.detailsRow}>
+              <View style={styles.metaChip}>
+                <Text style={styles.metaLabel}>DEPT</Text>
+                <Text style={styles.metaValue}>{std.department || 'General'}</Text>
+              </View>
+              <View style={styles.metaChip}>
+                <Text style={styles.metaLabel}>HOSTEL</Text>
+                <Text style={styles.metaValue}>{std.hostel_block || 'Block A'}</Text>
+              </View>
+              <View style={[styles.metaChip, { borderColor: 'rgba(237, 249, 107, 0.3)' }]}>
+                <Text style={styles.metaLabel}>POINTS</Text>
+                <Text style={[styles.metaValue, { color: '#edf96b' }]}>🏆 {std.points || 0} XP</Text>
+              </View>
+            </View>
+          </AnimatedCard>
+        ))
+      )}
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#181d23',
+  },
+  content: {
+    width: '100%',
+    maxWidth: 700,
+    alignSelf: 'center',
+    padding: 20,
+    gap: 12,
+  },
+  headerCard: {
+    backgroundColor: 'rgba(35, 41, 49, 0.45)',
+    borderRadius: 24,
+    padding: 20,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    marginBottom: 8,
+    ...Platform.select({
+      web: {
+        backdropFilter: 'blur(20px) saturate(160%)',
+        webkitBackdropFilter: 'blur(20px) saturate(160%)',
+      }
+    })
+  },
+  badge: {
+    color: '#38bdf8',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+    marginBottom: 4,
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#edf96b',
+  },
+  subtitle: {
+    fontSize: 12,
+    color: '#94a3b8',
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  highlightText: {
+    color: '#ffffff',
+    fontWeight: '800',
+  },
+  searchInput: {
+    backgroundColor: 'rgba(15, 23, 42, 0.3)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 13,
+    color: '#ffffff',
+  },
+  studentCard: {
+    backgroundColor: 'rgba(35, 41, 49, 0.45)',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    ...Platform.select({
+      web: {
+        backdropFilter: 'blur(20px) saturate(160%)',
+        webkitBackdropFilter: 'blur(20px) saturate(160%)',
+      }
+    })
+  },
+  studentHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+    paddingBottom: 12,
+    marginBottom: 12,
+  },
+  avatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(237, 249, 107, 0.15)',
+    borderWidth: 1,
+    borderColor: '#edf96b',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: {
+    color: '#edf96b',
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  studentName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  studentRoll: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#38bdf8',
+    marginTop: 2,
+  },
+  statusBadge: {
+    backgroundColor: 'rgba(45, 212, 191, 0.15)',
+    borderWidth: 1,
+    borderColor: '#2dd4bf',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  statusText: {
+    color: '#2dd4bf',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  detailsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  metaChip: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.25)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  metaLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#64748b',
+    marginBottom: 2,
+  },
+  metaValue: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  emptyCard: {
+    backgroundColor: 'rgba(35, 41, 49, 0.45)',
+    borderRadius: 18,
+    padding: 24,
+    alignItems: 'center',
+  },
+  emptyText: {
+    color: '#64748b',
+    fontSize: 13,
+    fontWeight: '600',
+  }
+});
+
+export default StudentManagementScreen;

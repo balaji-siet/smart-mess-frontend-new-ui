@@ -5,12 +5,14 @@ interface AnimatedButtonProps {
   onPress: () => void;
   children: React.ReactNode;
   style?: ViewStyle | ViewStyle[];
+  disabled?: boolean;
 }
 
-const AnimatedButton: React.FC<AnimatedButtonProps> = ({ onPress, children, style }) => {
+const AnimatedButton: React.FC<AnimatedButtonProps> = ({ onPress, children, style, disabled }) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
+    if (disabled) return;
     Animated.spring(scaleAnim, {
       toValue: 0.95,
       useNativeDriver: true,
@@ -20,6 +22,7 @@ const AnimatedButton: React.FC<AnimatedButtonProps> = ({ onPress, children, styl
   };
 
   const handlePressOut = () => {
+    if (disabled) return;
     Animated.spring(scaleAnim, {
       toValue: 1,
       useNativeDriver: true,
@@ -32,7 +35,8 @@ const AnimatedButton: React.FC<AnimatedButtonProps> = ({ onPress, children, styl
     <TouchableWithoutFeedback
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
     >
       <Animated.View style={[style, { transform: [{ scale: scaleAnim }] }]}>
         {children}
