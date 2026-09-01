@@ -16,6 +16,10 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import AnimatedCard from '../components/AnimatedCard';
 import AnimatedButton from '../components/AnimatedButton';
 
+import CacheService from '../services/CacheService';
+import { networkService, NetworkState } from '../services/networkService';
+import { formatSyncTimestamp } from '../utils/dateUtils';
+
 interface Forecast {
   date: string;
   meal_type: 'breakfast' | 'lunch' | 'dinner';
@@ -42,6 +46,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const [todayCounts, setTodayCounts] = useState({ breakfast_count: 0, lunch_count: 0, dinner_count: 0 });
   const [forecasts, setForecasts] = useState<Forecast[]>([]);
   const [activeFilter, setActiveFilter] = useState<'Today' | 'Last 7 days' | 'Last month'>('Today');
+  const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
+  const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
 
   // History Range
   const [startDate, setStartDate] = useState('2026-05-01');
@@ -57,7 +63,29 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const [triggering, setTriggering] = useState(false);
   const [notificationLog, setNotificationLog] = useState('');
 
+  const loadCachedDashboard = async () => {
+    try {
+      const cached = await CacheService.get<any>('SUPERVISOR_DASHBOARD_SNAPSHOT');
+      if (cached) {
+        if (cached.todayCounts) setTodayCounts(cached.todayCounts);
+        if (cached.forecasts) setForecasts(cached.forecasts);
+        if (cached.historyData) setHistoryData(cached.historyData);
+        setLastSyncTime(cached.syncTime || null);
+      }
+    } catch (e) {
+      console.warn('Error reading supervisor cache:', e);
+    }
+  };
+
   const fetchData = async () => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    if (isOffline) {
+      setIsOfflineMode(true);
+      await loadCachedDashboard();
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
       // 1. Fetch Today Attendance
@@ -67,30 +95,54 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       // 2. Fetch AI Forecasts
       const forecastRes = await axios.get(`${apiUrl}/forecasts`);
       setForecasts(forecastRes.data);
+
+      setIsOfflineMode(false);
+      const now = new Date().toISOString();
+      setLastSyncTime(now);
+
+      // Cache snapshot
+      CacheService.set('SUPERVISOR_DASHBOARD_SNAPSHOT', {
+        todayCounts: todayRes.data,
+        forecasts: forecastRes.data,
+        historyData,
+        syncTime: now,
+      }).catch(() => {});
     } catch (err: any) {
-      console.error(err);
-      Alert.alert('Error', 'Failed to fetch supervisor dashboard data.');
+      console.warn('Supervisor dashboard fetch failed, loading cache:', err?.message || err);
+      setIsOfflineMode(true);
+      await loadCachedDashboard();
     } finally {
       setLoading(false);
     }
   };
 
   const fetchHistory = async () => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    if (isOffline) return;
+
     setHistoryLoading(true);
-    setHistoryData([]);
     try {
       const res = await axios.get(`${apiUrl}/attendance/history`, {
         params: { start: startDate, end: endDate }
       });
       setHistoryData(res.data);
     } catch (err: any) {
-      Alert.alert('History Error', err.response?.data?.error || 'Failed to fetch history range.');
+      console.warn('Failed to fetch history range:', err?.message || err);
     } finally {
       setHistoryLoading(false);
     }
   };
 
   const triggerNotification = async () => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    if (isOffline) {
+      Alert.alert(
+        'Action Blocked Offline',
+        'This action requires connection to the SMART MESS server.'
+      );
+      return;
+    }
+
     setTriggering(true);
     setNotificationLog('');
     try {
@@ -116,6 +168,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     fetchData();
     fetchHistory();
   }, []);
+
 
   // Compute stats for Center screen
   const totalConfirmedToday = todayCounts.breakfast_count + todayCounts.lunch_count + todayCounts.dinner_count;
@@ -191,6 +244,19 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.logoutText}>Sign Out</Text>
         </AnimatedButton>
       </View>
+
+      {/* Offline Status Badge */}
+      {isOfflineMode && (
+        <View style={{ backgroundColor: 'rgba(239, 68, 68, 0.15)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.3)', borderRadius: 12, padding: 10, marginBottom: 16 }}>
+          <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
+            📱 OFFLINE DATA • Last synchronized: {formatSyncTimestamp(lastSyncTime)}
+          </Text>
+          <Text style={{ color: '#fca5a5', fontSize: 11, marginTop: 2 }}>
+            Viewing last synchronized snapshot. Supervisor write operations are disabled offline.
+          </Text>
+        </View>
+      )}
+
 
       {/* Pill Filter Row styled exactly like the Center screen */}
       <View style={styles.filterRow}>
@@ -284,6 +350,98 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
         </>
       )}
 
+      {/* Supervisor Navigation Quick Actions Grid */}
+      <Text style={styles.sectionTitle}>Supervisor Management Tools</Text>
+      <View style={styles.nfcShortcutsGrid}>
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#edf96b' }]} 
+          onPress={() => navigation.navigate('MenuManagement')}
+        >
+          <Text style={styles.shortcutEmoji}>🍽️</Text>
+          <Text style={styles.shortcutTitle}>Menu Management</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#38bdf8' }]} 
+          onPress={() => navigation.navigate('ReservationSchedule')}
+        >
+          <Text style={styles.shortcutEmoji}>⏰</Text>
+          <Text style={styles.shortcutTitle}>Meal Timings & Cutoffs</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#6366f1' }]} 
+          onPress={() => navigation.navigate('NfcAttendanceDashboard')}
+        >
+          <Text style={styles.shortcutEmoji}>⚡</Text>
+          <Text style={styles.shortcutTitle}>NFC Live Feed</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#ef4444' }]} 
+          onPress={() => navigation.navigate('NonAttendingStudents')}
+        >
+          <Text style={styles.shortcutEmoji}>📋</Text>
+          <Text style={styles.shortcutTitle}>No-Show Tracking</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#10b981' }]} 
+          onPress={() => navigation.navigate('AttendanceReports')}
+        >
+          <Text style={styles.shortcutEmoji}>📊</Text>
+          <Text style={styles.shortcutTitle}>Mess Reports</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#2dd4bf' }]} 
+          onPress={() => navigation.navigate('WasteAnalytics')}
+        >
+          <Text style={styles.shortcutEmoji}>🤖</Text>
+          <Text style={styles.shortcutTitle}>Waste Analytics</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#f59e0b' }]} 
+          onPress={() => navigation.navigate('StudentManagement')}
+        >
+          <Text style={styles.shortcutEmoji}>👥</Text>
+          <Text style={styles.shortcutTitle}>Student Directory</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#edf96b' }]} 
+          onPress={() => navigation.navigate('Leaderboard')}
+        >
+          <Text style={styles.shortcutEmoji}>🏆</Text>
+          <Text style={styles.shortcutTitle}>Hostel XP Board</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#06b6d4' }]} 
+          onPress={() => navigation.navigate('Attendance')}
+        >
+          <Text style={styles.shortcutEmoji}>📱</Text>
+          <Text style={styles.shortcutTitle}>Mess Scanner</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#a855f7' }]} 
+          onPress={() => navigation.navigate('Diagnostics')}
+        >
+          <Text style={styles.shortcutEmoji}>🛠️</Text>
+          <Text style={styles.shortcutTitle}>Diagnostics</Text>
+        </AnimatedButton>
+
+        <AnimatedButton 
+          style={[styles.shortcutCard, { borderLeftColor: '#e2e8f0' }]} 
+          onPress={() => navigation.navigate('Home')}
+        >
+          <Text style={styles.shortcutEmoji}>👁️</Text>
+          <Text style={styles.shortcutTitle}>Student Portal</Text>
+        </AnimatedButton>
+      </View>
+
       {/* History Section */}
       <Text style={styles.sectionTitle}>Daily Attendance History</Text>
       <AnimatedCard style={styles.historyCard} delay={250}>
@@ -319,6 +477,76 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
         ) : (
           renderHistoryChart()
         )}
+      </AnimatedCard>
+
+      {/* Cutoff Notification / SMS Simulator Section */}
+      <Text style={styles.sectionTitle}>Cutoff Notification Simulator</Text>
+      <AnimatedCard style={styles.debugCard} delay={300}>
+        <Text style={styles.debugIntro}>
+          Simulate a dynamic meal cut-off trigger to compile meal attendance, dispatch SMS notifications, and output the log.
+        </Text>
+
+        <Text style={styles.inputLabel}>Select Meal Window</Text>
+        <View style={styles.mealSelectorRow}>
+          {(['breakfast', 'lunch', 'dinner'] as const).map((m) => (
+            <AnimatedButton
+              key={m}
+              style={[styles.mealSelectBtn, triggerMeal === m ? styles.mealSelectBtnActive : {}]}
+              onPress={() => setTriggerMeal(m)}
+            >
+              <Text style={[styles.mealSelectText, triggerMeal === m ? styles.mealSelectTextActive : {}]}>
+                {m.toUpperCase()}
+              </Text>
+            </AnimatedButton>
+          ))}
+        </View>
+
+        <View style={[styles.dateInputsRow, { marginTop: 14 }]}>
+          <View style={styles.dateInputGroup}>
+            <Text style={styles.inputLabel}>Simulated Date</Text>
+            <TextInput
+              style={styles.dateInput}
+              value={triggerDate}
+              onChangeText={setTriggerDate}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor="#64748b"
+            />
+          </View>
+          <View style={styles.dateInputGroup}>
+            <Text style={styles.inputLabel}>Cutoff Time</Text>
+            <TextInput
+              style={styles.dateInput}
+              value={triggerTime}
+              onChangeText={setTriggerTime}
+              placeholder="HH:MM AM/PM"
+              placeholderTextColor="#64748b"
+            />
+          </View>
+        </View>
+
+        <Text style={[styles.inputLabel, { marginTop: 14 }]}>Target Phone Number</Text>
+        <TextInput
+          style={[styles.dateInput, { marginBottom: 14 }]}
+          value={triggerPhone}
+          onChangeText={setTriggerPhone}
+          placeholder="10-digit mobile number"
+          placeholderTextColor="#64748b"
+          keyboardType="phone-pad"
+        />
+
+        <AnimatedButton style={styles.triggerBtn} onPress={triggerNotification} disabled={triggering}>
+          {triggering ? (
+            <ActivityIndicator color="#1a1f26" />
+          ) : (
+            <Text style={styles.triggerBtnText}>⚡ Dispatch Cutoff Notification</Text>
+          )}
+        </AnimatedButton>
+
+        {notificationLog ? (
+          <View style={styles.logBox}>
+            <Text style={styles.logText}>{notificationLog}</Text>
+          </View>
+        ) : null}
       </AnimatedCard>
 
     </ScrollView>

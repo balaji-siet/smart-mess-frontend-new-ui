@@ -6,7 +6,7 @@ import AnimatedCard from '../components/AnimatedCard';
 import AnimatedButton from '../components/AnimatedButton';
 
 const AttendanceScreen: React.FC = () => {
-  const { apiUrl, user } = useAuth();
+  const { apiUrl, user, isSupervisor } = useAuth();
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<any>(null);
   const [searchRoll, setSearchRoll] = useState('');
@@ -14,7 +14,7 @@ const AttendanceScreen: React.FC = () => {
 
   const fetchAttendance = async (roll?: string) => {
     const targetRoll = roll || searchRoll;
-    if (user?.role === 'admin' && !targetRoll.trim()) {
+    if (isSupervisor && !targetRoll.trim()) {
       Alert.alert('Validation Error', 'Please enter a student Roll Number.');
       return;
     }
@@ -22,12 +22,12 @@ const AttendanceScreen: React.FC = () => {
     try {
       setLoading(true);
       let url = `${apiUrl}/nfc/attendance/me`;
-      if (user?.role === 'admin') {
+      if (isSupervisor) {
         url = `${apiUrl}/nfc/attendance/student/${targetRoll.trim().toUpperCase()}`;
       }
       const res = await axios.get(url);
       setData(res.data);
-      if (user?.role === 'admin') {
+      if (isSupervisor) {
         setSearchedRoll(targetRoll.trim().toUpperCase());
       }
     } catch (err: any) {
@@ -40,10 +40,10 @@ const AttendanceScreen: React.FC = () => {
   };
 
   useEffect(() => {
-    if (user?.role !== 'admin') {
+    if (!isSupervisor) {
       fetchAttendance();
     }
-  }, [user]);
+  }, [user, isSupervisor]);
 
   if (loading) {
     return (
@@ -67,7 +67,7 @@ const AttendanceScreen: React.FC = () => {
         <View style={styles.headerContent}>
           <Text style={styles.cardHeaderTitle}>NFC Mess Attendance</Text>
           <Text style={styles.cardHeaderSubtitle}>
-            {user?.role === 'admin' 
+            {isSupervisor 
               ? 'Query check-in status and attendance history of hostel students.' 
               : 'Tap your NFC-enabled ID card at the entrance to verify entry.'}
           </Text>
@@ -76,7 +76,7 @@ const AttendanceScreen: React.FC = () => {
       </View>
 
       {/* Supervisor Search Bar */}
-      {user?.role === 'admin' && (
+      {isSupervisor && (
         <AnimatedCard style={styles.searchCard} delay={50}>
           <Text style={styles.searchTitle}>Student Lookup</Text>
           <View style={styles.searchRow}>
@@ -96,7 +96,7 @@ const AttendanceScreen: React.FC = () => {
       )}
 
       {/* Supervisor Student Info Header */}
-      {user?.role === 'admin' && data && (
+      {isSupervisor && data && (
         <View style={styles.studentInfoCard}>
           <Text style={styles.studentInfoLabel}>Viewing Attendance for:</Text>
           <Text style={styles.studentInfoName}>{data.student_name}</Text>
@@ -105,7 +105,7 @@ const AttendanceScreen: React.FC = () => {
       )}
 
       {/* Empty State for Supervisor */}
-      {user?.role === 'admin' && !data && (
+      {isSupervisor && !data && (
         <AnimatedCard style={styles.card} delay={100}>
           <Text style={styles.emptyText}>
             No student record selected. Enter a valid student roll number in the search bar above to view their details.

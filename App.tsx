@@ -5,6 +5,8 @@ import { AuthProvider } from './src/context/AuthContext';
 
 import { SocketProvider } from './src/context/SocketContext';
 import AppNavigator from './src/navigation/AppNavigator';
+import { NetworkStatusBanner } from './src/components/NetworkStatusBanner';
+import { offlineSyncService } from './src/services/offlineSyncService';
 
 const navTheme = {
   ...DefaultTheme,
@@ -16,6 +18,11 @@ const navTheme = {
 
 export default function App() {
   useEffect(() => {
+    // Initialize offline database and sync engine
+    offlineSyncService.init().catch((err) => {
+      console.warn('[App] OfflineSyncService init error:', err);
+    });
+
     if (Platform.OS !== 'web' || typeof document === 'undefined') {
       return;
     }
@@ -53,11 +60,13 @@ export default function App() {
     <NavigationContainer theme={navTheme}>
       <AuthProvider>
         <SocketProvider>
+          <NetworkStatusBanner />
           <AppNavigator />
         </SocketProvider>
       </AuthProvider>
     </NavigationContainer>
   );
+
 
 
   if (Platform.OS === 'web') {

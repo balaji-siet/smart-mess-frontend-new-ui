@@ -1,26 +1,36 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  StyleSheet, 
-  Text, 
-  View, 
-  Switch, 
+import {
+  StyleSheet,
+  Text,
+  View,
+  Switch,
   ActivityIndicator, 
   ScrollView, 
   Alert,
-  Platform
+  Platform,
+  TouchableOpacity
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import AnimatedCard from '../components/AnimatedCard';
 import AnimatedButton from '../components/AnimatedButton';
+import { networkService, NetworkState } from '../services/networkService';
+import { offlineSyncService, SyncState } from '../services/offlineSyncService';
+import { addOperation, getPendingOperations, deleteOperation } from '../services/offlineOperationRepository';
+import { saveReservationCache, getReservationCache } from '../repositories/reservationCacheRepository';
+import { formatSyncTimestamp } from '../utils/dateUtils';
+
+type MealStatus = 'CONFIRMED' | 'NOT_RESERVED' | 'PENDING_SYNC' | 'CANCELLATION_PENDING' | 'SYNC_FAILED';
 
 const ReservationScreen: React.FC = () => {
-  const { apiUrl } = useAuth();
+  const { apiUrl, user } = useAuth();
   
   const [activeTab, setActiveTab] = useState<'today' | 'tomorrow'>('today');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [serverTime, setServerTime] = useState<string>('');
+  const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
+  const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   
   // Developer Bypass state
   const [devBypass, setDevBypass] = useState(false);
@@ -36,6 +46,12 @@ const ReservationScreen: React.FC = () => {
     lunch: false,
     dinner: false
   });
+  const [mealStatuses, setMealStatuses] = useState<{ breakfast: MealStatus; lunch: MealStatus; dinner: MealStatus }>({
+    breakfast: 'NOT_RESERVED',
+    lunch: 'NOT_RESERVED',
+    dinner: 'NOT_RESERVED'
+  });
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   
   // Display counts returned from successful submits
   const [counts, setCounts] = useState<{ breakfast: number; lunch: number; dinner: number } | null>(null);
@@ -58,6 +74,15 @@ const ReservationScreen: React.FC = () => {
   // Fetch reservations for the selected date
   const fetchReservations = async () => {
     setLoading(true);
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+
+    if (isOffline) {
+      setIsOfflineMode(true);
+      await loadCachedReservations();
+      setLoading(false);
+      return;
+    }
+
     try {
       const response = await axios.get(`${apiUrl}/reservations/today`, {
         params: {
@@ -66,19 +91,117 @@ const ReservationScreen: React.FC = () => {
         }
       });
       
-      setReservations(response.data.reservations);
+      const res = response.data.reservations;
+      setReservations(res);
       setWindows(response.data.windows);
       setServerTime(response.data.serverTime);
+      setIsOfflineMode(false);
+      const now = new Date().toISOString();
+      setLastSyncTime(now);
+
+      setMealStatuses({
+        breakfast: res.breakfast ? 'CONFIRMED' : 'NOT_RESERVED',
+        lunch: res.lunch ? 'CONFIRMED' : 'NOT_RESERVED',
+        dinner: res.dinner ? 'CONFIRMED' : 'NOT_RESERVED',
+      });
+
+      // Save to SQLite Cache
+      if (user?.roll_number) {
+        saveReservationCache({
+          id: `res_${user.roll_number}_${targetDate}`,
+          roll_number: user.roll_number,
+          reservation_date: targetDate,
+          meal_type: 'all',
+          status: 'CONFIRMED',
+          payload: { reservations: res, windows: response.data.windows },
+        }).catch(() => {});
+      }
     } catch (err: any) {
-      const errorMsg = err.response?.data?.error || 'Failed to fetch reservations.';
-      Alert.alert('Error', errorMsg);
+      console.warn('Network fetch reservations failed, reading SQLite cache:', err?.message || err);
+      setIsOfflineMode(true);
+      await loadCachedReservations();
     } finally {
       setLoading(false);
     }
   };
 
+  const loadCachedReservations = async () => {
+    if (!user?.roll_number) return;
+    try {
+      const cached = await getReservationCache(user.roll_number, targetDate);
+      if (cached && cached.payload_json) {
+        const payload = cached.payload_json;
+        if (payload.reservations) {
+          setReservations(payload.reservations);
+          setMealStatuses({
+            breakfast: payload.reservations.breakfast ? 'CONFIRMED' : 'NOT_RESERVED',
+            lunch: payload.reservations.lunch ? 'CONFIRMED' : 'NOT_RESERVED',
+            dinner: payload.reservations.dinner ? 'CONFIRMED' : 'NOT_RESERVED',
+          });
+        }
+        if (payload.windows) {
+          setWindows(payload.windows);
+        }
+        setLastSyncTime(cached.updated_at || null);
+      }
+
+      // Check for pending offline operations for this date
+      const pendingOps = await getPendingOperations();
+      for (const op of pendingOps) {
+        const p = typeof op.payload_json === 'string' ? JSON.parse(op.payload_json) : op.payload_json;
+        if (p.date === targetDate) {
+          if (op.operation_type === 'RESERVE_MEAL') {
+            setMealStatuses(prev => ({
+              ...prev,
+              breakfast: p.breakfast ? 'PENDING_SYNC' : prev.breakfast,
+              lunch: p.lunch ? 'PENDING_SYNC' : prev.lunch,
+              dinner: p.dinner ? 'PENDING_SYNC' : prev.dinner,
+            }));
+            setReservations(prev => ({
+              ...prev,
+              breakfast: p.breakfast !== undefined ? p.breakfast : prev.breakfast,
+              lunch: p.lunch !== undefined ? p.lunch : prev.lunch,
+              dinner: p.dinner !== undefined ? p.dinner : prev.dinner,
+            }));
+          } else if (op.operation_type === 'CANCEL_RESERVATION') {
+            const meal = p.meal_type as 'breakfast' | 'lunch' | 'dinner';
+            if (meal) {
+              setMealStatuses(prev => ({ ...prev, [meal]: 'CANCELLATION_PENDING' }));
+              setReservations(prev => ({ ...prev, [meal]: false }));
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Error loading cached reservations:', e);
+    }
+  };
+
   useEffect(() => {
     fetchReservations();
+
+    const onNetChange = () => {
+      fetchReservations();
+    };
+    networkService.on('change', onNetChange);
+
+    const onSyncChange = (state: SyncState) => {
+      if (state.status === 'SUCCESS') {
+        setStatusMessage('Offline changes synchronized successfully.');
+        fetchReservations();
+        setTimeout(() => setStatusMessage(null), 4000);
+      } else if (state.status === 'ERROR') {
+        if (state.lastError && (state.lastError.includes('cutoff') || state.lastError.includes('expired'))) {
+          setStatusMessage('Reservation could not be confirmed because the reservation period has closed.');
+        }
+      }
+    };
+    offlineSyncService.on('stateChange', onSyncChange);
+
+    return () => {
+      networkService.off('change', onNetChange);
+      offlineSyncService.off('stateChange', onSyncChange);
+    };
   }, [activeTab, devBypass]);
 
   const handleToggle = (meal: 'breakfast' | 'lunch' | 'dinner') => {
@@ -89,7 +212,84 @@ const ReservationScreen: React.FC = () => {
   };
 
   const handleSubmit = async () => {
+    if (saving) return;
     setSaving(true);
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+
+    if (isOffline) {
+      // Offline Reservation / Cancellation Handling
+      try {
+        const studentRoll = user?.roll_number || 'UNKNOWN';
+
+        // Check if previously queued pending operation exists for this date and collapse safely
+        const pendingOps = await getPendingOperations();
+        for (const op of pendingOps) {
+          const p = typeof op.payload_json === 'string' ? JSON.parse(op.payload_json) : op.payload_json;
+          if (p.date === targetDate) {
+            await deleteOperation(op.operation_id);
+          }
+        }
+
+        // Determine if any meal is reserved
+        const anyReserved = reservations.breakfast || reservations.lunch || reservations.dinner;
+
+        if (anyReserved) {
+          await addOperation({
+            user_identifier: studentRoll,
+            user_role: 'student',
+            operation_type: 'RESERVE_MEAL',
+            payload_json: {
+              date: targetDate,
+              breakfast: reservations.breakfast,
+              lunch: reservations.lunch,
+              dinner: reservations.dinner,
+              roll_number: studentRoll,
+            },
+          });
+
+          setMealStatuses({
+            breakfast: reservations.breakfast ? 'PENDING_SYNC' : 'NOT_RESERVED',
+            lunch: reservations.lunch ? 'PENDING_SYNC' : 'NOT_RESERVED',
+            dinner: reservations.dinner ? 'PENDING_SYNC' : 'NOT_RESERVED',
+          });
+
+          Alert.alert(
+            'Saved Offline',
+            'Reservation saved offline. It will be synchronized when connection is restored.'
+          );
+        } else {
+          // All unreserved -> queue CANCEL_RESERVATION
+          await addOperation({
+            user_identifier: studentRoll,
+            user_role: 'student',
+            operation_type: 'CANCEL_RESERVATION',
+            payload_json: {
+              date: targetDate,
+              roll_number: studentRoll,
+            },
+          });
+
+          setMealStatuses({
+            breakfast: 'CANCELLATION_PENDING',
+            lunch: 'CANCELLATION_PENDING',
+            dinner: 'CANCELLATION_PENDING',
+          });
+
+          Alert.alert(
+            'Cancellation Saved Offline',
+            'Cancellation saved offline and will synchronize when connection returns.'
+          );
+        }
+
+        await offlineSyncService.updatePendingCount();
+      } catch (err: any) {
+        Alert.alert('Error', 'Failed to save offline reservation');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     try {
       const headers: Record<string, string> = {};
       if (devBypass) {
@@ -114,6 +314,21 @@ const ReservationScreen: React.FC = () => {
     }
   };
 
+  const getStatusDisplay = (status: MealStatus) => {
+    switch (status) {
+      case 'CONFIRMED':
+        return { text: 'Reserved (Confirmed)', style: styles.statusYes };
+      case 'PENDING_SYNC':
+        return { text: 'Pending Synchronization', style: styles.statusPending };
+      case 'CANCELLATION_PENDING':
+        return { text: 'Cancellation Pending', style: styles.statusCancelling };
+      case 'SYNC_FAILED':
+        return { text: 'Sync Failed', style: styles.statusFailed };
+      default:
+        return { text: 'Not Reserved', style: styles.statusNo };
+    }
+  };
+
   const renderMealItem = (
     meal: 'breakfast' | 'lunch' | 'dinner',
     title: string,
@@ -121,7 +336,9 @@ const ReservationScreen: React.FC = () => {
     emoji: string
   ) => {
     const isReserved = reservations[meal];
-    const isOpen = devBypass || windows[meal];
+    const isOpen = devBypass || windows[meal] || isOfflineMode;
+    const currentStatus = mealStatuses[meal];
+    const statusInfo = getStatusDisplay(currentStatus);
     
     // Choose border color accent depending on the meal
     const borderAccentStyle = meal === 'breakfast' 
@@ -150,22 +367,22 @@ const ReservationScreen: React.FC = () => {
           </View>
           <View style={[styles.badge, isOpen ? styles.badgeOpen : styles.badgeClosed]}>
             <Text style={[styles.badgeText, isOpen ? styles.badgeTextOpen : styles.badgeTextClosed]}>
-              {isOpen ? 'WINDOW OPEN' : 'CLOSED'}
+              {isOpen ? (isOfflineMode ? 'OFFLINE READY' : 'WINDOW OPEN') : 'CLOSED'}
             </Text>
           </View>
         </View>
 
         <View style={styles.mealActions}>
           <View>
-            <Text style={styles.statusLabel}>Your Reservation Selection:</Text>
-            <Text style={[styles.statusValue, isReserved ? styles.statusYes : styles.statusNo]}>
-              {isReserved ? 'Reserved' : 'Not Reserved'}
+            <Text style={styles.statusLabel}>Reservation Status:</Text>
+            <Text style={[styles.statusValue, statusInfo.style]}>
+              {statusInfo.text}
             </Text>
           </View>
           <Switch 
             value={isReserved}
             onValueChange={() => handleToggle(meal)}
-            disabled={!isOpen}
+            disabled={saving || (!isOpen && !isOfflineMode)}
             trackColor={{ false: '#1a1f26', true: '#38bdf8' }}
             thumbColor={isReserved ? '#ffffff' : '#64748b'}
           />
@@ -174,9 +391,25 @@ const ReservationScreen: React.FC = () => {
     );
   };
 
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       
+      {/* Offline Status Badge */}
+      {isOfflineMode && (
+        <View style={styles.offlineNotice}>
+          <Text style={styles.offlineNoticeText}>
+            📱 OFFLINE MODE • Showing last synchronized reservations ({formatSyncTimestamp(lastSyncTime)})
+          </Text>
+        </View>
+      )}
+
+      {/* Sync / Status Alert Card */}
+      {statusMessage && (
+        <AnimatedCard style={styles.statusAlertCard} delay={0}>
+          <Text style={styles.statusAlertText}>{statusMessage}</Text>
+        </AnimatedCard>
+      )}
 
       {/* Tab Selector */}
       <View style={styles.tabsContainer}>
@@ -191,6 +424,7 @@ const ReservationScreen: React.FC = () => {
             Today ({getDateString('today')})
           </Text>
         </AnimatedButton>
+
         <AnimatedButton 
           style={[styles.tabButton, activeTab === 'tomorrow' ? styles.activeTabButton : {}]}
           onPress={() => {
@@ -423,7 +657,47 @@ const styles = StyleSheet.create({
   statusNo: {
     color: '#64748b',
   },
+  statusPending: {
+    color: '#eab308',
+  },
+  statusCancelling: {
+    color: '#f97316',
+  },
+  statusFailed: {
+    color: '#ef4444',
+  },
+  offlineNotice: {
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  offlineNoticeText: {
+    color: '#fca5a5',
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  statusAlertCard: {
+    backgroundColor: 'rgba(56, 189, 248, 0.15)',
+    borderColor: 'rgba(56, 189, 248, 0.3)',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  statusAlertText: {
+    color: '#bae6fd',
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
   countsCard: {
+
     backgroundColor: 'rgba(35, 41, 49, 0.45)',
     borderRadius: 24,
     padding: 20,
