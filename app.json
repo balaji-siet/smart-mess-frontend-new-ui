@@ -2,7 +2,7 @@
   "expo": {
     "name": "Smart Mess",
     "slug": "ssm-app",
-    "version": "1.0.0",
+    "version": "9.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "splash": {
@@ -14,7 +14,8 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.shakthimess.app",
+      "package": "com.shakthimess.smartmessv9",
+      "versionCode": 600,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#1e2329"
