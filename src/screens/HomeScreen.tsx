@@ -4,22 +4,30 @@ import {
   Text, 
   View, 
   ScrollView, 
-  Platform, 
   TouchableOpacity, 
-  TextInput, 
-  Alert 
+  Alert,
+  ActivityIndicator,
+  Platform,
+  RefreshControl
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import AnimatedCard from '../components/AnimatedCard';
-import AnimatedButton from '../components/AnimatedButton';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import axios from 'axios';
 
 import { saveProfileCache, getProfileCache } from '../repositories/profileCacheRepository';
+import { getMenuCacheByDate, saveMenuCache } from '../repositories/menuCacheRepository';
+import { getReservationCache, saveReservationCache } from '../repositories/reservationCacheRepository';
+import { addOperation, getPendingOperations } from '../services/offlineOperationRepository';
 import { networkService, NetworkState } from '../services/networkService';
+import { offlineSyncService } from '../services/offlineSyncService';
 import { formatSyncTimestamp } from '../utils/dateUtils';
 import { normalizeRole } from '../utils/roleUtils';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { PillButton } from '../components/ui/PillButton';
+import { StatusPill, StatusPillType } from '../components/ui/StatusPill';
+import { MealPill } from '../components/ui/MealPill';
+import { Icon } from '../components/ui/Icon';
 
 type HomeScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -27,55 +35,120 @@ interface Props {
   navigation: HomeScreenNavigationProp;
 }
 
-interface LeaderboardUser {
-  name: string;
-  roll_number: string;
-  department: string;
-  hostel_block: string;
-  points: number;
-}
+type MealType = 'breakfast' | 'lunch' | 'dinner';
 
-const HomeScreen: React.FC<Props> = ({ navigation }) => {
-  const { user, logout, apiUrl, isSupervisor } = useAuth();
-  
+export const HomeScreen: React.FC<Props> = ({ navigation }) => {
+  const { user, logout, apiUrl } = useAuth();
+
   const [studentPoints, setStudentPoints] = useState<number>(user?.points || 0);
-  const [leaderboard, setLeaderboard] = useState<LeaderboardUser[]>([]);
-  const [ratings, setRatings] = useState<Record<string, number>>({
-    breakfast: 0,
-    lunch: 0,
-    dinner: 0
-  });
-  const [ratingComments, setRatingComments] = useState<Record<string, string>>({
-    breakfast: '',
-    lunch: '',
-    dinner: ''
-  });
-  const [unreservedTomorrow, setUnreservedTomorrow] = useState<boolean>(false);
+  const [selectedMeal, setSelectedMeal] = useState<MealType>('lunch');
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [isOfflineData, setIsOfflineData] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
 
-  const fetchUserData = async () => {
+  // Reservation states for today
+  const [reservations, setReservations] = useState<Record<MealType, boolean>>({
+    breakfast: false,
+    lunch: false,
+    dinner: false,
+  });
+
+  const [mealStatuses, setMealStatuses] = useState<Record<MealType, 'CONFIRMED' | 'NOT_RESERVED' | 'PENDING_SYNC' | 'CANCELLATION_PENDING' | 'SYNCING' | 'SYNC_FAILED'>>({
+    breakfast: 'NOT_RESERVED',
+    lunch: 'NOT_RESERVED',
+    dinner: 'NOT_RESERVED',
+  });
+
+  // Menu items for today
+  const [menuData, setMenuData] = useState<Record<MealType, { items: string[]; servingTime: string; cutoffTime: string }>>({
+    breakfast: { items: ['Idli with Sambar', 'Coconut Chutney', 'Filter Coffee / Tea'], servingTime: '7:30 AM – 9:00 AM', cutoffTime: '10:00 PM (prev day)' },
+    lunch: { items: ['Veg Dum Biryani', 'Cucumber Onion Raita', 'Boiled Egg / Paneer', 'Fresh Seasonal Fruit'], servingTime: '12:30 PM – 2:00 PM', cutoffTime: '10:30 AM' },
+    dinner: { items: ['Soft Phulka / Chapati', 'Paneer Butter Masala', 'Steamed Rice with Rasam', 'Warm Milk'], servingTime: '7:30 PM – 9:00 PM', cutoffTime: '5:30 PM' },
+  });
+
+  const [actionLoading, setActionLoading] = useState<boolean>(false);
+  const [unreservedTomorrow, setUnreservedTomorrow] = useState<boolean>(false);
+
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good Morning,';
+    if (hour < 17) return 'Good Afternoon,';
+    return 'Good Evening,';
+  };
+
+  const formatDisplayDate = () => {
+    const d = new Date();
+    const options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+    return d.toLocaleDateString('en-US', options);
+  };
+
+  const loadOfflineSnapshot = async () => {
+    if (!user?.roll_number) return;
+    try {
+      // 1. Profile
+      const cachedProf = await getProfileCache(user.roll_number);
+      if (cachedProf?.payload_json?.points !== undefined) {
+        setStudentPoints(cachedProf.payload_json.points);
+        setLastSyncTime(cachedProf.updated_at || null);
+      }
+
+      // 2. Reservations
+      const cachedRes = await getReservationCache(user.roll_number, todayStr);
+      const pending = await getPendingOperations();
+      const currentRes = { breakfast: false, lunch: false, dinner: false };
+      const currentStatuses = { ...mealStatuses };
+
+      if (cachedRes?.payload_json) {
+        currentRes.breakfast = Boolean(cachedRes.payload_json.breakfast);
+        currentRes.lunch = Boolean(cachedRes.payload_json.lunch);
+        currentRes.dinner = Boolean(cachedRes.payload_json.dinner);
+        currentStatuses.breakfast = currentRes.breakfast ? 'CONFIRMED' : 'NOT_RESERVED';
+        currentStatuses.lunch = currentRes.lunch ? 'CONFIRMED' : 'NOT_RESERVED';
+        currentStatuses.dinner = currentRes.dinner ? 'CONFIRMED' : 'NOT_RESERVED';
+      }
+
+      // Overlay pending operations
+      pending.forEach(op => {
+        const mealType = op.payload_json?.meal_type;
+        if (mealType && (mealType === 'breakfast' || mealType === 'lunch' || mealType === 'dinner')) {
+          const m = mealType as MealType;
+          if (op.operation_type === 'RESERVE_MEAL') {
+            currentRes[m] = true;
+            currentStatuses[m] = op.status === 'SYNCING' ? 'SYNCING' : 'PENDING_SYNC';
+          } else if (op.operation_type === 'CANCEL_RESERVATION') {
+            currentRes[m] = false;
+            currentStatuses[m] = op.status === 'SYNCING' ? 'SYNCING' : 'CANCELLATION_PENDING';
+          }
+        }
+      });
+
+      setReservations(currentRes);
+      setMealStatuses(currentStatuses);
+
+      // 3. Menu cache
+      const cachedMenu = await getMenuCacheByDate(todayStr);
+      if (cachedMenu?.payload_json) {
+        setMenuData(prev => ({ ...prev, ...cachedMenu.payload_json }));
+      }
+
+      setIsOfflineData(true);
+    } catch (e) {
+      console.warn('Error reading offline data for HomeScreen:', e);
+    }
+  };
+
+  const fetchDashboardData = async () => {
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
 
-    if (isOffline && user?.roll_number) {
-      // Load offline cache
-      try {
-        const cached = await getProfileCache(user.roll_number);
-        if (cached && cached.payload_json) {
-          const payload = cached.payload_json;
-          if (payload.points !== undefined) setStudentPoints(payload.points);
-          setLastSyncTime(cached.updated_at || null);
-          setIsOfflineData(true);
-        }
-      } catch (e) {
-        console.warn('Error reading profile cache:', e);
-      }
+    if (isOffline) {
+      await loadOfflineSnapshot();
       return;
     }
 
     try {
-      // 1. Get latest points/profile info
+      // 1. Fetch Profile
       const profileRes = await axios.get(`${apiUrl}/me`);
       if (profileRes.data && profileRes.data.points !== undefined) {
         setStudentPoints(profileRes.data.points);
@@ -83,7 +156,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         const now = new Date().toISOString();
         setLastSyncTime(now);
 
-        // Cache safe profile data in SQLite
         if (user?.roll_number) {
           saveProfileCache({
             id: `profile_${user.roll_number}`,
@@ -101,648 +173,859 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         }
       }
 
-      // 2. Fetch Leaderboard
-      const leaderboardRes = await axios.get(`${apiUrl}/leaderboard`);
-      setLeaderboard(leaderboardRes.data || []);
+      // 2. Fetch Today's Reservations
+      const resResponse = await axios.get(`${apiUrl}/reservations/today`, {
+        params: { date: todayStr }
+      });
 
-      // 3. Fetch Today's Ratings
-      const ratingsRes = await axios.get(`${apiUrl}/ratings/today`);
-      const ratingsMap: Record<string, number> = { breakfast: 0, lunch: 0, dinner: 0 };
-      const commentsMap: Record<string, string> = { breakfast: '', lunch: '', dinner: '' };
-      
-      if (ratingsRes.data) {
-        ratingsRes.data.forEach((r: { meal_type: string; rating: number; comment: string }) => {
-          ratingsMap[r.meal_type] = r.rating;
-          commentsMap[r.meal_type] = r.comment || '';
+      if (resResponse.data?.reservations) {
+        const resObj = resResponse.data.reservations;
+        const newRes: Record<MealType, boolean> = {
+          breakfast: Boolean(resObj.breakfast),
+          lunch: Boolean(resObj.lunch),
+          dinner: Boolean(resObj.dinner),
+        };
+        setReservations(newRes);
+
+        const newStatuses: Record<MealType, 'CONFIRMED' | 'NOT_RESERVED' | 'PENDING_SYNC' | 'CANCELLATION_PENDING' | 'SYNCING' | 'SYNC_FAILED'> = {
+          breakfast: newRes.breakfast ? 'CONFIRMED' : 'NOT_RESERVED',
+          lunch: newRes.lunch ? 'CONFIRMED' : 'NOT_RESERVED',
+          dinner: newRes.dinner ? 'CONFIRMED' : 'NOT_RESERVED',
+        };
+
+        // Overlay any local pending operations
+        const pending = await getPendingOperations();
+        pending.forEach(op => {
+          const mealType = op.payload_json?.meal_type;
+          if (mealType && (mealType === 'breakfast' || mealType === 'lunch' || mealType === 'dinner')) {
+            const m = mealType as MealType;
+            if (op.operation_type === 'RESERVE_MEAL') {
+              newRes[m] = true;
+              newStatuses[m] = op.status === 'SYNCING' ? 'SYNCING' : 'PENDING_SYNC';
+            } else if (op.operation_type === 'CANCEL_RESERVATION') {
+              newRes[m] = false;
+              newStatuses[m] = op.status === 'SYNCING' ? 'SYNCING' : 'CANCELLATION_PENDING';
+            }
+          }
         });
-      }
-      setRatings(ratingsMap);
-      setRatingComments(commentsMap);
 
-      // 4. Smart Reminder Check: Check if tomorrow's reservation is pending
+        setMealStatuses(newStatuses);
+
+        if (user?.roll_number) {
+          saveReservationCache({
+            id: `res_${user.roll_number}_${todayStr}`,
+            roll_number: user.roll_number,
+            reservation_date: todayStr,
+            meal_type: 'all',
+            status: 'CONFIRMED',
+            payload: newRes,
+          }).catch(() => {});
+        }
+      }
+
+      // 3. Fetch Menu
+      try {
+        const menuRes = await axios.get(`${apiUrl}/menu/today`);
+        if (menuRes.data && Array.isArray(menuRes.data)) {
+          const updatedMenu = { ...menuData };
+          menuRes.data.forEach((m: any) => {
+            if (m.meal_type && updatedMenu[m.meal_type as MealType]) {
+              updatedMenu[m.meal_type as MealType] = {
+                items: Array.isArray(m.items) ? m.items : (m.dishes || [m.dish_name || 'Standard Hostel Menu']),
+                servingTime: m.serving_time || updatedMenu[m.meal_type as MealType].servingTime,
+                cutoffTime: m.cutoff_time || updatedMenu[m.meal_type as MealType].cutoffTime,
+              };
+            }
+          });
+          setMenuData(updatedMenu);
+
+          saveMenuCache({
+            id: `menu_${todayStr}`,
+            menu_date: todayStr,
+            meal_type: 'all',
+            payload: updatedMenu,
+          }).catch(() => {});
+        }
+      } catch (e) {
+        // Fallback to default menu items
+      }
+
+      // 4. Tomorrow reservation check for reminder
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
       const tomorrowDateStr = tomorrow.toISOString().split('T')[0];
-      
-      const resCheck = await axios.get(`${apiUrl}/reservations/today`, {
+      const checkTomorrow = await axios.get(`${apiUrl}/reservations/today`, {
         params: { date: tomorrowDateStr }
       });
-      
-      // If the student has not filled in reservations for tomorrow
-      if (resCheck.data && resCheck.data.hasReserved === false) {
-        setUnreservedTomorrow(true);
-      } else {
-        setUnreservedTomorrow(false);
-      }
+      setUnreservedTomorrow(Boolean(checkTomorrow.data && checkTomorrow.data.hasReserved === false));
 
     } catch (err) {
-      console.error('Error loading Home Screen data, falling back to cache:', err);
-      // Fallback to cache on network failure
-      if (user?.roll_number) {
-        try {
-          const cached = await getProfileCache(user.roll_number);
-          if (cached && cached.payload_json) {
-            const payload = cached.payload_json;
-            if (payload.points !== undefined) setStudentPoints(payload.points);
-            setLastSyncTime(cached.updated_at || null);
-            setIsOfflineData(true);
-          }
-        } catch (e) {}
-      }
+      console.warn('Network error loading student dashboard, loading offline snapshot');
+      await loadOfflineSnapshot();
     }
   };
 
   useEffect(() => {
-    fetchUserData();
-    const unsubscribe = networkService.on('change', () => {
-      fetchUserData();
-    });
+    fetchDashboardData();
+    const unsubscribeNet = networkService.on('change', () => fetchDashboardData());
+    const unsubscribeSync = offlineSyncService.on('stateChange', () => fetchDashboardData());
     return () => {
-      networkService.off('change', fetchUserData);
+      networkService.off('change', fetchDashboardData);
+      offlineSyncService.off('stateChange', fetchDashboardData);
     };
   }, []);
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchDashboardData();
+    setRefreshing(false);
+  };
 
-  const handleRateMeal = async (meal: 'breakfast' | 'lunch' | 'dinner', rating: number) => {
+  const handleToggleMealReservation = async () => {
+    const isReserved = reservations[selectedMeal];
+    const newReserved = !isReserved;
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+
+    setActionLoading(true);
+
+    if (isOffline) {
+      // Offline mode: queue operation in SQLite
+      try {
+        const opType = newReserved ? 'RESERVE_MEAL' : 'CANCEL_RESERVATION';
+        await addOperation({
+          operation_type: opType,
+          user_identifier: user?.roll_number || 'UNKNOWN',
+          user_role: 'student',
+          payload_json: {
+            meal_type: selectedMeal,
+            date: todayStr,
+            roll_number: user?.roll_number || 'UNKNOWN',
+            [selectedMeal]: newReserved,
+          },
+        });
+
+        // Update optimistic state
+        const updatedRes = { ...reservations, [selectedMeal]: newReserved };
+        setReservations(updatedRes);
+        setMealStatuses(prev => ({
+          ...prev,
+          [selectedMeal]: newReserved ? 'PENDING_SYNC' : 'CANCELLATION_PENDING',
+        }));
+
+        if (user?.roll_number) {
+          await saveReservationCache({
+            id: `res_${user.roll_number}_${todayStr}`,
+            roll_number: user.roll_number,
+            reservation_date: todayStr,
+            meal_type: selectedMeal,
+            status: newReserved ? 'PENDING_SYNC' : 'CANCELLATION_PENDING',
+            payload: updatedRes,
+          });
+        }
+
+        Alert.alert(
+          'Offline Mode',
+          `Your ${selectedMeal.toUpperCase()} ${newReserved ? 'booking' : 'cancellation'} is saved locally and marked PENDING SYNC. It will automatically synchronize when connection is restored.`
+        );
+      } catch (e: any) {
+        Alert.alert('Error', e.message || 'Failed to record offline operation.');
+      } finally {
+        setActionLoading(false);
+      }
+      return;
+    }
+
+    // Online mode: direct backend call
     try {
-      await axios.post(`${apiUrl}/ratings`, {
-        meal_type: meal,
-        rating: rating,
-        comment: ratingComments[meal] || ''
-      });
-      
-      setRatings(prev => ({ ...prev, [meal]: rating }));
-      Alert.alert('Thank You!', `Successfully rated today's ${meal} as ${rating}/5.`);
+      const payload = {
+        date: todayStr,
+        breakfast: selectedMeal === 'breakfast' ? newReserved : reservations.breakfast,
+        lunch: selectedMeal === 'lunch' ? newReserved : reservations.lunch,
+        dinner: selectedMeal === 'dinner' ? newReserved : reservations.dinner,
+      };
+
+      await axios.post(`${apiUrl}/reservations/today`, payload);
+
+      const updatedRes = { ...reservations, [selectedMeal]: newReserved };
+      setReservations(updatedRes);
+      setMealStatuses(prev => ({
+        ...prev,
+        [selectedMeal]: newReserved ? 'CONFIRMED' : 'NOT_RESERVED',
+      }));
+
+      Alert.alert(
+        'Success',
+        `${selectedMeal.toUpperCase()} ${newReserved ? 'reserved successfully!' : 'cancelled successfully.'}`
+      );
     } catch (err: any) {
-      const errMsg = err.response?.data?.error || 'Failed to submit food rating';
-      Alert.alert('Error', errMsg);
+      const errMsg = err.response?.data?.error || err.message || 'Failed to update reservation';
+      Alert.alert('Reservation Notice', errMsg);
+    } finally {
+      setActionLoading(false);
     }
   };
 
+  const getStatusPillInfo = (status: string): { label: string; type: StatusPillType } => {
+    switch (status) {
+      case 'CONFIRMED':
+        return { label: 'CONFIRMED', type: 'reserved' };
+      case 'PENDING_SYNC':
+        return { label: 'PENDING SYNC', type: 'pending' };
+      case 'SYNCING':
+        return { label: 'SYNCHRONIZING', type: 'syncing' };
+      case 'CANCELLATION_PENDING':
+        return { label: 'CANCEL PENDING', type: 'pending' };
+      case 'SYNC_FAILED':
+        return { label: 'SYNC FAILED', type: 'failed' };
+      case 'NOT_RESERVED':
+      default:
+        return { label: 'NOT RESERVED', type: 'not_reserved' };
+    }
+  };
+
+  const currentMealInfo = menuData[selectedMeal];
+  const currentStatusInfo = getStatusPillInfo(mealStatuses[selectedMeal]);
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      
-      {/* Header Banner Card (Alerts style) */}
-      <AnimatedCard style={styles.headerCard} delay={0}>
-        <Text style={styles.welcomeText}>Welcome Back,</Text>
-        <Text style={styles.nameText}>{user?.name || 'Student'}</Text>
-        <Text style={styles.taglineText}>Reserve Smart. Save Food. Build Sustainability.</Text>
-        
-        {isOfflineData && (
-          <View style={styles.offlineDataBadge}>
-            <Text style={styles.offlineDataBadgeText}>
-              📱 OFFLINE DATA • Last synchronized: {formatSyncTimestamp(lastSyncTime)}
-            </Text>
+    <View style={styles.screenWrapper}>
+      <ScrollView 
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accentYellow} />}
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topHeader}>
+          <View style={styles.topRow}>
+            {/* Student Avatar & Greeting */}
+            <View style={styles.avatarGreetingRow}>
+              <View style={[styles.avatarCircle, shadows.subtle]}>
+                <Text style={styles.avatarInitials}>
+                  {user?.name ? user.name.slice(0, 2).toUpperCase() : 'ST'}
+                </Text>
+              </View>
+              <View style={{ marginLeft: spacing.sm }}>
+                <Text style={styles.greetingText}>{getGreeting()}</Text>
+                <Text style={styles.studentNameText} numberOfLines={1}>
+                  {user?.name || 'Student'}
+                </Text>
+              </View>
+            </View>
+
+            {/* Quick Circle Action Icons */}
+            <View style={styles.headerActionsRow}>
+              <TouchableOpacity 
+                style={styles.circleBtn} 
+                onPress={() => navigation.navigate('Leaderboard')}
+                accessibilityRole="button"
+                accessibilityLabel="Leaderboard"
+              >
+                <Icon name="chart" size={16} color={colors.textOnDark} />
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={styles.circleBtn} 
+                onPress={logout}
+                accessibilityRole="button"
+                accessibilityLabel="Sign Out"
+              >
+                <Icon name="logout" size={16} color={colors.textOnDarkMuted} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Subheader: Today's Meals & Dynamic Date */}
+          <View style={styles.dateSubheaderRow}>
+            <View>
+              <Text style={styles.todaysMealsTitle}>Today's Meals</Text>
+              <Text style={styles.dynamicDateText}>{formatDisplayDate()}</Text>
+            </View>
+
+            {/* Participation XP Badge */}
+            <View style={styles.xpBadge}>
+              <Text style={styles.xpBadgeText}>🏆 {studentPoints} XP</Text>
+            </View>
+          </View>
+
+          {/* OFFLINE DATA BANNER (If loaded from local cache) */}
+          {isOfflineData && (
+            <View style={styles.offlineCachePill}>
+              <Text style={styles.offlineCacheText}>
+                OFFLINE DATA • Last synced: {formatSyncTimestamp(lastSyncTime)}
+              </Text>
+            </View>
+          )}
+
+          {/* MEAL SELECTOR: THREE HORIZONTALLY ARRANGED PILLS */}
+          <View style={styles.mealSelectorRow}>
+            <MealPill
+              label="Breakfast"
+              status={reservations.breakfast ? 'Reserved' : 'Open'}
+              isSelected={selectedMeal === 'breakfast'}
+              onPress={() => setSelectedMeal('breakfast')}
+              style={{ flex: 1, marginRight: spacing.xs }}
+            />
+            <MealPill
+              label="Lunch"
+              status={reservations.lunch ? 'Reserved' : 'Open'}
+              isSelected={selectedMeal === 'lunch'}
+              onPress={() => setSelectedMeal('lunch')}
+              style={{ flex: 1, marginRight: spacing.xs }}
+            />
+            <MealPill
+              label="Dinner"
+              status={reservations.dinner ? 'Reserved' : 'Open'}
+              isSelected={selectedMeal === 'dinner'}
+              onPress={() => setSelectedMeal('dinner')}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
+
+        {/* SMART REMINDER CARD (If tomorrow's reservation is pending) */}
+        {unreservedTomorrow && (
+          <View style={[styles.reminderCard, shadows.subtle]}>
+            <View style={styles.reminderHeader}>
+              <Icon name="bell" size={18} color={colors.accentYellow} style={{ marginRight: spacing.sm }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.reminderTitle}>Reservation Pending!</Text>
+                <Text style={styles.reminderDesc}>
+                  You haven't reserved your meals for tomorrow yet.
+                </Text>
+              </View>
+            </View>
+            <PillButton
+              label="Reserve Tomorrow"
+              onPress={() => navigation.navigate('Reservation')}
+              variant="accent"
+              size="sm"
+              style={{ alignSelf: 'flex-start', marginTop: spacing.sm }}
+            />
           </View>
         )}
-      </AnimatedCard>
 
-
-      {/* Smart Reminder Notification Alert */}
-      {unreservedTomorrow && (
-        <AnimatedCard style={styles.reminderCard} delay={50}>
-          <View style={styles.reminderHeader}>
-            <Text style={styles.reminderIcon}>⏰</Text>
+        {/* MAIN MEAL CARD: TODAY'S MEAL OVERVIEW (Radius 28, Pure Surface) */}
+        <View style={[styles.mainMealCard, shadows.medium]}>
+          <View style={styles.mealCardTopRow}>
             <View>
-              <Text style={styles.reminderTitle}>Reservation Pending!</Text>
-              <Text style={styles.reminderText}>
-                You haven't reserved your meals for tomorrow yet. Reserve now to prevent food waste.
+              <Text style={styles.overviewSupertitle}>TODAY'S MEAL OVERVIEW</Text>
+              <Text style={styles.mealNameTitle}>
+                {selectedMeal.toUpperCase()}
+              </Text>
+            </View>
+            <StatusPill
+              label={currentStatusInfo.label}
+              type={currentStatusInfo.type}
+              size="sm"
+            />
+          </View>
+
+          {/* Menu Items List */}
+          <View style={styles.menuItemsContainer}>
+            <Text style={styles.menuSectionHeader}>Scheduled Menu</Text>
+            {currentMealInfo.items.map((item, idx) => (
+              <View key={idx} style={styles.menuItemRow}>
+                <View style={styles.menuBullet} />
+                <Text style={styles.menuItemText}>{item}</Text>
+              </View>
+            ))}
+          </View>
+
+          {/* Timings Meta Box */}
+          <View style={styles.timingsMetaBox}>
+            <View style={styles.timingItem}>
+              <Text style={styles.timingLabel}>Serving Time</Text>
+              <Text style={styles.timingValue}>{currentMealInfo.servingTime}</Text>
+            </View>
+            <View style={styles.timingDivider} />
+            <View style={styles.timingItem}>
+              <Text style={styles.timingLabel}>Cutoff Time</Text>
+              <Text style={styles.timingValue}>{currentMealInfo.cutoffTime}</Text>
+            </View>
+          </View>
+
+          {/* RESERVE / CANCEL CTA */}
+          <View style={styles.ctaRow}>
+            {reservations[selectedMeal] ? (
+              <PillButton
+                label="Cancel Reservation"
+                onPress={handleToggleMealReservation}
+                variant="dark"
+                size="lg"
+                loading={actionLoading}
+                style={{ flex: 1 }}
+              />
+            ) : (
+              <PillButton
+                label={`Reserve ${selectedMeal.charAt(0).toUpperCase() + selectedMeal.slice(1)}`}
+                onPress={handleToggleMealReservation}
+                variant="accent"
+                size="lg"
+                loading={actionLoading}
+                style={{ flex: 1 }}
+              />
+            )}
+          </View>
+        </View>
+
+        {/* FLOATING-STYLE BOTTOM RESERVATION CARD (Inspired by Stitch) */}
+        <View style={[styles.bottomReservationCard, shadows.subtle]}>
+          <View style={styles.bottomResHeaderRow}>
+            <Text style={styles.bottomResTitle}>Your Reservation</Text>
+            <StatusPill
+              label={currentStatusInfo.label}
+              type={currentStatusInfo.type}
+              size="sm"
+            />
+          </View>
+          <View style={styles.bottomResDetailsRow}>
+            <View style={styles.bottomResCol}>
+              <Text style={styles.bottomResLabel}>Meal</Text>
+              <Text style={styles.bottomResValue}>
+                {selectedMeal.charAt(0).toUpperCase() + selectedMeal.slice(1)}
+              </Text>
+            </View>
+            <View style={styles.bottomResCol}>
+              <Text style={styles.bottomResLabel}>Date</Text>
+              <Text style={styles.bottomResValue}>Today</Text>
+            </View>
+            <View style={styles.bottomResCol}>
+              <Text style={styles.bottomResLabel}>Status</Text>
+              <Text style={[
+                styles.bottomResValue, 
+                reservations[selectedMeal] ? styles.statusConfirmedText : styles.statusOpenText
+              ]}>
+                {reservations[selectedMeal] ? 'Confirmed' : 'Not Reserved'}
               </Text>
             </View>
           </View>
-          <AnimatedButton 
-            style={styles.reminderButton}
-            onPress={() => navigation.navigate('Reservation')}
-          >
-            <Text style={styles.reminderButtonText}>Reserve Tomorrow's Meals</Text>
-          </AnimatedButton>
-        </AnimatedCard>
-      )}
+        </View>
 
-      <View style={styles.dashboardGrid}>
-        
-        {/* Profile Card (Left column) */}
-        <AnimatedCard style={styles.infoCard} delay={100}>
-          <Text style={styles.sectionTitle}>Profile Details</Text>
-          
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Roll Number</Text>
-            <Text style={styles.infoValue}>{user?.roll_number}</Text>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Department</Text>
-            <Text style={styles.infoValue}>{user?.department}</Text>
-          </View>
-
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>College Email</Text>
-            <Text style={styles.infoValue}>{user?.email}</Text>
-          </View>
-          
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Participation Points</Text>
-            <Text style={[styles.infoValue, styles.pointsValue]}>🏆 {studentPoints} XP</Text>
-          </View>
-          
-          <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
-            <Text style={styles.infoLabel}>Role</Text>
-            <Text style={[styles.infoValue, styles.roleValue]}>{user?.role?.toUpperCase()}</Text>
-          </View>
-        </AnimatedCard>
-
-        {/* Navigation Action Buttons (Right column) */}
-        <View style={styles.actionsContainer}>
-          <AnimatedButton 
-            style={styles.actionButton}
-            onPress={() => navigation.navigate('Reservation')}
-          >
-            <View style={[styles.actionIconContainer, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
-              <Text style={styles.actionIconText}>🍽️</Text>
-            </View>
-            <View style={styles.actionInfo}>
-              <Text style={styles.actionTitle}>Meal Reservations</Text>
-              <Text style={styles.actionDesc}>Book Breakfast, Lunch, & Dinner for today/tomorrow.</Text>
-            </View>
-          </AnimatedButton>
-
-          {isSupervisor && (
-            <AnimatedButton 
-              style={styles.actionButton}
-              onPress={() => navigation.navigate('SupervisorDashboard')}
+        {/* QUICK ACTIONS ROW */}
+        <View style={styles.quickActionsContainer}>
+          <Text style={styles.quickActionsTitle}>Quick Actions</Text>
+          <View style={styles.quickActionsGrid}>
+            <TouchableOpacity 
+              style={styles.quickActionTile}
+              onPress={() => navigation.navigate('Reservation')}
             >
-              <View style={[styles.actionIconContainer, { backgroundColor: 'rgba(244, 63, 94, 0.15)' }]}>
-                <Text style={styles.actionIconText}>📊</Text>
-              </View>
-              <View style={styles.actionInfo}>
-                <Text style={styles.actionTitle}>Supervisor Dashboard</Text>
-                <Text style={styles.actionDesc}>Review overall attendance, stats, and AI demand predictions.</Text>
-              </View>
-            </AnimatedButton>
-          )}
-        </View>
-      </View>
+              <Icon name="calendar" size={20} color={colors.accentYellow} />
+              <Text style={styles.quickActionLabel}>Schedule</Text>
+            </TouchableOpacity>
 
-      {/* Rate Today's Food Section */}
-      <AnimatedCard style={styles.mainSectionCard} delay={150}>
-        <Text style={styles.sectionTitle}>⭐ Rate Today's Food</Text>
-        <Text style={styles.sectionSubtitle}>Help the kitchen improve by rating today's meals.</Text>
-        
-        {(['breakfast', 'lunch', 'dinner'] as const).map(meal => (
-          <View key={meal} style={styles.ratingMealRow}>
-            <View style={styles.mealLabelContainer}>
-              <Text style={styles.ratingMealLabel}>{meal.toUpperCase()}</Text>
-              {ratings[meal] > 0 && <Text style={styles.ratedBadge}>RATED</Text>}
-            </View>
-            
-            <View style={styles.starsRow}>
-              {[1, 2, 3, 4, 5].map(star => (
-                <TouchableOpacity 
-                  key={star}
-                  onPress={() => handleRateMeal(meal, star)}
-                  style={styles.starIconContainer}
-                >
-                  <Text style={[styles.starIconText, star <= ratings[meal] && styles.starActive]}>
-                    ★
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            
-            <TextInput
-              style={styles.commentInput}
-              placeholder="Leave feedback (optional)..."
-              placeholderTextColor="#64748b"
-              value={ratingComments[meal]}
-              onChangeText={(text) => setRatingComments(prev => ({ ...prev, [meal]: text }))}
-              onBlur={() => ratings[meal] > 0 && handleRateMeal(meal, ratings[meal])}
-            />
+            <TouchableOpacity 
+              style={styles.quickActionTile}
+              onPress={() => navigation.navigate('Leaderboard')}
+            >
+              <Icon name="chart" size={20} color={colors.accentYellow} />
+              <Text style={styles.quickActionLabel}>XP Board</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={styles.quickActionTile}
+              onPress={() => Alert.alert('Notifications', 'All meal reminders are active for your device.')}
+            >
+              <Icon name="bell" size={20} color={colors.accentYellow} />
+              <Text style={styles.quickActionLabel}>Alerts</Text>
+            </TouchableOpacity>
           </View>
-        ))}
-      </AnimatedCard>
-
-      {/* Leaderboard Section */}
-      <AnimatedCard style={styles.mainSectionCard} delay={200}>
-        <Text style={styles.sectionTitle}>🏆 Top Hostel Participants</Text>
-        <Text style={styles.sectionSubtitle}>Leaderboard for regular attendance and reservation compliance.</Text>
-        
-        <View style={styles.leaderboardHeader}>
-          <Text style={[styles.leaderboardHeaderCell, { flex: 0.5 }]}>Rank</Text>
-          <Text style={[styles.leaderboardHeaderCell, { flex: 2 }]}>Student</Text>
-          <Text style={[styles.leaderboardHeaderCell, { flex: 1.2 }]}>Block / Dept</Text>
-          <Text style={[styles.leaderboardHeaderCell, { flex: 1, textAlign: 'right' }]}>Points</Text>
         </View>
 
-        {leaderboard.length === 0 ? (
-          <Text style={styles.emptyLeaderboardText}>No points recorded yet. Be first on NFC check-in!</Text>
-        ) : (
-          leaderboard.map((item, idx) => {
-            const isTop3 = idx < 3;
-            const badgeEmoji = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '';
-            return (
-              <View 
-                key={item.roll_number} 
-                style={[
-                  styles.leaderboardRow, 
-                  isTop3 && styles.topThreeRow,
-                  styles.currentUserRow
-                ]}
-              >
-                <Text style={[styles.leaderboardRankText, isTop3 && styles.topThreeRank, { flex: 0.5 }]}>
-                  {badgeEmoji || `${idx + 1}`}
-                </Text>
-                <View style={{ flex: 2 }}>
-                  <Text style={styles.leaderboardName}>
-                    {item.name}
-                  </Text>
-                  <Text style={styles.leaderboardRoll}>{item.roll_number}</Text>
-                </View>
-                <View style={{ flex: 1.2 }}>
-                  <Text style={styles.leaderboardSubText}>{item.hostel_block || 'N/A'}</Text>
-                  <Text style={styles.leaderboardSubText}>{item.department}</Text>
-                </View>
-                <Text style={[styles.leaderboardPoints, { flex: 1, textAlign: 'right' }]}>
-                  {item.points} XP
-                </Text>
-              </View>
-            );
-          })
-        )}
-      </AnimatedCard>
+        <View style={{ height: 90 }} />
+      </ScrollView>
 
-      {/* Sign Out Button */}
-      <AnimatedButton style={styles.logoutButton} onPress={logout}>
-        <Text style={styles.logoutButtonText}>Sign Out</Text>
-      </AnimatedButton>
+      {/* STUDENT BOTTOM NAVIGATION PILL BAR */}
+      <View style={[styles.bottomNavContainer, shadows.medium]}>
+        <TouchableOpacity 
+          style={styles.navItem} 
+          onPress={() => {}}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: true }}
+        >
+          <Icon name="utensils" size={18} color={colors.accentYellow} />
+          <Text style={[styles.navLabel, styles.navLabelActive]}>Today</Text>
+          <View style={styles.navActiveDot} />
+        </TouchableOpacity>
 
-    </ScrollView>
+        <TouchableOpacity 
+          style={styles.navItem} 
+          onPress={() => navigation.navigate('Reservation')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: false }}
+        >
+          <Icon name="calendar" size={18} color={colors.textOnDarkMuted} />
+          <Text style={styles.navLabel}>Reserve</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity 
+          style={styles.navItem} 
+          onPress={() => navigation.navigate('Leaderboard')}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: false }}
+        >
+          <Icon name="chart" size={18} color={colors.textOnDarkMuted} />
+          <Text style={styles.navLabel}>Leaderboard</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity 
+          style={styles.navItem} 
+          onPress={logout}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: false }}
+        >
+          <Icon name="user" size={18} color={colors.textOnDarkMuted} />
+          <Text style={styles.navLabel}>Sign Out</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark, // Dark slate background
+  },
   container: {
     flex: 1,
-    backgroundColor: 'transparent',
   },
   contentContainer: {
-    width: '100%',
-    maxWidth: 800,
-    alignSelf: 'center',
-    padding: 24,
-    alignItems: 'stretch',
+    paddingBottom: spacing.xxl,
   },
-  headerCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 28,
-    padding: 24,
-    marginBottom: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 4,
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+  // Top Header
+  topHeader: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
   },
-  welcomeText: {
-    fontSize: 12,
-    color: '#64748b',
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  avatarGreetingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  avatarCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.accentYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: {
+    fontSize: typography.body,
     fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    color: colors.primaryDarkText,
   },
-  nameText: {
-    fontSize: 28,
+  greetingText: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    fontWeight: '600',
+  },
+  studentNameText: {
+    fontSize: typography.sectionTitle,
     fontWeight: '800',
-    color: '#edf96b',
-    marginTop: 4,
-    marginBottom: 8,
+    color: colors.textOnDark,
+    letterSpacing: -0.3,
   },
-  taglineText: {
-    fontSize: 13,
-    color: '#94a3b8',
-    lineHeight: 18,
+  headerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
+  circleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(0, 0, 0, 0.20)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: spacing.xs,
+  },
+  dateSubheaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    marginTop: spacing.lg,
+  },
+  todaysMealsTitle: {
+    fontSize: typography.pageTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    letterSpacing: -0.5,
+  },
+  dynamicDateText: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  xpBadge: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+  },
+  xpBadgeText: {
+    fontSize: typography.caption,
+    fontWeight: '800',
+    color: colors.accentYellow,
+  },
+  offlineCachePill: {
+    backgroundColor: colors.deepDark,
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: colors.error,
+  },
+  offlineCacheText: {
+    fontSize: typography.micro,
+    color: colors.error,
+    fontWeight: '700',
+  },
+  mealSelectorRow: {
+    flexDirection: 'row',
+    marginTop: spacing.lg,
+  },
+  // Reminder Card
   reminderCard: {
-    backgroundColor: 'rgba(254, 240, 138, 0.08)',
-    borderRadius: 24,
-    padding: 20,
-    marginBottom: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(254, 240, 138, 0.3)',
+    backgroundColor: colors.deepDark,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    borderRadius: radius.smallCard,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.accentYellow,
   },
   reminderHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 14,
-  },
-  reminderIcon: {
-    fontSize: 24,
-    marginRight: 12,
   },
   reminderTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#fef08a',
+    fontSize: typography.body,
+    fontWeight: '700',
+    color: colors.textOnDark,
   },
-  reminderText: {
-    fontSize: 12,
-    color: '#e2e8f0',
+  reminderDesc: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
     marginTop: 2,
-    lineHeight: 16,
-    maxWidth: '90%',
   },
-  reminderButton: {
-    backgroundColor: 'rgba(254, 240, 138, 0.25)',
-    borderRadius: 14,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#fef08a',
+  // Main Meal Card
+  mainMealCard: {
+    backgroundColor: colors.pureSurface, // #F7F8F6
+    marginHorizontal: spacing.md,
+    marginTop: -spacing.md,
+    borderRadius: radius.card, // 28
+    padding: spacing.xl,
   },
-  reminderButtonText: {
-    color: '#fef08a',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  dashboardGrid: {
-    width: '100%',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 20,
-    alignItems: 'stretch',
-    marginBottom: 20,
-  },
-  infoCard: {
-    flex: 1.2,
-    minWidth: 280,
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 28,
-    padding: 24,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#edf96b',
-    marginBottom: 6,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  sectionSubtitle: {
-    fontSize: 11,
-    color: '#64748b',
-    marginBottom: 16,
-  },
-  infoRow: {
+  mealCardTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a1f26',
+    alignItems: 'flex-start',
   },
-  infoLabel: {
-    color: '#64748b',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  infoValue: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  pointsValue: {
-    color: '#34d399',
+  overviewSupertitle: {
+    fontSize: typography.micro,
     fontWeight: '800',
+    color: colors.secondaryDarkText,
+    letterSpacing: 0.8,
   },
-  roleValue: {
-    color: '#38bdf8',
+  mealNameTitle: {
+    fontSize: typography.sectionTitle,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
+    letterSpacing: -0.3,
+    marginTop: 2,
   },
-  actionsContainer: {
-    flex: 1.5,
-    minWidth: 280,
-    gap: 12,
+  menuItemsContainer: {
+    marginTop: spacing.md,
   },
-  actionButton: {
+  menuSectionHeader: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.secondaryDarkText,
+    marginBottom: spacing.xs,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  menuItemRow: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 24,
-    padding: 16,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+    marginVertical: 3,
   },
-  actionIconContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+  menuBullet: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.accentYellow,
+    marginRight: spacing.sm,
+  },
+  menuItemText: {
+    fontSize: typography.body,
+    fontWeight: '600',
+    color: colors.primaryDarkText,
+  },
+  timingsMetaBox: {
+    flexDirection: 'row',
+    backgroundColor: colors.inputBackground,
+    borderRadius: radius.smallCard,
+    padding: spacing.md,
+    marginTop: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+  },
+  timingItem: {
+    flex: 1,
+  },
+  timingDivider: {
+    width: 1,
+    backgroundColor: colors.inputBorder,
+    marginHorizontal: spacing.md,
+  },
+  timingLabel: {
+    fontSize: typography.micro,
+    fontWeight: '700',
+    color: colors.secondaryDarkText,
+    textTransform: 'uppercase',
+  },
+  timingValue: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.primaryDarkText,
+    marginTop: 2,
+  },
+  ctaRow: {
+    marginTop: spacing.lg,
+  },
+  // Floating Bottom Reservation Card
+  bottomReservationCard: {
+    backgroundColor: colors.lightSurface,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    borderRadius: radius.card,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.subtleBorderLight,
+  },
+  bottomResHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  bottomResTitle: {
+    fontSize: typography.cardTitle,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
+  },
+  bottomResDetailsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: spacing.xs,
+  },
+  bottomResCol: {
+    flex: 1,
+  },
+  bottomResLabel: {
+    fontSize: typography.micro,
+    fontWeight: '700',
+    color: colors.secondaryDarkText,
+    textTransform: 'uppercase',
+  },
+  bottomResValue: {
+    fontSize: typography.body,
+    fontWeight: '700',
+    color: colors.primaryDarkText,
+    marginTop: 2,
+  },
+  statusConfirmedText: {
+    color: '#808C00',
+  },
+  statusOpenText: {
+    color: colors.secondaryDarkText,
+  },
+  // Quick Actions
+  quickActionsContainer: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.lg,
+  },
+  quickActionsTitle: {
+    fontSize: typography.cardTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    marginBottom: spacing.sm,
+  },
+  quickActionsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  quickActionTile: {
+    flex: 1,
+    backgroundColor: colors.deepDark,
+    borderRadius: radius.smallCard,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
-  },
-  actionIconText: {
-    fontSize: 20,
-  },
-  actionInfo: {
-    flex: 1,
-  },
-  actionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#edf96b',
-    marginBottom: 2,
-  },
-  actionDesc: {
-    fontSize: 11,
-    color: '#94a3b8',
-    lineHeight: 15,
-  },
-  mainSectionCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 28,
-    padding: 24,
-    marginBottom: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  ratingMealRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a1f26',
-    gap: 8,
-  },
-  mealLabelContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minWidth: 110,
-  },
-  ratingMealLabel: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '800',
-    marginRight: 6,
-  },
-  ratedBadge: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#34d399',
-    backgroundColor: 'rgba(52, 211, 153, 0.12)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  starsRow: {
-    flexDirection: 'row',
-  },
-  starIconContainer: {
-    paddingHorizontal: 4,
-  },
-  starIconText: {
-    fontSize: 22,
-    color: '#334155',
-  },
-  starActive: {
-    color: '#edf96b',
-  },
-  commentInput: {
-    flex: 1,
-    minWidth: 180,
-    height: 38,
-    backgroundColor: 'rgba(15, 23, 42, 0.4)',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    color: '#ffffff',
-    fontSize: 11,
+    marginHorizontal: 4,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: colors.subtleBorderDark,
+    minHeight: 50,
   },
-  leaderboardHeader: {
-    flexDirection: 'row',
-    borderBottomWidth: 1.5,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
-    paddingBottom: 8,
-    marginBottom: 8,
-  },
-  leaderboardHeaderCell: {
-    color: '#64748b',
-    fontSize: 11,
-    fontWeight: '800',
+  quickActionLabel: {
+    fontSize: typography.micro,
+    fontWeight: '700',
+    color: colors.textOnDark,
+    marginTop: 4,
     textTransform: 'uppercase',
   },
-  leaderboardRow: {
+  // Bottom Navigation Bar
+  bottomNavContainer: {
+    position: 'absolute',
+    bottom: spacing.md,
+    left: spacing.md,
+    right: spacing.md,
+    backgroundColor: colors.deepDark,
+    borderRadius: radius.pill,
+    height: 64,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a1f26',
-  },
-  topThreeRow: {
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-  },
-  currentUserRow: {
-    borderColor: '#edf96b',
+    justifyContent: 'space-around',
+    paddingHorizontal: spacing.sm,
     borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 8,
-    marginVertical: 2,
+    borderColor: colors.subtleBorderDark,
   },
-  leaderboardRankText: {
-    color: '#64748b',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  topThreeRank: {
-    fontSize: 18,
-  },
-  leaderboardName: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  boldText: {
-    fontWeight: '800',
-    color: '#edf96b',
-  },
-  leaderboardRoll: {
-    color: '#64748b',
-    fontSize: 10,
-    marginTop: 1,
-  },
-  leaderboardSubText: {
-    color: '#94a3b8',
-    fontSize: 10,
-  },
-  leaderboardPoints: {
-    color: '#34d399',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  emptyLeaderboardText: {
-    color: '#64748b',
-    fontSize: 12,
-    textAlign: 'center',
-    paddingVertical: 20,
-  },
-  logoutButton: {
-    width: '100%',
-    borderWidth: 1.5,
-    borderColor: '#edf96b',
-    borderRadius: 20,
-    paddingVertical: 14,
+  navItem: {
     alignItems: 'center',
-    marginBottom: 40,
-    backgroundColor: 'transparent',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: spacing.md,
+    minHeight: 44,
   },
-  logoutButtonText: {
-    color: '#edf96b',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  offlineDataBadge: {
-    marginTop: 10,
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderColor: 'rgba(239, 68, 68, 0.3)',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    alignSelf: 'flex-start',
-  },
-  offlineDataBadgeText: {
-    color: '#fca5a5',
-    fontSize: 11,
+  navLabel: {
+    fontSize: typography.micro,
     fontWeight: '700',
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+  },
+  navLabelActive: {
+    color: colors.accentYellow,
+  },
+  navActiveDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.accentYellow,
+    marginTop: 2,
   },
 });
-
 
 export default HomeScreen;

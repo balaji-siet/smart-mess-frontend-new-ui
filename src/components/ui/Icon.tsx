@@ -21,7 +21,8 @@ export type IconName =
   | 'shield'
   | 'sparkle'
   | 'wifi'
-  | 'wifi-off';
+  | 'wifi-off'
+  | 'logout';
 
 interface IconProps {
   name: IconName;
@@ -50,6 +51,7 @@ const glyphs: Record<IconName, string> = {
   'sparkle': '✦',
   'wifi': '📶',
   'wifi-off': '📵',
+  'logout': '⎋',
 };
 
 export const Icon: React.FC<IconProps> = ({
