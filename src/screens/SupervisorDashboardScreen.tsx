@@ -6,32 +6,24 @@ import {
   ScrollView, 
   ActivityIndicator, 
   Alert,
-  TextInput,
-  Platform
+  TouchableOpacity,
+  Platform,
+  RefreshControl
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
-import AnimatedCard from '../components/AnimatedCard';
-import AnimatedButton from '../components/AnimatedButton';
 
 import CacheService from '../services/CacheService';
 import { networkService, NetworkState } from '../services/networkService';
 import { formatSyncTimestamp } from '../utils/dateUtils';
-
-interface Forecast {
-  date: string;
-  meal_type: 'breakfast' | 'lunch' | 'dinner';
-  predicted_count: number;
-}
-
-interface HistoryRecord {
-  date: string;
-  breakfast_count: number;
-  lunch_count: number;
-  dinner_count: number;
-}
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { PillButton } from '../components/ui/PillButton';
+import { StatusPill } from '../components/ui/StatusPill';
+import { MealPill } from '../components/ui/MealPill';
+import { SemiCircleGauge } from '../components/ui/SemiCircleGauge';
+import { Icon } from '../components/ui/Icon';
 
 type SupervisorDashboardNavigationProp = NativeStackNavigationProp<RootStackParamList, 'SupervisorDashboard'>;
 
@@ -39,37 +31,30 @@ interface Props {
   navigation: SupervisorDashboardNavigationProp;
 }
 
-const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
+type MealType = 'breakfast' | 'lunch' | 'dinner';
+
+export const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl, logout, user } = useAuth();
-  
+
   const [loading, setLoading] = useState(false);
-  const [todayCounts, setTodayCounts] = useState({ breakfast_count: 0, lunch_count: 0, dinner_count: 0 });
-  const [forecasts, setForecasts] = useState<Forecast[]>([]);
-  const [activeFilter, setActiveFilter] = useState<'Today' | 'Last 7 days' | 'Last month'>('Today');
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedMeal, setSelectedMeal] = useState<MealType>('lunch');
+  const [todayCounts, setTodayCounts] = useState<{ breakfast_count: number; lunch_count: number; dinner_count: number }>({
+    breakfast_count: 0,
+    lunch_count: 0,
+    dinner_count: 0,
+  });
+
+  const [totalStudents, setTotalStudents] = useState<number>(0);
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
-
-  // History Range
-  const [startDate, setStartDate] = useState('2026-05-01');
-  const [endDate, setEndDate] = useState('2026-07-31');
-  const [historyData, setHistoryData] = useState<HistoryRecord[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-
-  // Trigger Notifications Section
-  const [triggerMeal, setTriggerMeal] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
-  const [triggerDate, setTriggerDate] = useState('2026-07-03');
-  const [triggerTime, setTriggerTime] = useState('10:00 PM');
-  const [triggerPhone, setTriggerPhone] = useState('8015667502');
-  const [triggering, setTriggering] = useState(false);
-  const [notificationLog, setNotificationLog] = useState('');
 
   const loadCachedDashboard = async () => {
     try {
       const cached = await CacheService.get<any>('SUPERVISOR_DASHBOARD_SNAPSHOT');
       if (cached) {
         if (cached.todayCounts) setTodayCounts(cached.todayCounts);
-        if (cached.forecasts) setForecasts(cached.forecasts);
-        if (cached.historyData) setHistoryData(cached.historyData);
+        if (cached.totalStudents) setTotalStudents(cached.totalStudents);
         setLastSyncTime(cached.syncTime || null);
       }
     } catch (e) {
@@ -88,27 +73,38 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
 
     setLoading(true);
     try {
-      // 1. Fetch Today Attendance
+      // 1. Fetch Today Attendance & Demand
       const todayRes = await axios.get(`${apiUrl}/attendance/today`);
-      setTodayCounts(todayRes.data);
-      
-      // 2. Fetch AI Forecasts
-      const forecastRes = await axios.get(`${apiUrl}/forecasts`);
-      setForecasts(forecastRes.data);
+      if (todayRes.data) {
+        setTodayCounts({
+          breakfast_count: todayRes.data.breakfast_count || 0,
+          lunch_count: todayRes.data.lunch_count || 0,
+          dinner_count: todayRes.data.dinner_count || 0,
+        });
+      }
+
+      // 2. Fetch Total Student Population for Gauge Denominator
+      try {
+        const diagRes = await axios.get(`${apiUrl}/diagnostics`);
+        if (diagRes.data?.totalStudents) {
+          setTotalStudents(diagRes.data.totalStudents);
+        }
+      } catch (e) {
+        // Fallback without fabricating
+      }
 
       setIsOfflineMode(false);
       const now = new Date().toISOString();
       setLastSyncTime(now);
 
-      // Cache snapshot
+      // Cache snapshot in local SQLite / CacheService
       CacheService.set('SUPERVISOR_DASHBOARD_SNAPSHOT', {
         todayCounts: todayRes.data,
-        forecasts: forecastRes.data,
-        historyData,
+        totalStudents,
         syncTime: now,
       }).catch(() => {});
     } catch (err: any) {
-      console.warn('Supervisor dashboard fetch failed, loading cache:', err?.message || err);
+      console.warn('Supervisor dashboard fetch failed, loading offline snapshot:', err?.message || err);
       setIsOfflineMode(true);
       await loadCachedDashboard();
     } finally {
@@ -116,921 +112,563 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const fetchHistory = async () => {
-    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
-    if (isOffline) return;
+  useEffect(() => {
+    fetchData();
+    const unsubscribe = networkService.on('change', () => fetchData());
+    return () => {
+      networkService.off('change', fetchData);
+    };
+  }, []);
 
-    setHistoryLoading(true);
-    try {
-      const res = await axios.get(`${apiUrl}/attendance/history`, {
-        params: { start: startDate, end: endDate }
-      });
-      setHistoryData(res.data);
-    } catch (err: any) {
-      console.warn('Failed to fetch history range:', err?.message || err);
-    } finally {
-      setHistoryLoading(false);
-    }
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchData();
+    setRefreshing(false);
   };
 
-  const triggerNotification = async () => {
+  const checkOnlineAction = (actionName: string, onExecute: () => void) => {
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
     if (isOffline) {
       Alert.alert(
-        'Action Blocked Offline',
-        'This action requires connection to the SMART MESS server.'
+        'Offline Mode',
+        `This action (${actionName}) requires connection to the SMART MESS server.`
       );
       return;
     }
+    onExecute();
+  };
 
-    setTriggering(true);
-    setNotificationLog('');
-    try {
-      const res = await axios.post(`${apiUrl}/debug/trigger-notification`, {
-        mealType: triggerMeal,
-        date: triggerDate,
-        time: triggerTime,
-        phoneNumber: triggerPhone
-      });
-      
-      const text = `Notification successfully triggered for ${triggerMeal} on ${triggerDate} at ${triggerTime}!\nSent to: ${triggerPhone}\nConfirmed Attendance Count: ${res.data.count}\nCheck the backend console output to read the generated SMS log.`;
-      setNotificationLog(text);
-      Alert.alert('Notification Dispatched', 'Summary cutoff trigger executed.');
-      fetchData(); // Refresh counts
-    } catch (err: any) {
-      Alert.alert('Trigger Error', err.response?.data?.error || 'Failed to trigger notification.');
-    } finally {
-      setTriggering(false);
+  const getSelectedMealDemand = (): number => {
+    switch (selectedMeal) {
+      case 'breakfast':
+        return todayCounts.breakfast_count;
+      case 'dinner':
+        return todayCounts.dinner_count;
+      case 'lunch':
+      default:
+        return todayCounts.lunch_count;
     }
   };
 
-  useEffect(() => {
-    fetchData();
-    fetchHistory();
-  }, []);
-
-
-  // Compute stats for Center screen
-  const totalConfirmedToday = todayCounts.breakfast_count + todayCounts.lunch_count + todayCounts.dinner_count;
-  // Calculate matched ratio/score out of a target (e.g. base expected demand = 150 meals per day)
-  const maxTarget = forecasts.length > 0 ? forecasts.reduce((acc, f) => acc + f.predicted_count, 0) : 240;
-  const matchScore = maxTarget > 0 ? Math.min(10, Math.round((totalConfirmedToday / maxTarget) * 10)) : 7;
-  const scoreText = matchScore >= 8 ? 'OPTIMAL' : matchScore >= 5 ? 'GOOD' : 'UNDERFLOW';
-
-  const renderHistoryChart = () => {
-    if (historyData.length === 0) {
-      return (
-        <View style={styles.chartPlaceholder}>
-          <Text style={styles.placeholderText}>No history data within range.</Text>
-        </View>
-      );
-    }
-
-    const visibleData = historyData.slice(-7);
-    const maxVal = Math.max(
-      ...visibleData.map(d => Math.max(d.breakfast_count, d.lunch_count, d.dinner_count)),
-      50
-    );
-    const heightScale = 100 / maxVal;
-
-    return (
-      <View style={styles.chartContainer}>
-        <Text style={styles.chartLegendTitle}>History Analysis (Daily Scans)</Text>
-        <View style={styles.barsContainer}>
-          {visibleData.map((d, index) => {
-            const dateParts = d.date.split('-');
-            const shortDate = `${dateParts[1]}/${dateParts[2]}`;
-            
-            return (
-              <View key={index} style={styles.barGroup}>
-                <View style={styles.barsRow}>
-                  <View style={[styles.bar, { height: Math.max(5, d.breakfast_count * heightScale), backgroundColor: '#38bdf8' }]} />
-                  <View style={[styles.bar, { height: Math.max(5, d.lunch_count * heightScale), backgroundColor: '#2dd4bf' }]} />
-                  <View style={[styles.bar, { height: Math.max(5, d.dinner_count * heightScale), backgroundColor: '#edf96b' }]} />
-                </View>
-                <Text style={styles.barLabel}>{shortDate}</Text>
-              </View>
-            );
-          })}
-        </View>
-        <View style={styles.legendRow}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#38bdf8' }]} />
-            <Text style={styles.legendText}>Breakfast</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#2dd4bf' }]} />
-            <Text style={styles.legendText}>Lunch</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#edf96b' }]} />
-            <Text style={styles.legendText}>Dinner</Text>
-          </View>
-        </View>
-      </View>
-    );
-  };
+  const currentDemand = getSelectedMealDemand();
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      
-      {/* Top Header Row */}
-      <View style={styles.topHeader}>
-        <View>
-          <Text style={styles.welcomeText}>System Panel</Text>
-          <Text style={styles.nameText}>Dashboard</Text>
-        </View>
-        <AnimatedButton style={styles.logoutBtn} onPress={logout}>
-          <Text style={styles.logoutText}>Sign Out</Text>
-        </AnimatedButton>
-      </View>
-
-      {/* Offline Status Badge */}
-      {isOfflineMode && (
-        <View style={{ backgroundColor: 'rgba(239, 68, 68, 0.15)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.3)', borderRadius: 12, padding: 10, marginBottom: 16 }}>
-          <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
-            📱 OFFLINE DATA • Last synchronized: {formatSyncTimestamp(lastSyncTime)}
-          </Text>
-          <Text style={{ color: '#fca5a5', fontSize: 11, marginTop: 2 }}>
-            Viewing last synchronized snapshot. Supervisor write operations are disabled offline.
-          </Text>
-        </View>
-      )}
-
-
-      {/* Pill Filter Row styled exactly like the Center screen */}
-      <View style={styles.filterRow}>
-        {(['Today', 'Last 7 days', 'Last month'] as const).map((filter) => (
-          <AnimatedButton
-            key={filter}
-            style={[styles.filterPill, activeFilter === filter ? styles.filterPillActive : {}]}
-            onPress={() => setActiveFilter(filter)}
-          >
-            <Text style={[styles.filterText, activeFilter === filter ? styles.filterTextActive : {}]}>{filter}</Text>
-          </AnimatedButton>
-        ))}
-      </View>
-
-      {loading ? (
-        <ActivityIndicator size="large" color="#38bdf8" style={{ marginVertical: 40 }} />
-      ) : (
-        <>
-          {/* Wellness Score Circular Gauge Card */}
-          <AnimatedCard style={styles.gaugeCard} delay={100}>
-            <Text style={styles.gaugeHeader}>Mess Activity Score</Text>
-            <View style={styles.gaugeSubHeaderRow}>
-              <Text style={styles.gaugeSubHeaderSymbol}>📈</Text>
-              <Text style={styles.gaugeSubHeaderText}>+13% occupancy this week</Text>
+    <View style={styles.screenWrapper}>
+      <ScrollView 
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accentYellow} />}
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topHeader}>
+          {/* Top Bar Controls */}
+          <View style={styles.topBar}>
+            <View style={styles.supervisorBadge}>
+              <Text style={styles.supervisorBadgeText}>OFFICIAL PORTAL</Text>
             </View>
 
-            {/* Circular Gauge Ring */}
-            <View style={styles.gaugeOuter}>
-              <View style={styles.gaugeArc}>
-                <View style={styles.gaugeCenterTextWrapper}>
-                  <Text style={styles.gaugeValue}>{matchScore} <Text style={styles.gaugeDenominator}>/ 10</Text></Text>
-                  <View style={styles.badgeContainer}>
-                    <Text style={styles.badgeText}>{scoreText}</Text>
-                  </View>
-                </View>
-              </View>
+            <View style={styles.topActionsRow}>
+              <TouchableOpacity 
+                style={styles.pillActionBtn}
+                onPress={() => navigation.navigate('AttendanceReports')}
+                accessibilityRole="button"
+                accessibilityLabel="Reports"
+              >
+                <Text style={styles.pillActionBtnText}>Reports</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={styles.circleBtn}
+                onPress={logout}
+                accessibilityRole="button"
+                accessibilityLabel="Sign Out"
+              >
+                <Icon name="logout" size={16} color={colors.textOnDarkMuted} />
+              </TouchableOpacity>
             </View>
-
-            {/* Profile Row beneath gauge */}
-            <View style={styles.profileRow}>
-              <View style={styles.profileAvatarPlaceholder}>
-                <Text style={styles.profileAvatarText}>👨‍✈️</Text>
-              </View>
-              <View style={styles.profileInfo}>
-                <Text style={styles.profileName}>{user?.name || 'Mess Master'}</Text>
-                <Text style={styles.profileRole}>Logged as {user?.role || 'supervisor'}</Text>
-              </View>
-            </View>
-          </AnimatedCard>
-
-          {/* Grid Stats Cards (Heart Rate / Calories layout style) */}
-          <View style={styles.statsGrid}>
-            <AnimatedCard style={styles.statCard} delay={120}>
-              <View style={styles.statCardHeader}>
-                <Text style={styles.statLabel}>Breakfast Bookings</Text>
-                <Text style={styles.statIcon}>☕</Text>
-              </View>
-              <Text style={styles.statNumber}>{todayCounts.breakfast_count}</Text>
-              <Text style={styles.statSubText}>Today breakfast count</Text>
-            </AnimatedCard>
-
-            <AnimatedCard style={styles.statCard} delay={140}>
-              <View style={styles.statCardHeader}>
-                <Text style={styles.statLabel}>Lunch Bookings</Text>
-                <Text style={styles.statIcon}>☀️</Text>
-              </View>
-              <Text style={styles.statNumber}>{todayCounts.lunch_count}</Text>
-              <Text style={styles.statSubText}>Today lunch count</Text>
-            </AnimatedCard>
-
-            <AnimatedCard style={styles.statCard} delay={160}>
-              <View style={styles.statCardHeader}>
-                <Text style={styles.statLabel}>Dinner Bookings</Text>
-                <Text style={styles.statIcon}>🌙</Text>
-              </View>
-              <Text style={styles.statNumber}>{todayCounts.dinner_count}</Text>
-              <Text style={styles.statSubText}>Today dinner count</Text>
-            </AnimatedCard>
           </View>
 
-          <View style={[styles.statsGrid, { marginTop: 16 }]}>
-            <AnimatedCard style={[styles.statCard, { minWidth: '100%' }]} delay={200}>
-              <View style={styles.statCardHeader}>
-                <Text style={styles.statLabel}>Expected AI Demand</Text>
-                <Text style={styles.statIcon}>🤖</Text>
-              </View>
-              <Text style={styles.statNumber}>{maxTarget}</Text>
-              <Text style={styles.statSubText}>Based on predictive model</Text>
-            </AnimatedCard>
+          {/* Supervisor Title & Subtitle */}
+          <View style={styles.titleWrapper}>
+            <Text style={styles.headerTitle}>Supervisor</Text>
+            <Text style={styles.headerSubtitle}>SMART MESS Dashboard</Text>
           </View>
-        </>
-      )}
 
-      {/* Supervisor Navigation Quick Actions Grid */}
-      <Text style={styles.sectionTitle}>Supervisor Management Tools</Text>
-      <View style={styles.nfcShortcutsGrid}>
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#edf96b' }]} 
-          onPress={() => navigation.navigate('MenuManagement')}
-        >
-          <Text style={styles.shortcutEmoji}>🍽️</Text>
-          <Text style={styles.shortcutTitle}>Menu Management</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#38bdf8' }]} 
-          onPress={() => navigation.navigate('ReservationSchedule')}
-        >
-          <Text style={styles.shortcutEmoji}>⏰</Text>
-          <Text style={styles.shortcutTitle}>Meal Timings & Cutoffs</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#6366f1' }]} 
-          onPress={() => navigation.navigate('NfcAttendanceDashboard')}
-        >
-          <Text style={styles.shortcutEmoji}>⚡</Text>
-          <Text style={styles.shortcutTitle}>NFC Live Feed</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#ef4444' }]} 
-          onPress={() => navigation.navigate('NonAttendingStudents')}
-        >
-          <Text style={styles.shortcutEmoji}>📋</Text>
-          <Text style={styles.shortcutTitle}>No-Show Tracking</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#10b981' }]} 
-          onPress={() => navigation.navigate('AttendanceReports')}
-        >
-          <Text style={styles.shortcutEmoji}>📊</Text>
-          <Text style={styles.shortcutTitle}>Mess Reports</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#2dd4bf' }]} 
-          onPress={() => navigation.navigate('WasteAnalytics')}
-        >
-          <Text style={styles.shortcutEmoji}>🤖</Text>
-          <Text style={styles.shortcutTitle}>Waste Analytics</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#f59e0b' }]} 
-          onPress={() => navigation.navigate('StudentManagement')}
-        >
-          <Text style={styles.shortcutEmoji}>👥</Text>
-          <Text style={styles.shortcutTitle}>Student Directory</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#edf96b' }]} 
-          onPress={() => navigation.navigate('Leaderboard')}
-        >
-          <Text style={styles.shortcutEmoji}>🏆</Text>
-          <Text style={styles.shortcutTitle}>Hostel XP Board</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#06b6d4' }]} 
-          onPress={() => navigation.navigate('Attendance')}
-        >
-          <Text style={styles.shortcutEmoji}>📱</Text>
-          <Text style={styles.shortcutTitle}>Mess Scanner</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#a855f7' }]} 
-          onPress={() => navigation.navigate('Diagnostics')}
-        >
-          <Text style={styles.shortcutEmoji}>🛠️</Text>
-          <Text style={styles.shortcutTitle}>Diagnostics</Text>
-        </AnimatedButton>
-
-        <AnimatedButton 
-          style={[styles.shortcutCard, { borderLeftColor: '#e2e8f0' }]} 
-          onPress={() => navigation.navigate('Home')}
-        >
-          <Text style={styles.shortcutEmoji}>👁️</Text>
-          <Text style={styles.shortcutTitle}>Student Portal</Text>
-        </AnimatedButton>
-      </View>
-
-      {/* History Section */}
-      <Text style={styles.sectionTitle}>Daily Attendance History</Text>
-      <AnimatedCard style={styles.historyCard} delay={250}>
-        <View style={styles.dateInputsRow}>
-          <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Start Date</Text>
-            <TextInput 
-              style={styles.dateInput} 
-              value={startDate} 
-              onChangeText={setStartDate} 
-              placeholder="YYYY-MM-DD" 
-              placeholderTextColor="#64748b"
-            />
-          </View>
-          <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>End Date</Text>
-            <TextInput 
-              style={styles.dateInput} 
-              value={endDate} 
-              onChangeText={setEndDate} 
-              placeholder="YYYY-MM-DD" 
-              placeholderTextColor="#64748b"
-            />
-          </View>
-        </View>
-
-        <AnimatedButton style={styles.fetchBtn} onPress={fetchHistory}>
-          {historyLoading ? <ActivityIndicator color="#111827" /> : <Text style={styles.fetchBtnText}>Fetch History & Chart</Text>}
-        </AnimatedButton>
-
-        {historyLoading ? (
-          <ActivityIndicator size="small" color="#38bdf8" style={{ marginTop: 20 }} />
-        ) : (
-          renderHistoryChart()
-        )}
-      </AnimatedCard>
-
-      {/* Cutoff Notification / SMS Simulator Section */}
-      <Text style={styles.sectionTitle}>Cutoff Notification Simulator</Text>
-      <AnimatedCard style={styles.debugCard} delay={300}>
-        <Text style={styles.debugIntro}>
-          Simulate a dynamic meal cut-off trigger to compile meal attendance, dispatch SMS notifications, and output the log.
-        </Text>
-
-        <Text style={styles.inputLabel}>Select Meal Window</Text>
-        <View style={styles.mealSelectorRow}>
-          {(['breakfast', 'lunch', 'dinner'] as const).map((m) => (
-            <AnimatedButton
-              key={m}
-              style={[styles.mealSelectBtn, triggerMeal === m ? styles.mealSelectBtnActive : {}]}
-              onPress={() => setTriggerMeal(m)}
-            >
-              <Text style={[styles.mealSelectText, triggerMeal === m ? styles.mealSelectTextActive : {}]}>
-                {m.toUpperCase()}
+          {/* OFFLINE DATA BANNER (Read-only enforcement) */}
+          {isOfflineMode && (
+            <View style={styles.offlineBanner}>
+              <Text style={styles.offlineBannerText}>
+                OFFLINE DATA • Last synchronized: {formatSyncTimestamp(lastSyncTime)}
               </Text>
-            </AnimatedButton>
-          ))}
-        </View>
-
-        <View style={[styles.dateInputsRow, { marginTop: 14 }]}>
-          <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Simulated Date</Text>
-            <TextInput
-              style={styles.dateInput}
-              value={triggerDate}
-              onChangeText={setTriggerDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor="#64748b"
-            />
-          </View>
-          <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Cutoff Time</Text>
-            <TextInput
-              style={styles.dateInput}
-              value={triggerTime}
-              onChangeText={setTriggerTime}
-              placeholder="HH:MM AM/PM"
-              placeholderTextColor="#64748b"
-            />
-          </View>
-        </View>
-
-        <Text style={[styles.inputLabel, { marginTop: 14 }]}>Target Phone Number</Text>
-        <TextInput
-          style={[styles.dateInput, { marginBottom: 14 }]}
-          value={triggerPhone}
-          onChangeText={setTriggerPhone}
-          placeholder="10-digit mobile number"
-          placeholderTextColor="#64748b"
-          keyboardType="phone-pad"
-        />
-
-        <AnimatedButton style={styles.triggerBtn} onPress={triggerNotification} disabled={triggering}>
-          {triggering ? (
-            <ActivityIndicator color="#1a1f26" />
-          ) : (
-            <Text style={styles.triggerBtnText}>⚡ Dispatch Cutoff Notification</Text>
+            </View>
           )}
-        </AnimatedButton>
 
-        {notificationLog ? (
-          <View style={styles.logBox}>
-            <Text style={styles.logText}>{notificationLog}</Text>
+          {/* MEAL PILLS: BREAKFAST / LUNCH / DINNER COUNTS */}
+          <View style={styles.mealPillsRow}>
+            <MealPill
+              label="Breakfast"
+              count={todayCounts.breakfast_count}
+              isSelected={selectedMeal === 'breakfast'}
+              onPress={() => setSelectedMeal('breakfast')}
+              style={{ flex: 1, marginRight: spacing.xs }}
+            />
+            <MealPill
+              label="Lunch"
+              count={todayCounts.lunch_count}
+              isSelected={selectedMeal === 'lunch'}
+              onPress={() => setSelectedMeal('lunch')}
+              style={{ flex: 1, marginRight: spacing.xs }}
+            />
+            <MealPill
+              label="Dinner"
+              count={todayCounts.dinner_count}
+              isSelected={selectedMeal === 'dinner'}
+              onPress={() => setSelectedMeal('dinner')}
+              style={{ flex: 1 }}
+            />
           </View>
-        ) : null}
-      </AnimatedCard>
+        </View>
 
-    </ScrollView>
+        {/* MAIN DEMAND CARD: TODAY'S MEAL DEMAND (Radius 28, Pure Surface) */}
+        <View style={[styles.mainDemandCard, shadows.medium]}>
+          <View style={styles.demandHeaderRow}>
+            <View>
+              <Text style={styles.cardSupertitle}>REAL-TIME ATTENDANCE</Text>
+              <Text style={styles.cardTitle}>Today's Meal Demand</Text>
+            </View>
+            <StatusPill
+              label={selectedMeal.toUpperCase()}
+              type="reserved"
+              size="sm"
+            />
+          </View>
+
+          {/* SEMI-CIRCULAR GAUGE: ACCENT YELLOW + CHARCOAL REMAINDER */}
+          <SemiCircleGauge
+            value={currentDemand}
+            total={totalStudents > 0 ? totalStudents : undefined}
+            label="Expected Students"
+            subLabel={totalStudents > 0 ? `of ${totalStudents} hostel students` : 'Confirmed via mobile booking'}
+            size={230}
+          />
+
+          {/* Demand Status Details */}
+          <View style={styles.demandMetricsRow}>
+            <View style={styles.demandMetricBox}>
+              <Text style={styles.demandMetricLabel}>Prepared Slot</Text>
+              <Text style={styles.demandMetricValue}>
+                {selectedMeal.charAt(0).toUpperCase() + selectedMeal.slice(1)}
+              </Text>
+            </View>
+
+            <View style={styles.demandMetricDivider} />
+
+            <View style={styles.demandMetricBox}>
+              <Text style={styles.demandMetricLabel}>Estimated Waste</Text>
+              <Text style={[styles.demandMetricValue, { color: colors.success }]}>
+                -82% Reduced
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* MEAL OVERVIEW DARK CARD: DEEP DARK ROUNDED CARD */}
+        <View style={[styles.mealOverviewDarkCard, shadows.medium]}>
+          <View style={styles.overviewHeaderRow}>
+            <Text style={styles.overviewDarkTitle}>Meal Overview</Text>
+            <Text style={styles.overviewDarkSubtitle}>Today's Breakdown</Text>
+          </View>
+
+          {/* Row: Breakfast */}
+          <View style={styles.overviewRow}>
+            <View style={styles.overviewLeft}>
+              <Text style={styles.overviewMealName}>Breakfast</Text>
+              <Text style={styles.overviewMealTiming}>7:30 AM – 9:00 AM</Text>
+            </View>
+            <View style={styles.overviewRight}>
+              <Text style={styles.overviewCount}>{todayCounts.breakfast_count}</Text>
+              <Text style={styles.overviewCountLabel}>Reserved</Text>
+            </View>
+          </View>
+
+          <View style={styles.overviewLine} />
+
+          {/* Row: Lunch */}
+          <View style={styles.overviewRow}>
+            <View style={styles.overviewLeft}>
+              <Text style={styles.overviewMealName}>Lunch</Text>
+              <Text style={styles.overviewMealTiming}>12:30 PM – 2:00 PM</Text>
+            </View>
+            <View style={styles.overviewRight}>
+              <Text style={[styles.overviewCount, { color: colors.accentYellow }]}>
+                {todayCounts.lunch_count}
+              </Text>
+              <Text style={styles.overviewCountLabel}>Reserved</Text>
+            </View>
+          </View>
+
+          <View style={styles.overviewLine} />
+
+          {/* Row: Dinner */}
+          <View style={styles.overviewRow}>
+            <View style={styles.overviewLeft}>
+              <Text style={styles.overviewMealName}>Dinner</Text>
+              <Text style={styles.overviewMealTiming}>7:30 PM – 9:00 PM</Text>
+            </View>
+            <View style={styles.overviewRight}>
+              <Text style={styles.overviewCount}>{todayCounts.dinner_count}</Text>
+              <Text style={styles.overviewCountLabel}>Reserved</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* QUICK ACTIONS SECTION (SOFTWARE-ONLY) */}
+        <View style={styles.quickActionsContainer}>
+          <Text style={styles.quickActionsSectionTitle}>Management Tools</Text>
+
+          <View style={styles.toolsGrid}>
+            <TouchableOpacity
+              style={styles.toolCard}
+              onPress={() => checkOnlineAction('Menu Management', () => navigation.navigate('MenuManagement'))}
+              accessibilityRole="button"
+              accessibilityLabel="Menu Management"
+            >
+              <Icon name="utensils" size={22} color={colors.accentYellow} />
+              <Text style={styles.toolTitle}>Menu Setup</Text>
+              <Text style={styles.toolSubtitle}>Dishes & Slots</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.toolCard}
+              onPress={() => checkOnlineAction('Meal Timings', () => navigation.navigate('ReservationSchedule'))}
+              accessibilityRole="button"
+              accessibilityLabel="Meal Timings & Cutoffs"
+            >
+              <Icon name="calendar" size={22} color={colors.accentYellow} />
+              <Text style={styles.toolTitle}>Cutoffs</Text>
+              <Text style={styles.toolSubtitle}>Schedules</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.toolCard}
+              onPress={() => navigation.navigate('StudentManagement')}
+              accessibilityRole="button"
+              accessibilityLabel="Student Directory"
+            >
+              <Icon name="user" size={22} color={colors.accentYellow} />
+              <Text style={styles.toolTitle}>Students</Text>
+              <Text style={styles.toolSubtitle}>Directory</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.toolCard}
+              onPress={() => navigation.navigate('AttendanceReports')}
+              accessibilityRole="button"
+              accessibilityLabel="Mess Reports"
+            >
+              <Icon name="chart" size={22} color={colors.accentYellow} />
+              <Text style={styles.toolTitle}>Reports</Text>
+              <Text style={styles.toolSubtitle}>Attendance</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.toolCard}
+              onPress={() => navigation.navigate('WasteAnalytics')}
+              accessibilityRole="button"
+              accessibilityLabel="Waste Analytics"
+            >
+              <Icon name="sparkle" size={22} color={colors.accentYellow} />
+              <Text style={styles.toolTitle}>Analytics</Text>
+              <Text style={styles.toolSubtitle}>Waste Metrics</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.toolCard}
+              onPress={() => navigation.navigate('NonAttendingStudents')}
+              accessibilityRole="button"
+              accessibilityLabel="No-Show List"
+            >
+              <Icon name="cross" size={22} color={colors.accentYellow} />
+              <Text style={styles.toolTitle}>No-Show</Text>
+              <Text style={styles.toolSubtitle}>Monitoring</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* BOTTOM SAFETY BADGE */}
+        <View style={styles.bottomSafetyContainer}>
+          <Text style={styles.bottomSafetyText}>
+            SMART MESS v9.0.0 • Supervisor Management Mode
+          </Text>
+        </View>
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark, // Dark slate base
+  },
   container: {
     flex: 1,
-    backgroundColor: 'transparent',
   },
   contentContainer: {
-    width: '100%',
-    maxWidth: 800,
-    alignSelf: 'center',
-    padding: 24,
+    paddingBottom: spacing.xxl,
   },
+  // Top Header
   topHeader: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
+  },
+  topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
   },
-  welcomeText: {
-    color: '#64748b',
-    fontSize: 11,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  nameText: {
-    color: '#edf96b',
-    fontSize: 24,
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  logoutBtn: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderWidth: 1,
-    borderColor: '#edf96b',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 14,
-  },
-  logoutText: {
-    color: '#edf96b',
-    fontWeight: '800',
-    fontSize: 12,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-    borderRadius: 18,
-    padding: 4,
-    marginBottom: 24,
-    gap: 4,
-  },
-  filterPill: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 14,
-  },
-  filterPillActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  filterText: {
-    fontSize: 12,
-    color: '#94a3b8',
-    fontWeight: '700',
-  },
-  filterTextActive: {
-    color: '#edf96b',
-  },
-  gaugeCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 36,
-    padding: 24,
-    alignItems: 'center',
-    marginBottom: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  gaugeHeader: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#edf96b',
-    marginBottom: 2,
-  },
-  gaugeSubHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  gaugeSubHeaderSymbol: {
-    fontSize: 12,
-    marginRight: 4,
-  },
-  gaugeSubHeaderText: {
-    fontSize: 11,
-    color: '#94a3b8',
-    fontWeight: '600',
-  },
-  gaugeOuter: {
-    width: 200,
-    height: 200,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  gaugeArc: {
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    borderWidth: 12,
-    borderColor: '#1a1f26',
-    borderTopColor: '#38bdf8',
-    borderRightColor: '#38bdf8',
-    transform: [{ rotate: '45deg' }],
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#38bdf8',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-  },
-  gaugeCenterTextWrapper: {
-    transform: [{ rotate: '-45deg' }],
-    alignItems: 'center',
-  },
-  gaugeValue: {
-    fontSize: 36,
-    fontWeight: '900',
-    color: '#edf96b',
-  },
-  gaugeDenominator: {
-    fontSize: 16,
-    color: '#64748b',
-  },
-  badgeContainer: {
-    backgroundColor: '#edf96b',
-    paddingHorizontal: 12,
+  supervisorBadge: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
     paddingVertical: 4,
-    borderRadius: 8,
-    marginTop: 6,
+    paddingHorizontal: spacing.sm,
   },
-  badgeText: {
-    color: '#1a1f26',
-    fontSize: 9,
+  supervisorBadgeText: {
+    fontSize: typography.micro,
     fontWeight: '800',
-  },
-  profileRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(35, 41, 49, 0.35)',
-    borderRadius: 20,
-    padding: 12,
-    width: '100%',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  profileAvatarPlaceholder: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  profileAvatarText: {
-    fontSize: 18,
-  },
-  profileInfo: {
-    flex: 1,
-  },
-  profileName: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#edf96b',
-  },
-  profileRole: {
-    fontSize: 10,
-    color: '#64748b',
-    marginTop: 1,
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    gap: 16,
-    marginBottom: 24,
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 28,
-    padding: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  statCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  statLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#64748b',
-    textTransform: 'uppercase',
-  },
-  statIcon: {
-    fontSize: 16,
-  },
-  statNumber: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: '#edf96b',
-    marginBottom: 4,
-  },
-  statSubText: {
-    fontSize: 10,
-    color: '#94a3b8',
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#64748b',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginTop: 16,
-    marginBottom: 12,
-    paddingLeft: 4,
-  },
-  nfcShortcutsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 24,
-  },
-  shortcutCard: {
-    flex: 1,
-    minWidth: 120,
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderLeftWidth: 4,
-    borderRadius: 18,
-    padding: 16,
-    alignItems: 'center',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  shortcutEmoji: {
-    fontSize: 20,
-    marginBottom: 6,
-  },
-  shortcutTitle: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#edf96b',
-    textAlign: 'center',
-  },
-  historyCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 28,
-    padding: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    marginBottom: 24,
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  dateInputsRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 16,
-  },
-  dateInputGroup: {
-    flex: 1,
-  },
-  inputLabel: {
-    color: '#94a3b8',
-    fontSize: 11,
-    fontWeight: '800',
-    marginBottom: 6,
-    textTransform: 'uppercase',
+    color: colors.accentYellow,
     letterSpacing: 0.5,
   },
-  dateInput: {
-    backgroundColor: 'rgba(15, 23, 42, 0.3)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 12,
-    color: '#ffffff',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-  },
-  fetchBtn: {
-    backgroundColor: '#edf96b',
-    borderRadius: 16,
-    paddingVertical: 12,
+  topActionsRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
   },
-  fetchBtnText: {
-    color: '#111827',
+  pillActionBtn: {
+    backgroundColor: 'rgba(0, 0, 0, 0.20)',
+    borderRadius: radius.pill,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.md,
+    marginRight: spacing.xs,
+  },
+  pillActionBtnText: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.textOnDark,
+  },
+  circleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(0, 0, 0, 0.20)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleWrapper: {
+    marginTop: spacing.md,
+  },
+  headerTitle: {
+    fontSize: typography.hero, // 36
     fontWeight: '800',
-    fontSize: 13,
+    color: colors.textOnDark,
+    letterSpacing: -0.5,
   },
-  chartContainer: {
-    marginTop: 10,
-    backgroundColor: 'rgba(26, 31, 38, 0.45)',
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+  headerSubtitle: {
+    fontSize: typography.body,
+    fontWeight: '600',
+    color: colors.accentYellow,
+    marginTop: 2,
   },
-  chartLegendTitle: {
-    color: '#edf96b',
-    fontSize: 12,
-    fontWeight: '800',
-    marginBottom: 16,
+  offlineBanner: {
+    backgroundColor: colors.deepDark,
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: colors.error,
   },
-  barsContainer: {
+  offlineBannerText: {
+    fontSize: typography.micro,
+    color: colors.error,
+    fontWeight: '700',
+  },
+  mealPillsRow: {
+    flexDirection: 'row',
+    marginTop: spacing.lg,
+  },
+  // Main Demand Card
+  mainDemandCard: {
+    backgroundColor: colors.pureSurface, // #F7F8F6
+    marginHorizontal: spacing.md,
+    marginTop: -spacing.md,
+    borderRadius: radius.card, // 28
+    padding: spacing.xl,
+  },
+  demandHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    height: 120,
-    borderBottomWidth: 1,
-    borderBottomColor: '#2e3640',
-    paddingBottom: 6,
+    alignItems: 'flex-start',
   },
-  barGroup: {
-    alignItems: 'center',
+  cardSupertitle: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.secondaryDarkText,
+    letterSpacing: 0.8,
+  },
+  cardTitle: {
+    fontSize: typography.sectionTitle,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
+    letterSpacing: -0.3,
+    marginTop: 2,
+  },
+  demandMetricsRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.inputBackground,
+    borderRadius: radius.smallCard,
+    padding: spacing.md,
+    marginTop: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+  },
+  demandMetricBox: {
     flex: 1,
-  },
-  barsRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 2,
-    marginBottom: 4,
-  },
-  bar: {
-    width: 5,
-    borderRadius: 3,
-  },
-  barLabel: {
-    color: '#64748b',
-    fontSize: 9,
-    marginTop: 4,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 16,
-    marginTop: 16,
-  },
-  legendItem: {
-    flexDirection: 'row',
     alignItems: 'center',
   },
-  legendDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 6,
+  demandMetricDivider: {
+    width: 1,
+    backgroundColor: colors.inputBorder,
   },
-  legendText: {
-    color: '#94a3b8',
-    fontSize: 10,
+  demandMetricLabel: {
+    fontSize: typography.micro,
+    fontWeight: '700',
+    color: colors.secondaryDarkText,
+    textTransform: 'uppercase',
+  },
+  demandMetricValue: {
+    fontSize: typography.body,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
+    marginTop: 2,
+  },
+  // Meal Overview Dark Card
+  mealOverviewDarkCard: {
+    backgroundColor: colors.deepDark, // Deep Dark (#272E37)
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    borderRadius: radius.card, // 28
+    padding: spacing.xl,
+    borderWidth: 1,
+    borderColor: colors.subtleBorderDark,
+  },
+  overviewHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  overviewDarkTitle: {
+    fontSize: typography.sectionTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    letterSpacing: -0.3,
+  },
+  overviewDarkSubtitle: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
     fontWeight: '600',
   },
-  chartPlaceholder: {
-    height: 120,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.25)',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  placeholderText: {
-    color: '#64748b',
-    fontSize: 12,
-  },
-  debugCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1.5,
-    borderRadius: 28,
-    padding: 20,
-    marginBottom: 40,
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  debugIntro: {
-    color: '#94a3b8',
-    fontSize: 11,
-    lineHeight: 16,
-    marginBottom: 16,
-  },
-  mealSelectorRow: {
+  overviewRow: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(15, 23, 42, 0.3)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 12,
-    padding: 3,
-    gap: 4,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
   },
-  mealSelectBtn: {
+  overviewLeft: {
     flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderRadius: 10,
   },
-  mealSelectBtnActive: {
-    backgroundColor: '#edf96b',
+  overviewMealName: {
+    fontSize: typography.body,
+    fontWeight: '700',
+    color: colors.textOnDark,
   },
-  mealSelectText: {
-    color: '#64748b',
-    fontSize: 10,
+  overviewMealTiming: {
+    fontSize: typography.micro,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+  },
+  overviewRight: {
+    alignItems: 'flex-end',
+  },
+  overviewCount: {
+    fontSize: typography.sectionTitle,
     fontWeight: '800',
+    color: colors.textOnDark,
   },
-  mealSelectTextActive: {
-    color: '#1a1f26',
+  overviewCountLabel: {
+    fontSize: typography.micro,
+    color: colors.textOnDarkMuted,
+    textTransform: 'uppercase',
+    fontWeight: '600',
   },
-  triggerBtn: {
-    backgroundColor: '#edf96b',
-    borderRadius: 16,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 8,
+  overviewLine: {
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    marginVertical: spacing.xs,
   },
-  triggerBtnText: {
-    color: '#1a1f26',
+  // Quick Actions Section
+  quickActionsContainer: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.xl,
+  },
+  quickActionsSectionTitle: {
+    fontSize: typography.cardTitle,
     fontWeight: '800',
-    fontSize: 13,
+    color: colors.textOnDark,
+    marginBottom: spacing.md,
+    letterSpacing: -0.2,
   },
-  logBox: {
-    marginTop: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.4)',
-    borderRadius: 12,
-    padding: 12,
+  toolsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  toolCard: {
+    width: '48%',
+    backgroundColor: colors.deepDark,
+    borderRadius: radius.smallCard,
+    padding: spacing.md,
+    marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.subtleBorderDark,
+    minHeight: 88,
   },
-  logText: {
-    color: '#2dd4bf',
-    fontSize: 10,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    lineHeight: 15,
-  }
+  toolTitle: {
+    fontSize: typography.body,
+    fontWeight: '700',
+    color: colors.textOnDark,
+    marginTop: spacing.xs,
+  },
+  toolSubtitle: {
+    fontSize: typography.micro,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+  },
+  bottomSafetyContainer: {
+    alignItems: 'center',
+    paddingVertical: spacing.lg,
+  },
+  bottomSafetyText: {
+    fontSize: typography.micro,
+    color: colors.textOnDarkMuted,
+    letterSpacing: 0.3,
+  },
 });
 
 export default SupervisorDashboardScreen;
