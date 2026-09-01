@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, SafeAreaView, ScrollView } from 'react-native';
+import { View, Text, TextInput, StyleSheet, Alert, ScrollView, Platform } from 'react-native';
 import { useAuth, getApiUrl } from '../context/AuthContext';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { PillButton } from '../components/ui/PillButton';
 
-const ServerConfigScreen = ({ navigation }: any) => {
+export const ServerConfigScreen = ({ navigation }: any) => {
   const { apiUrl, setCustomApiUrl } = useAuth();
   const [urlInput, setUrlInput] = useState(apiUrl);
 
@@ -10,7 +12,7 @@ const ServerConfigScreen = ({ navigation }: any) => {
     try {
       await setCustomApiUrl(urlInput);
       Alert.alert('Success', 'Server URL updated successfully!');
-      if (navigation.canGoBack()) {
+      if (navigation?.canGoBack && navigation.canGoBack()) {
         navigation.goBack();
       }
     } catch (e: any) {
@@ -26,113 +28,136 @@ const ServerConfigScreen = ({ navigation }: any) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.title}>Server Configuration</Text>
-        <Text style={styles.description}>
-          Configure the Backend API base URL used for network requests throughout the Smart Mess / BAVA application.
-        </Text>
-
-        <View style={styles.card}>
-          <Text style={styles.label}>Backend API Base URL</Text>
-          <TextInput
-            style={styles.input}
-            value={urlInput}
-            onChangeText={setUrlInput}
-            placeholder="https://bava-backend.onrender.com/api"
-            placeholderTextColor="#94a3b8"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <Text style={styles.hint}>
-            Default: {getApiUrl()}
+    <View style={styles.screenWrapper}>
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topSection}>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>NETWORK ROUTING</Text>
+          </View>
+          <Text style={styles.headerTitle}>Server Gateway</Text>
+          <Text style={styles.headerSubtitle}>
+            Configure the base API endpoint used for SMART MESS requests
           </Text>
+        </View>
 
-          <TouchableOpacity style={styles.saveButton} onPress={handleSave}>
-            <Text style={styles.saveButtonText}>Save Configuration</Text>
-          </TouchableOpacity>
+        <View style={styles.mainContent}>
+          <View style={[styles.card, shadows.medium]}>
+            <Text style={styles.inputLabel}>Backend API Gateway URL</Text>
+            <TextInput
+              style={styles.roundedInput}
+              value={urlInput}
+              onChangeText={setUrlInput}
+              placeholder="https://bava-backend.onrender.com/api"
+              placeholderTextColor="#9EA6AB"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <Text style={styles.hintText}>
+              Default: {getApiUrl()}
+            </Text>
 
-          <TouchableOpacity style={styles.resetButton} onPress={handleReset}>
-            <Text style={styles.resetButtonText}>Reset to Default</Text>
-          </TouchableOpacity>
+            <PillButton
+              label="SAVE CONFIGURATION"
+              onPress={handleSave}
+              variant="accent"
+              size="lg"
+              style={{ marginTop: spacing.md }}
+            />
+
+            <PillButton
+              label="Reset to Default"
+              onPress={handleReset}
+              variant="dark"
+              size="sm"
+              style={{ marginTop: spacing.sm }}
+            />
+          </View>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#181d23',
   },
-  scrollContent: {
-    padding: 20,
+  contentContainer: {
+    paddingBottom: spacing.xxl,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#ffffff',
-    marginBottom: 10,
+  topSection: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
   },
-  description: {
-    fontSize: 14,
-    color: '#94a3b8',
-    marginBottom: 20,
-    lineHeight: 20,
+  badgePill: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    alignSelf: 'flex-start',
+    marginBottom: spacing.xs,
+  },
+  badgePillText: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.accentYellow,
+    letterSpacing: 0.5,
+  },
+  headerTitle: {
+    fontSize: typography.pageTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    letterSpacing: -0.4,
+  },
+  headerSubtitle: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  mainContent: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
   },
   card: {
-    backgroundColor: 'rgba(30, 35, 41, 0.85)',
-    borderRadius: 12,
-    padding: 20,
+    backgroundColor: colors.pureSurface,
+    borderRadius: radius.card,
+    padding: spacing.xl,
+  },
+  inputLabel: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.primaryDarkText,
+    marginBottom: spacing.xs,
+  },
+  roundedInput: {
+    backgroundColor: colors.inputBackground,
+    borderRadius: radius.input,
+    minHeight: 50,
+    paddingHorizontal: spacing.md,
+    fontSize: typography.body,
+    color: colors.primaryDarkText,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.inputBorder,
   },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#f8fafc',
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: '#0f172a',
-    borderColor: '#475569',
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    color: '#ffffff',
-    fontSize: 14,
-    marginBottom: 8,
-  },
-  hint: {
-    fontSize: 12,
-    color: '#64748b',
-    marginBottom: 20,
-  },
-  saveButton: {
-    backgroundColor: '#6366f1',
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  saveButtonText: {
-    color: '#ffffff',
-    fontWeight: 'bold',
-    fontSize: 15,
-  },
-  resetButton: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: '#475569',
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  resetButtonText: {
-    color: '#94a3b8',
-    fontWeight: '600',
-    fontSize: 14,
+  hintText: {
+    fontSize: typography.micro,
+    color: colors.secondaryDarkText,
+    marginTop: 6,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
 });
 

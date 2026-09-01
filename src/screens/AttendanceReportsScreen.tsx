@@ -2,8 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, ScrollView, ActivityIndicator, TouchableOpacity, Linking, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { PillButton } from '../components/ui/PillButton';
+import { MetricCard } from '../components/ui/MetricCard';
+import { StatusPill } from '../components/ui/StatusPill';
+import { Icon } from '../components/ui/Icon';
 
-const AttendanceReportsScreen: React.FC = () => {
+export const AttendanceReportsScreen: React.FC = () => {
   const { apiUrl } = useAuth();
   const [loading, setLoading] = useState(true);
   const [reportMode, setReportMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
@@ -36,26 +41,27 @@ const AttendanceReportsScreen: React.FC = () => {
     }
   };
 
-  // Custom visual representation for trends
   const renderTrendChart = () => {
     if (!stats || !Array.isArray(stats) || stats.length === 0) return null;
     
     const maxCount = Math.max(...stats.map((s: any) => s.present_count), 5);
-    const scale = 120 / maxCount;
+    const scale = 110 / maxCount;
 
     return (
-      <View style={styles.chartContainer}>
-        <Text style={styles.chartTitle}>Historical Trend (Total Scanned Student Attendance)</Text>
+      <View style={[styles.chartCard, shadows.medium]}>
+        <Text style={styles.chartTitle}>Historical Dining Attendance Trend</Text>
+        <Text style={styles.chartSubtitle}>Verified student meals across {reportMode} intervals</Text>
+
         <View style={styles.barsContainer}>
           {stats.slice().reverse().map((item: any, idx: number) => {
-            const height = Math.max(5, item.present_count * scale);
+            const height = Math.max(8, item.present_count * scale);
             const dateParts = item.date.split('-');
-            const dateLabel = `${dateParts[1]}/${dateParts[2]}`; // MM/DD
+            const dateLabel = `${dateParts[1]}/${dateParts[2]}`;
             return (
               <View key={idx} style={styles.barGroup}>
+                <Text style={styles.barValText}>{item.present_count}</Text>
                 <View style={[styles.bar, { height }]} />
-                <Text style={styles.barLabel}>{dateLabel}</Text>
-                <Text style={styles.barVal}>{item.present_count}</Text>
+                <Text style={styles.barLabelText}>{dateLabel}</Text>
               </View>
             );
           })}
@@ -65,247 +71,278 @@ const AttendanceReportsScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Mess Attendance & Entry Reports</Text>
-        <Text style={styles.subtitle}>View historical trends and export daily/weekly attendance sheets.</Text>
-      </View>
-
-      {/* Tabs */}
-      <View style={styles.tabsRow}>
-        {(['daily', 'weekly', 'monthly'] as const).map((mode) => (
-          <TouchableOpacity
-            key={mode}
-            style={[styles.tabBtn, reportMode === mode && styles.tabBtnActive]}
-            onPress={() => setReportMode(mode)}
-          >
-            <Text style={[styles.tabBtnText, reportMode === mode && styles.tabBtnTextActive]}>
-              {mode.toUpperCase()}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {loading ? (
-        <ActivityIndicator size="large" color="#0ea5e9" style={{ marginVertical: 40 }} />
-      ) : (
-        <>
-          {reportMode === 'daily' ? (
-            <View style={styles.grid}>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>TOTAL STUDENTS</Text>
-                <Text style={styles.metricVal}>{stats?.total_students || 0}</Text>
-              </View>
-              <View style={[styles.metricCard, { borderLeftColor: '#10b981' }]}>
-                <Text style={styles.metricLabel}>PRESENT TODAY</Text>
-                <Text style={[styles.metricVal, { color: '#10b981' }]}>{stats?.present_students || 0}</Text>
-              </View>
-              <View style={[styles.metricCard, { borderLeftColor: '#ef4444' }]}>
-                <Text style={styles.metricLabel}>ABSENT TODAY</Text>
-                <Text style={[styles.metricVal, { color: '#ef4444' }]}>{stats?.absent_students || 0}</Text>
-              </View>
-              <View style={[styles.metricCard, { borderLeftColor: '#f59e0b' }]}>
-                <Text style={styles.metricLabel}>ATTENDANCE PERCENTAGE</Text>
-                <Text style={[styles.metricVal, { color: '#f59e0b' }]}>{stats?.attendance_percentage || 0}%</Text>
-              </View>
-            </View>
-          ) : (
-            renderTrendChart()
-          )}
-
-          {/* Export Action Card */}
-          <View style={styles.exportCard}>
-            <View style={styles.exportInfo}>
-              <Text style={styles.exportTitle}>Download Consolidated Report</Text>
-              <Text style={styles.exportSubtitle}>Generates CSV file including dates, names, roll numbers, and entry times.</Text>
-            </View>
-            <TouchableOpacity style={styles.exportBtn} onPress={handleExport}>
-              <Text style={styles.exportBtnText}>Export CSV</Text>
-            </TouchableOpacity>
+    <View style={styles.screenWrapper}>
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topSection}>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>EXECUTIVE REPORTING</Text>
           </View>
-        </>
-      )}
-    </ScrollView>
+          <Text style={styles.headerTitle}>Mess Reports</Text>
+          <Text style={styles.headerSubtitle}>
+            Historical attendance summaries, metrics, and automated dining exports
+          </Text>
+
+          {/* REPORT INTERVAL SELECTOR PILLS */}
+          <View style={styles.tabRow}>
+            {(['daily', 'weekly', 'monthly'] as const).map((mode) => (
+              <TouchableOpacity
+                key={mode}
+                style={[styles.tabPill, reportMode === mode ? styles.tabPillActive : styles.tabPillInactive]}
+                onPress={() => setReportMode(mode)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: reportMode === mode }}
+              >
+                <Text style={[styles.tabPillText, reportMode === mode ? styles.tabPillTextActive : styles.tabPillTextInactive]}>
+                  {mode.toUpperCase()}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="small" color={colors.accentYellow} />
+            <Text style={styles.loadingText}>Compiling report data...</Text>
+          </View>
+        ) : (
+          <View style={styles.mainContent}>
+            {reportMode === 'daily' ? (
+              <View style={styles.grid}>
+                <MetricCard
+                  label="Hostel Students"
+                  value={stats?.total_students || 0}
+                  style={{ width: '48%', marginBottom: spacing.sm }}
+                />
+                <MetricCard
+                  label="Present Today"
+                  value={stats?.present_students || 0}
+                  accentColor={colors.success}
+                  subValue="Dined In"
+                  style={{ width: '48%', marginBottom: spacing.sm }}
+                />
+                <MetricCard
+                  label="Absent Today"
+                  value={stats?.absent_students || 0}
+                  accentColor={colors.error}
+                  subValue="Unattended"
+                  style={{ width: '48%' }}
+                />
+                <MetricCard
+                  label="Attendance Rate"
+                  value={`${stats?.attendance_percentage || 0}%`}
+                  accentColor={colors.accentYellow}
+                  subValue="Turnout"
+                  style={{ width: '48%' }}
+                />
+              </View>
+            ) : (
+              renderTrendChart()
+            )}
+
+            {/* EXPORT ACTION CARD (Radius 28, Pure Surface) */}
+            <View style={[styles.exportCard, shadows.medium]}>
+              <View style={styles.exportHeader}>
+                <View style={styles.exportIconCircle}>
+                  <Icon name="chart" size={18} color={colors.primaryDarkText} />
+                </View>
+                <View style={{ marginLeft: spacing.sm, flex: 1 }}>
+                  <Text style={styles.exportCardTitle}>Consolidated CSV Report</Text>
+                  <Text style={styles.exportCardSubtitle}>
+                    Download complete raw audit log with timestamps, departments, and meal periods.
+                  </Text>
+                </View>
+              </View>
+
+              <PillButton
+                label="EXPORT ATTENDANCE CSV"
+                onPress={handleExport}
+                variant="accent"
+                size="md"
+                style={{ marginTop: spacing.md }}
+              />
+            </View>
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark,
+  },
   container: {
     flex: 1,
-    backgroundColor: 'transparent',
   },
   contentContainer: {
-    width: '100%',
-    maxWidth: 800,
-    alignSelf: 'center',
-    padding: 24,
-    gap: 20,
+    paddingBottom: spacing.xxl,
   },
-  header: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+  topSection: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#edf96b',
-    marginBottom: 4,
+  badgePill: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    alignSelf: 'flex-start',
+    marginBottom: spacing.xs,
   },
-  subtitle: {
-    fontSize: 14,
-    color: '#94a3b8',
+  badgePillText: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.accentYellow,
+    letterSpacing: 0.5,
   },
-  tabsRow: {
+  headerTitle: {
+    fontSize: typography.pageTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    letterSpacing: -0.4,
+  },
+  headerSubtitle: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  tabRow: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-    borderRadius: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
     padding: 4,
-    gap: 4,
+    marginTop: spacing.md,
   },
-  tabBtn: {
+  tabPill: {
     flex: 1,
-    paddingVertical: 10,
+    minHeight: 40,
+    borderRadius: radius.pill,
     alignItems: 'center',
-    borderRadius: 8,
+    justifyContent: 'center',
   },
-  tabBtnActive: {
-    backgroundColor: '#edf96b',
+  tabPillActive: {
+    backgroundColor: colors.accentYellow,
   },
-  tabBtnText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#64748b',
+  tabPillInactive: {
+    backgroundColor: 'transparent',
   },
-  tabBtnTextActive: {
-    color: '#1a1f26',
+  tabPillText: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+  },
+  tabPillTextActive: {
+    color: colors.primaryDarkText,
+  },
+  tabPillTextInactive: {
+    color: colors.textOnDark,
+  },
+  loadingBox: {
+    padding: spacing.xxl,
+    alignItems: 'center',
+  },
+  loadingText: {
+    color: colors.textOnDarkMuted,
+    fontSize: typography.caption,
+    marginTop: spacing.sm,
+    fontWeight: '600',
+  },
+  mainContent: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 16,
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
   },
-  metricCard: {
-    flex: 1,
-    minWidth: 170,
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderLeftWidth: 6,
-    borderLeftColor: '#edf96b',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  metricLabel: {
-    fontSize: 10,
-    color: '#64748b',
-    fontWeight: 'bold',
-  },
-  metricVal: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#ffffff',
-    marginTop: 8,
-  },
-  chartContainer: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+  chartCard: {
+    backgroundColor: colors.deepDark,
+    borderRadius: radius.card,
+    padding: spacing.xl,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.subtleBorderDark,
   },
   chartTitle: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#edf96b',
-    marginBottom: 20,
+    fontSize: typography.cardTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+  },
+  chartSubtitle: {
+    fontSize: typography.micro,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    marginBottom: spacing.lg,
   },
   barsContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'flex-end',
+    justifyContent: 'space-around',
     height: 160,
-    borderBottomWidth: 1,
-    borderBottomColor: '#2e3640',
-    paddingBottom: 10,
+    paddingTop: spacing.md,
   },
   barGroup: {
     alignItems: 'center',
     flex: 1,
   },
-  bar: {
-    width: 24,
-    backgroundColor: '#edf96b',
-    borderRadius: 6,
+  barValText: {
+    fontSize: typography.micro,
+    fontWeight: '700',
+    color: colors.accentYellow,
+    marginBottom: 4,
   },
-  barLabel: {
-    fontSize: 10,
-    color: '#64748b',
+  bar: {
+    width: 20,
+    borderRadius: 6,
+    backgroundColor: colors.accentYellow,
+  },
+  barLabelText: {
+    fontSize: typography.micro,
+    color: colors.textOnDarkMuted,
     marginTop: 6,
   },
-  barVal: {
-    fontSize: 9,
-    fontWeight: 'bold',
-    color: '#0ea5e9',
-    marginTop: 2,
-  },
   exportCard: {
+    backgroundColor: colors.pureSurface,
+    borderRadius: radius.card,
+    padding: spacing.xl,
+    marginTop: spacing.xs,
+  },
+  exportHeader: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    gap: 16,
   },
-  exportInfo: {
-    flex: 1,
-    minWidth: 260,
+  exportIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.lightSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  exportTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#0f172a',
+  exportCardTitle: {
+    fontSize: typography.cardTitle,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
   },
-  exportSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 4,
-    lineHeight: 18,
-  },
-  exportBtn: {
-    backgroundColor: '#10b981',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 999,
-  },
-  exportBtnText: {
-    color: '#ffffff',
-    fontWeight: 'bold',
-    fontSize: 14,
+  exportCardSubtitle: {
+    fontSize: typography.micro,
+    color: colors.secondaryDarkText,
+    marginTop: 2,
+    lineHeight: 16,
   },
 });
 
