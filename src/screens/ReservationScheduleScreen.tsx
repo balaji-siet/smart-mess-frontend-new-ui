@@ -14,14 +14,15 @@ import {
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
-import AnimatedCard from '../components/AnimatedCard';
-import AnimatedButton from '../components/AnimatedButton';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
-
 import { saveMealSettingsCache, getMealSettingsCacheByDate } from '../repositories/mealSettingsCacheRepository';
 import { networkService, NetworkState } from '../services/networkService';
 import { formatSyncTimestamp } from '../utils/dateUtils';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { PillButton } from '../components/ui/PillButton';
+import { StatusPill } from '../components/ui/StatusPill';
+import { Icon } from '../components/ui/Icon';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'ReservationSchedule'>;
 
@@ -50,7 +51,7 @@ const DEFAULT_SCHEDULE: ScheduleState = {
   dinner: { open_time: '17:00', close_time: '20:00', enabled: true }
 };
 
-const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
+export const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
   
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -65,11 +66,6 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
 
-  // SMS Logs Modal / List
-  const [smsLogs, setSmsLogs] = useState<any[]>([]);
-  const [showLogs, setShowLogs] = useState<boolean>(false);
-
-  // In-memory cache for schedule settings by date
   const scheduleCache = React.useRef<Record<string, { schedule: ScheduleState; counts: any }>>({});
 
   const loadCachedSettings = async (dateStr: string) => {
@@ -96,14 +92,11 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
       return;
     }
 
-    // If cached and not silent, immediately load from cache for 0ms transition
     if (scheduleCache.current[dateStr]) {
       const cached = scheduleCache.current[dateStr];
       setSchedule(cached.schedule);
       setReservationCounts(cached.counts);
-      if (!silent) {
-        setLoading(false);
-      }
+      if (!silent) setLoading(false);
     } else if (!silent) {
       setLoading(true);
     }
@@ -133,7 +126,6 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
 
         const fetchedCounts = res.data.reservationCounts || { breakfast: 0, lunch: 0, dinner: 0, total: 0 };
         
-        // Save to cache
         scheduleCache.current[dateStr] = {
           schedule: fetchedSchedule,
           counts: fetchedCounts
@@ -145,15 +137,14 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
         const now = new Date().toISOString();
         setLastSyncTime(now);
 
-        // Save to SQLite
-        await saveMealSettingsCache({
+        saveMealSettingsCache({
           id: `settings_${dateStr}`,
           settings_date: dateStr,
           payload: { schedule: fetchedSchedule, counts: fetchedCounts },
-        });
+        }).catch(() => {});
       }
     } catch (err: any) {
-      console.warn('[SCHEDULE] Fetch schedule fallback to SQLite:', err.message);
+      console.warn('Network error loading meal schedules, falling back to cache:', err);
       setIsOfflineMode(true);
       await loadCachedSettings(dateStr);
     } finally {
@@ -162,347 +153,446 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const fetchSMSLogs = async () => {
-    try {
-      const res = await ApiService.get(`${apiUrl}/sms/logs`, { timeout: 10000 });
-      if (Array.isArray(res.data)) {
-        setSmsLogs(res.data);
-      }
-    } catch (err) {
-      console.warn('[SMS LOGS] Fetch skipped:', err);
-    }
-  };
-
-  // Fetch SMS logs once on mount
-  useEffect(() => {
-    fetchSMSLogs();
-  }, []);
-
-  // Fetch schedule on date selection change
   useEffect(() => {
     fetchSchedule(selectedDate);
+    const unsubscribe = networkService.on('change', () => fetchSchedule(selectedDate, true));
+    return () => {
+      networkService.off('change', () => fetchSchedule(selectedDate, true));
+    };
   }, [selectedDate]);
 
-  const handleSave = async () => {
-    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
-    if (isOffline) {
-      Alert.alert(
-        'Action Blocked Offline',
-        'This action requires connection to the SMART MESS server.'
-      );
-      return;
-    }
-
-    setSaving(true);
-    try {
-      await ApiService.post(`${apiUrl}/meal-settings`, {
-        date: selectedDate,
-        breakfast: schedule.breakfast,
-        lunch: schedule.lunch,
-        dinner: schedule.dinner
-      });
-      // Synchronize in-memory cache immediately
-      scheduleCache.current[selectedDate] = {
-        schedule: { ...schedule, date: selectedDate },
-        counts: reservationCounts
-      };
-      Alert.alert('Schedule Saved!', `Dynamic reservation schedule for ${selectedDate} updated successfully.`);
-      fetchSchedule(selectedDate, true);
-    } catch (err: any) {
-      const errMsg = err.response?.data?.error || 'Failed to save schedule.';
-      Alert.alert('Error', errMsg);
-    } finally {
-      setSaving(false);
-    }
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchSchedule(selectedDate);
   };
 
-  const handleCopyTomorrow = async () => {
-    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
-    if (isOffline) {
-      Alert.alert(
-        'Action Blocked Offline',
-        'This action requires connection to the SMART MESS server.'
-      );
-      return;
-    }
-
-    setSaving(true);
-    try {
-      await ApiService.post(`${apiUrl}/meal-settings/copy-tomorrow`, {});
-      const tomorrowStr = new Date(Date.now() + 86400000).toISOString().split('T')[0];
-      setSelectedDate(tomorrowStr);
-      Alert.alert('Copied!', "Copied today's timings to tomorrow successfully.");
-    } catch (err: any) {
-      Alert.alert('Error', 'Failed to copy timings to tomorrow.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleResetDefault = async () => {
-    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
-    if (isOffline) {
-      Alert.alert(
-        'Action Blocked Offline',
-        'This action requires connection to the SMART MESS server.'
-      );
-      return;
-    }
-
-    setSaving(true);
-    try {
-      await ApiService.post(`${apiUrl}/meal-settings/reset-default`, { date: selectedDate });
-      fetchSchedule(selectedDate);
-      Alert.alert('Reset Complete', `Timings for ${selectedDate} reset to default mess schedule.`);
-    } catch (err: any) {
-      Alert.alert('Error', 'Failed to reset timings.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-
-  const updateMealWindow = (meal: 'breakfast' | 'lunch' | 'dinner', field: keyof MealWindow, value: any) => {
+  const handleTimeChange = (meal: 'breakfast' | 'lunch' | 'dinner', field: 'open_time' | 'close_time', val: string) => {
     setSchedule(prev => ({
       ...prev,
       [meal]: {
         ...prev[meal],
-        [field]: value
+        [field]: val
       }
     }));
   };
 
-  if (loading) {
+  const handleToggleMeal = (meal: 'breakfast' | 'lunch' | 'dinner', val: boolean) => {
+    setSchedule(prev => ({
+      ...prev,
+      [meal]: {
+        ...prev[meal],
+        enabled: val
+      }
+    }));
+  };
+
+  const handleSave = async () => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    if (isOffline) {
+      Alert.alert('Offline Mode', 'This action requires connection to the SMART MESS server.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await ApiService.post(`${apiUrl}/meal-settings`, schedule);
+      Alert.alert('Success', 'Meal timings and cutoff schedule saved successfully.');
+      fetchSchedule(selectedDate, true);
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.error || 'Failed to save meal settings.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCopyToTomorrow = async () => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    if (isOffline) {
+      Alert.alert('Offline Mode', 'This action requires connection to the SMART MESS server.');
+      return;
+    }
+
+    const tomorrow = new Date(selectedDate);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+
+    setSaving(true);
+    try {
+      await ApiService.post(`${apiUrl}/meal-settings`, {
+        ...schedule,
+        date: tomorrowStr
+      });
+      Alert.alert('Success', `Schedule copied to tomorrow (${tomorrowStr}).`);
+      setSelectedDate(tomorrowStr);
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.error || 'Failed to copy schedule.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeDateByDays = (days: number) => {
+    const current = new Date(selectedDate);
+    current.setDate(current.getDate() + days);
+    setSelectedDate(current.toISOString().split('T')[0]);
+  };
+
+  const renderMealTimingCard = (
+    meal: 'breakfast' | 'lunch' | 'dinner',
+    title: string,
+    count: number,
+    icon: string
+  ) => {
+    const config = schedule[meal];
+
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#edf96b" />
-        <Text style={styles.loadingText}>Loading reservation schedule...</Text>
+      <View style={[styles.mealCard, shadows.medium]}>
+        <View style={styles.mealCardHeader}>
+          <View style={styles.mealTitleRow}>
+            <View style={styles.iconCircle}>
+              <Text style={styles.iconEmoji}>{icon}</Text>
+            </View>
+            <View style={{ marginLeft: spacing.sm, flex: 1 }}>
+              <Text style={styles.mealTitleText}>{title}</Text>
+              <Text style={styles.mealCountText}>{count} confirmed bookings</Text>
+            </View>
+          </View>
+
+          <View style={styles.switchRow}>
+            <Text style={[styles.switchLabel, config.enabled ? styles.switchLabelOn : styles.switchLabelOff]}>
+              {config.enabled ? 'ACTIVE' : 'OFF'}
+            </Text>
+            <Switch
+              value={config.enabled}
+              onValueChange={(val) => handleToggleMeal(meal, val)}
+              trackColor={{ false: colors.inputBorder, true: colors.accentYellow }}
+              thumbColor={config.enabled ? colors.primaryDarkText : '#889299'}
+            />
+          </View>
+        </View>
+
+        {/* TIME INPUTS ROW */}
+        <View style={styles.timeInputsRow}>
+          <View style={{ flex: 1, marginRight: spacing.xs }}>
+            <Text style={styles.timeInputLabel}>Opening Time</Text>
+            <TextInput
+              style={styles.timeInput}
+              value={config.open_time}
+              onChangeText={(val) => handleTimeChange(meal, 'open_time', val)}
+              placeholder="06:00"
+              placeholderTextColor="#9EA6AB"
+            />
+          </View>
+
+          <View style={{ flex: 1, marginLeft: spacing.xs }}>
+            <Text style={styles.timeInputLabel}>Cutoff Time</Text>
+            <TextInput
+              style={styles.timeInput}
+              value={config.close_time}
+              onChangeText={(val) => handleTimeChange(meal, 'close_time', val)}
+              placeholder="09:30"
+              placeholderTextColor="#9EA6AB"
+            />
+          </View>
+        </View>
       </View>
     );
-  }
+  };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.contentContainer}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchSchedule(selectedDate)} tintColor="#edf96b" />}
-    >
-      <AnimatedCard style={styles.headerCard} delay={0}>
-        <Text style={styles.welcomeText}>Supervisor Control Panel</Text>
-        <Text style={styles.nameText}>Reservation Schedule Management</Text>
-        <Text style={styles.taglineText}>Customize daily opening & closing times for Breakfast, Lunch, & Dinner.</Text>
-
-        {isOfflineMode && (
-          <View style={{ marginTop: 10, backgroundColor: 'rgba(239, 68, 68, 0.15)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.3)', padding: 8, borderRadius: 8 }}>
-            <Text style={{ color: '#fca5a5', fontSize: 11, fontWeight: '700' }}>
-              📱 Offline – Last synchronized settings ({formatSyncTimestamp(lastSyncTime)})
-            </Text>
-            <Text style={{ color: '#fca5a5', fontSize: 10, marginTop: 2, fontStyle: 'italic' }}>
-              Schedule modifications are disabled while offline. Reconnect to apply changes.
-            </Text>
+    <View style={styles.screenWrapper}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accentYellow}
+          />
+        }
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topSection}>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>SCHEDULE & CUTOFFS</Text>
           </View>
-        )}
-      </AnimatedCard>
+          <Text style={styles.headerTitle}>Meal Timings</Text>
+          <Text style={styles.headerSubtitle}>
+            Configure booking cutoff hours and meal availability
+          </Text>
 
-
-      {/* Date Selector Row */}
-      <AnimatedCard style={styles.dateCard} delay={50}>
-        <Text style={styles.sectionTitle}>📅 Target Schedule Date</Text>
-        <View style={styles.dateRow}>
-          <TouchableOpacity
-            style={[styles.dateTab, selectedDate === new Date().toISOString().split('T')[0] && styles.activeDateTab]}
-            onPress={() => setSelectedDate(new Date().toISOString().split('T')[0])}
-          >
-            <Text style={[styles.dateTabText, selectedDate === new Date().toISOString().split('T')[0] && styles.activeDateTabText]}>Today</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.dateTab, selectedDate === new Date(Date.now() + 86400000).toISOString().split('T')[0] && styles.activeDateTab]}
-            onPress={() => setSelectedDate(new Date(Date.now() + 86400000).toISOString().split('T')[0])}
-          >
-            <Text style={[styles.dateTabText, selectedDate === new Date(Date.now() + 86400000).toISOString().split('T')[0] && styles.activeDateTabText]}>Tomorrow</Text>
-          </TouchableOpacity>
-        </View>
-
-        <TextInput
-          style={styles.dateInput}
-          value={selectedDate}
-          onChangeText={setSelectedDate}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor="#64748b"
-        />
-      </AnimatedCard>
-
-      {/* Real-time Reservation Summary */}
-      <AnimatedCard style={styles.summaryCard} delay={100}>
-        <Text style={styles.sectionTitle}>📊 Live Reservations ({selectedDate})</Text>
-        <View style={styles.summaryGrid}>
-          <View style={styles.summaryBox}>
-            <Text style={styles.summaryEmoji}>🍳</Text>
-            <Text style={styles.summaryVal}>{reservationCounts.breakfast}</Text>
-            <Text style={styles.summaryLabel}>Breakfast</Text>
-          </View>
-
-          <View style={styles.summaryBox}>
-            <Text style={styles.summaryEmoji}>🍛</Text>
-            <Text style={styles.summaryVal}>{reservationCounts.lunch}</Text>
-            <Text style={styles.summaryLabel}>Lunch</Text>
-          </View>
-
-          <View style={styles.summaryBox}>
-            <Text style={styles.summaryEmoji}>🍲</Text>
-            <Text style={styles.summaryVal}>{reservationCounts.dinner}</Text>
-            <Text style={styles.summaryLabel}>Dinner</Text>
-          </View>
-        </View>
-      </AnimatedCard>
-
-      {/* Meal Timing Config Cards */}
-      {(['breakfast', 'lunch', 'dinner'] as const).map((meal, index) => {
-        const title = meal.charAt(0).toUpperCase() + meal.slice(1);
-        const emoji = meal === 'breakfast' ? '🍳' : meal === 'lunch' ? '🍛' : '🍲';
-        const windowData = schedule[meal];
-
-        return (
-          <AnimatedCard key={meal} style={styles.mealCard} delay={150 + index * 50}>
-            <View style={styles.mealHeader}>
-              <Text style={styles.mealTitle}>{emoji} {title}</Text>
-              <View style={styles.enableRow}>
-                <Text style={styles.enableLabel}>{windowData.enabled ? 'ENABLED' : 'DISABLED'}</Text>
-                <Switch
-                  value={windowData.enabled}
-                  onValueChange={(val) => updateMealWindow(meal, 'enabled', val)}
-                  trackColor={{ false: '#334155', true: '#38bdf8' }}
-                  thumbColor={windowData.enabled ? '#edf96b' : '#94a3b8'}
-                />
-              </View>
+          {/* OFFLINE STATUS PILL */}
+          {isOfflineMode && (
+            <View style={styles.offlineNotice}>
+              <Text style={styles.offlineNoticeText}>
+                OFFLINE READ-ONLY • Showing cached schedules ({formatSyncTimestamp(lastSyncTime)})
+              </Text>
             </View>
-
-            <View style={styles.inputGrid}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Opening Time (HH:mm)</Text>
-                <TextInput
-                  style={styles.timeInput}
-                  value={windowData.open_time}
-                  onChangeText={(txt) => updateMealWindow(meal, 'open_time', txt)}
-                  placeholder="06:00"
-                  placeholderTextColor="#64748b"
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Closing Time (HH:mm)</Text>
-                <TextInput
-                  style={styles.timeInput}
-                  value={windowData.close_time}
-                  onChangeText={(txt) => updateMealWindow(meal, 'close_time', txt)}
-                  placeholder="09:30"
-                  placeholderTextColor="#64748b"
-                />
-              </View>
-            </View>
-          </AnimatedCard>
-        );
-      })}
-
-      {/* Supervisor Actions */}
-      <View style={styles.actionsContainer}>
-        <AnimatedButton style={styles.saveBtn} onPress={handleSave} disabled={saving}>
-          {saving ? <ActivityIndicator color="#1e2329" /> : <Text style={styles.saveBtnText}>💾 Save Schedule</Text>}
-        </AnimatedButton>
-
-        <View style={styles.secondaryBtnRow}>
-          <TouchableOpacity style={styles.secBtn} onPress={handleCopyTomorrow} disabled={saving}>
-            <Text style={styles.secBtnText}>📋 Copy to Tomorrow</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.secBtn} onPress={handleResetDefault} disabled={saving}>
-            <Text style={styles.secBtnText}>🔄 Reset Defaults</Text>
-          </TouchableOpacity>
-        </View>
-
-        <TouchableOpacity style={styles.logsToggleBtn} onPress={() => setShowLogs(!showLogs)}>
-          <Text style={styles.logsToggleText}>{showLogs ? 'Hide SMS Audit Logs' : '📩 View SMS Dispatch Logs (' + smsLogs.length + ')'}</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* SMS Logs Modal / Section */}
-      {showLogs && (
-        <AnimatedCard style={styles.logsCard} delay={300}>
-          <Text style={styles.sectionTitle}>📩 Automatic SMS Dispatch Logs</Text>
-          {smsLogs.length === 0 ? (
-            <Text style={styles.emptyLogsText}>No cut-off SMS dispatches recorded yet.</Text>
-          ) : (
-            smsLogs.map((log, idx) => (
-              <View key={idx} style={styles.logItem}>
-                <View style={styles.logHeader}>
-                  <Text style={styles.logMeal}>{log.meal?.toUpperCase()} ({log.date})</Text>
-                  <Text style={[styles.logStatus, log.status === 'sent' || log.status === 'simulated' ? styles.statusSuccess : styles.statusFail]}>
-                    {log.status?.toUpperCase()} ({log.provider})
-                  </Text>
-                </View>
-                <Text style={styles.logDetails}>Reserved: {log.reservation_count} students | Cut-off: {log.cutoff_time} | Sent To: {log.sent_to}</Text>
-              </View>
-            ))
           )}
-        </AnimatedCard>
-      )}
-    </ScrollView>
+
+          {/* DATE SELECTOR ROW */}
+          <View style={styles.dateSelectorRow}>
+            <TouchableOpacity
+              style={styles.dateNavBtn}
+              onPress={() => changeDateByDays(-1)}
+              accessibilityRole="button"
+              accessibilityLabel="Previous Day"
+            >
+              <Text style={styles.dateNavBtnText}>◀ Prev</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.dateTodayBtn}
+              onPress={() => setSelectedDate(new Date().toISOString().split('T')[0])}
+            >
+              <Text style={styles.dateTodayText}>📅 {selectedDate}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.dateNavBtn}
+              onPress={() => changeDateByDays(1)}
+              accessibilityRole="button"
+              accessibilityLabel="Next Day"
+            >
+              <Text style={styles.dateNavBtnText}>Next ▶</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* TIMING CARDS */}
+        <View style={styles.mainContent}>
+          {loading ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="small" color={colors.accentYellow} />
+              <Text style={styles.loadingText}>Fetching meal schedules...</Text>
+            </View>
+          ) : (
+            <>
+              {renderMealTimingCard('breakfast', 'Breakfast', reservationCounts.breakfast, '🍳')}
+              {renderMealTimingCard('lunch', 'Lunch', reservationCounts.lunch, '🍛')}
+              {renderMealTimingCard('dinner', 'Dinner', reservationCounts.dinner, '🍲')}
+
+              {/* ACTION BUTTONS */}
+              <View style={styles.actionsContainer}>
+                <PillButton
+                  label="SAVE SCHEDULE CHANGES"
+                  onPress={handleSave}
+                  variant="accent"
+                  size="lg"
+                  loading={saving}
+                />
+
+                <View style={styles.secondaryActionsRow}>
+                  <PillButton
+                    label="Copy to Tomorrow"
+                    onPress={handleCopyToTomorrow}
+                    variant="dark"
+                    size="sm"
+                    style={{ flex: 1, marginRight: spacing.xs }}
+                  />
+                  <PillButton
+                    label="Reset Defaults"
+                    onPress={() => setSchedule(DEFAULT_SCHEDULE)}
+                    variant="dark"
+                    size="sm"
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </View>
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'transparent' },
-  contentContainer: { width: '100%', maxWidth: 800, alignSelf: 'center', padding: 24, paddingBottom: 60 },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: '#94a3b8', marginTop: 12, fontSize: 13 },
-  headerCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 28, padding: 24, marginBottom: 20,
-    borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)'
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark,
   },
-  welcomeText: { fontSize: 12, color: '#64748b', fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
-  nameText: { fontSize: 24, fontWeight: '800', color: '#edf96b', marginTop: 4, marginBottom: 6 },
-  taglineText: { fontSize: 13, color: '#94a3b8', lineHeight: 18 },
-  dateCard: { backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 24, padding: 20, marginBottom: 20, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)' },
-  sectionTitle: { fontSize: 14, fontWeight: '800', color: '#edf96b', marginBottom: 12, textTransform: 'uppercase', letterSpacing: 0.5 },
-  dateRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
-  dateTab: { flex: 1, paddingVertical: 10, borderRadius: 14, backgroundColor: 'rgba(15, 23, 42, 0.4)', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.08)' },
-  activeDateTab: { backgroundColor: '#edf96b', borderColor: '#edf96b' },
-  dateTabText: { color: '#94a3b8', fontSize: 12, fontWeight: '800' },
-  activeDateTabText: { color: '#1e2329' },
-  dateInput: { height: 42, backgroundColor: 'rgba(15, 23, 42, 0.5)', borderRadius: 12, paddingHorizontal: 14, color: '#ffffff', fontWeight: '700', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)' },
-  summaryCard: { backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 24, padding: 20, marginBottom: 20, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)' },
-  summaryGrid: { flexDirection: 'row', gap: 12 },
-  summaryBox: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', borderRadius: 16, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.08)' },
-  summaryEmoji: { fontSize: 22, marginBottom: 4 },
-  summaryVal: { fontSize: 20, fontWeight: '800', color: '#edf96b' },
-  summaryLabel: { fontSize: 11, color: '#94a3b8', marginTop: 2, fontWeight: '700' },
-  mealCard: { backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 24, padding: 20, marginBottom: 16, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)' },
-  mealHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  mealTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff' },
-  enableRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  enableLabel: { fontSize: 11, fontWeight: '800', color: '#38bdf8' },
-  inputGrid: { flexDirection: 'row', gap: 14 },
-  inputGroup: { flex: 1 },
-  inputLabel: { fontSize: 11, color: '#94a3b8', fontWeight: '700', marginBottom: 6 },
-  timeInput: { height: 42, backgroundColor: 'rgba(15, 23, 42, 0.5)', borderRadius: 12, paddingHorizontal: 12, color: '#ffffff', fontWeight: '700', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)' },
-  actionsContainer: { gap: 12, marginTop: 10 },
-  saveBtn: { backgroundColor: '#edf96b', borderRadius: 20, paddingVertical: 14, alignItems: 'center' },
-  saveBtnText: { color: '#1e2329', fontSize: 14, fontWeight: '800' },
-  secondaryBtnRow: { flexDirection: 'row', gap: 12 },
-  secBtn: { flex: 1, backgroundColor: 'rgba(56, 189, 248, 0.15)', borderRadius: 16, paddingVertical: 12, alignItems: 'center', borderWidth: 1, borderColor: '#38bdf8' },
-  secBtnText: { color: '#38bdf8', fontSize: 12, fontWeight: '800' },
-  logsToggleBtn: { paddingVertical: 12, alignItems: 'center' },
-  logsToggleText: { color: '#edf96b', fontSize: 12, fontWeight: '800' },
-  logsCard: { backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 24, padding: 20, marginTop: 14, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)' },
-  emptyLogsText: { color: '#64748b', fontSize: 12 },
-  logItem: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#1a1f26' },
-  logHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  logMeal: { color: '#edf96b', fontSize: 12, fontWeight: '800' },
-  logStatus: { fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
-  statusSuccess: { color: '#4ade80', backgroundColor: 'rgba(74, 222, 128, 0.12)' },
-  statusFail: { color: '#f43f5e', backgroundColor: 'rgba(244, 63, 94, 0.12)' },
-  logDetails: { color: '#94a3b8', fontSize: 11 }
+  container: {
+    flex: 1,
+  },
+  contentContainer: {
+    paddingBottom: spacing.xxl,
+  },
+  topSection: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
+  },
+  badgePill: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    alignSelf: 'flex-start',
+    marginBottom: spacing.xs,
+  },
+  badgePillText: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.accentYellow,
+    letterSpacing: 0.5,
+  },
+  headerTitle: {
+    fontSize: typography.pageTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    letterSpacing: -0.4,
+  },
+  headerSubtitle: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  offlineNotice: {
+    backgroundColor: colors.deepDark,
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.error,
+    alignSelf: 'flex-start',
+  },
+  offlineNoticeText: {
+    fontSize: typography.micro,
+    color: colors.error,
+    fontWeight: '700',
+  },
+  dateSelectorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+  },
+  dateNavBtn: {
+    backgroundColor: 'rgba(0, 0, 0, 0.20)',
+    borderRadius: radius.pill,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.md,
+  },
+  dateNavBtnText: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.textOnDark,
+  },
+  dateTodayBtn: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.lg,
+  },
+  dateTodayText: {
+    fontSize: typography.caption,
+    fontWeight: '800',
+    color: colors.accentYellow,
+  },
+  mainContent: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
+  },
+  loadingBox: {
+    padding: spacing.xxl,
+    alignItems: 'center',
+  },
+  loadingText: {
+    color: colors.textOnDarkMuted,
+    fontSize: typography.caption,
+    marginTop: spacing.sm,
+    fontWeight: '600',
+  },
+  mealCard: {
+    backgroundColor: colors.pureSurface, // #F7F8F6
+    borderRadius: radius.card, // 28
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  mealCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  mealTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  iconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.lightSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconEmoji: {
+    fontSize: 18,
+  },
+  mealTitleText: {
+    fontSize: typography.cardTitle,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
+  },
+  mealCountText: {
+    fontSize: typography.micro,
+    color: colors.secondaryDarkText,
+    marginTop: 2,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  switchLabel: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    marginRight: spacing.xs,
+  },
+  switchLabelOn: {
+    color: colors.primaryDarkText,
+  },
+  switchLabelOff: {
+    color: colors.secondaryDarkText,
+  },
+  timeInputsRow: {
+    flexDirection: 'row',
+    marginTop: spacing.xs,
+  },
+  timeInputLabel: {
+    fontSize: typography.micro,
+    fontWeight: '700',
+    color: colors.secondaryDarkText,
+    marginBottom: spacing.xs,
+    textTransform: 'uppercase',
+  },
+  timeInput: {
+    backgroundColor: colors.inputBackground,
+    borderRadius: radius.input,
+    minHeight: 46,
+    paddingHorizontal: spacing.md,
+    fontSize: typography.body,
+    fontWeight: '700',
+    color: colors.primaryDarkText,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+  },
+  actionsContainer: {
+    marginTop: spacing.sm,
+  },
+  secondaryActionsRow: {
+    flexDirection: 'row',
+    marginTop: spacing.sm,
+  },
 });
 
 export default ReservationScheduleScreen;

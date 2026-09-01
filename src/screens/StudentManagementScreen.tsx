@@ -11,8 +11,9 @@ import {
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
-import AnimatedCard from '../components/AnimatedCard';
-import AnimatedButton from '../components/AnimatedButton';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { StatusPill } from '../components/ui/StatusPill';
+import { EmptyStateCard } from '../components/ui/EmptyStateCard';
 
 interface StudentItem {
   _id?: string;
@@ -65,224 +66,219 @@ export const StudentManagementScreen: React.FC = () => {
   );
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#edf96b" />}
-    >
-      <AnimatedCard style={styles.headerCard} delay={50}>
-        <Text style={styles.badge}>SUPERVISOR DIRECTORY</Text>
-        <Text style={styles.title}>Student Directory & Roster</Text>
-        <Text style={styles.subtitle}>
-          Total Registered Active Students: <Text style={styles.highlightText}>{students.length}</Text>
-        </Text>
+    <View style={styles.screenWrapper}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accentYellow}
+          />
+        }
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topSection}>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>DIRECTORY ROSTER</Text>
+          </View>
+          <Text style={styles.headerTitle}>Student Directory</Text>
+          <Text style={styles.headerSubtitle}>
+            {students.length} Total Registered Active Students
+          </Text>
 
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search by Roll Number, Name, or Department..."
-          placeholderTextColor="#64748b"
-          value={search}
-          onChangeText={setSearch}
-        />
-      </AnimatedCard>
+          {/* SEARCH INPUT */}
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search by Roll Number, Name, or Department..."
+            placeholderTextColor="#9EA6AB"
+            value={search}
+            onChangeText={setSearch}
+          />
+        </View>
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
-      ) : filtered.length === 0 ? (
-        <AnimatedCard style={styles.emptyCard} delay={100}>
-          <Text style={styles.emptyText}>No matching student records found.</Text>
-        </AnimatedCard>
-      ) : (
-        filtered.map((std, idx) => (
-          <AnimatedCard key={std.roll_number || idx} style={styles.studentCard} delay={Math.min(idx * 30, 300)}>
-            <View style={styles.studentHeader}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{(std.name || 'S')[0].toUpperCase()}</Text>
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={styles.studentName}>{std.name}</Text>
-                <Text style={styles.studentRoll}>{std.roll_number}</Text>
-              </View>
-              <View style={styles.statusBadge}>
-                <Text style={styles.statusText}>{std.status?.toUpperCase() || 'ACTIVE'}</Text>
-              </View>
-            </View>
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="small" color={colors.accentYellow} />
+            <Text style={styles.loadingText}>Loading student directory...</Text>
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={{ paddingHorizontal: spacing.md, marginTop: spacing.md }}>
+            <EmptyStateCard
+              icon="user"
+              title="No Students Found"
+              description="No registered students matched your current search criteria."
+            />
+          </View>
+        ) : (
+          <View style={styles.listContainer}>
+            {filtered.map((std, idx) => (
+              <View key={std.roll_number || idx} style={[styles.studentCard, shadows.subtle]}>
+                <View style={styles.cardHeaderRow}>
+                  <View style={styles.avatarCircle}>
+                    <Text style={styles.avatarText}>{(std.name || 'S')[0].toUpperCase()}</Text>
+                  </View>
+                  <View style={{ flex: 1, marginLeft: spacing.sm }}>
+                    <Text style={styles.studentNameText}>{std.name}</Text>
+                    <Text style={styles.studentRollText}>{std.roll_number}</Text>
+                  </View>
+                  <StatusPill
+                    label={std.status?.toUpperCase() || 'ACTIVE'}
+                    type="reserved"
+                    size="sm"
+                  />
+                </View>
 
-            <View style={styles.detailsRow}>
-              <View style={styles.metaChip}>
-                <Text style={styles.metaLabel}>DEPT</Text>
-                <Text style={styles.metaValue}>{std.department || 'General'}</Text>
+                <View style={styles.detailsRow}>
+                  <View style={styles.detailChip}>
+                    <Text style={styles.chipLabel}>DEPT</Text>
+                    <Text style={styles.chipVal}>{std.department || 'General'}</Text>
+                  </View>
+                  <View style={styles.detailChip}>
+                    <Text style={styles.chipLabel}>HOSTEL</Text>
+                    <Text style={styles.chipVal}>{std.hostel_block || 'Hostel'}</Text>
+                  </View>
+                  <View style={styles.detailChip}>
+                    <Text style={styles.chipLabel}>POINTS</Text>
+                    <Text style={[styles.chipVal, { color: '#808C00', fontWeight: '800' }]}>
+                      🏆 {std.points || 0} XP
+                    </Text>
+                  </View>
+                </View>
               </View>
-              <View style={styles.metaChip}>
-                <Text style={styles.metaLabel}>HOSTEL</Text>
-                <Text style={styles.metaValue}>{std.hostel_block || 'Block A'}</Text>
-              </View>
-              <View style={[styles.metaChip, { borderColor: 'rgba(237, 249, 107, 0.3)' }]}>
-                <Text style={styles.metaLabel}>POINTS</Text>
-                <Text style={[styles.metaValue, { color: '#edf96b' }]}>🏆 {std.points || 0} XP</Text>
-              </View>
-            </View>
-          </AnimatedCard>
-        ))
-      )}
-    </ScrollView>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#181d23',
   },
-  content: {
-    width: '100%',
-    maxWidth: 700,
-    alignSelf: 'center',
-    padding: 20,
-    gap: 12,
+  contentContainer: {
+    paddingBottom: spacing.xxl,
   },
-  headerCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    marginBottom: 8,
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+  topSection: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
   },
-  badge: {
-    color: '#38bdf8',
-    fontSize: 10,
+  badgePill: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    alignSelf: 'flex-start',
+    marginBottom: spacing.xs,
+  },
+  badgePillText: {
+    fontSize: typography.micro,
     fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 4,
+    color: colors.accentYellow,
+    letterSpacing: 0.5,
   },
-  title: {
-    fontSize: 22,
+  headerTitle: {
+    fontSize: typography.pageTitle,
     fontWeight: '800',
-    color: '#edf96b',
+    color: colors.textOnDark,
+    letterSpacing: -0.4,
   },
-  subtitle: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginTop: 4,
-    marginBottom: 16,
-  },
-  highlightText: {
-    color: '#ffffff',
-    fontWeight: '800',
+  headerSubtitle: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    fontWeight: '500',
   },
   searchInput: {
-    backgroundColor: 'rgba(15, 23, 42, 0.3)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 13,
-    color: '#ffffff',
+    backgroundColor: colors.inputBackground,
+    borderRadius: radius.pill,
+    minHeight: 46,
+    paddingHorizontal: spacing.md,
+    fontSize: typography.body,
+    color: colors.primaryDarkText,
+    marginTop: spacing.md,
+  },
+  loadingBox: {
+    padding: spacing.xxl,
+    alignItems: 'center',
+  },
+  loadingText: {
+    color: colors.textOnDarkMuted,
+    fontSize: typography.caption,
+    marginTop: spacing.sm,
+    fontWeight: '600',
+  },
+  listContainer: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
   },
   studentCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+    backgroundColor: colors.pureSurface,
+    borderRadius: radius.card,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
   },
-  studentHeader: {
+  cardHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
-    paddingBottom: 12,
-    marginBottom: 12,
   },
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(237, 249, 107, 0.15)',
-    borderWidth: 1,
-    borderColor: '#edf96b',
-    justifyContent: 'center',
+  avatarCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.inputBackground,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarText: {
-    color: '#edf96b',
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  studentName: {
-    fontSize: 15,
+    fontSize: typography.cardTitle,
     fontWeight: '800',
-    color: '#ffffff',
+    color: colors.primaryDarkText,
   },
-  studentRoll: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#38bdf8',
-    marginTop: 2,
-  },
-  statusBadge: {
-    backgroundColor: 'rgba(45, 212, 191, 0.15)',
-    borderWidth: 1,
-    borderColor: '#2dd4bf',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  statusText: {
-    color: '#2dd4bf',
-    fontSize: 10,
+  studentNameText: {
+    fontSize: typography.body,
     fontWeight: '800',
+    color: colors.primaryDarkText,
+  },
+  studentRollText: {
+    fontSize: typography.micro,
+    color: colors.secondaryDarkText,
+    marginTop: 1,
   },
   detailsRow: {
     flexDirection: 'row',
-    gap: 8,
+    marginTop: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.inputBorder,
   },
-  metaChip: {
+  detailChip: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.25)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    alignItems: 'center',
   },
-  metaLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#64748b',
-    marginBottom: 2,
-  },
-  metaValue: {
-    fontSize: 11,
+  chipLabel: {
+    fontSize: typography.micro,
     fontWeight: '700',
-    color: '#ffffff',
+    color: colors.secondaryDarkText,
+    textTransform: 'uppercase',
   },
-  emptyCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 18,
-    padding: 24,
-    alignItems: 'center',
+  chipVal: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.primaryDarkText,
+    marginTop: 1,
   },
-  emptyText: {
-    color: '#64748b',
-    fontSize: 13,
-    fontWeight: '600',
-  }
 });
 
 export default StudentManagementScreen;

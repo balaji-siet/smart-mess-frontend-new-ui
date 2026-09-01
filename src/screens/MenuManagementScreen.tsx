@@ -9,19 +9,22 @@ import {
   Alert,
   ActivityIndicator,
   Switch,
-  RefreshControl
+  RefreshControl,
+  Platform
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
 import CacheService, { CACHE_KEYS } from '../services/CacheService';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
-import AnimatedCard from '../components/AnimatedCard';
-import AnimatedButton from '../components/AnimatedButton';
-
 import { saveMenuCache, getMenuCacheByDate } from '../repositories/menuCacheRepository';
 import { networkService, NetworkState } from '../services/networkService';
 import { formatSyncTimestamp } from '../utils/dateUtils';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { PillButton } from '../components/ui/PillButton';
+import { StatusPill } from '../components/ui/StatusPill';
+import { MealPill } from '../components/ui/MealPill';
+import { Icon } from '../components/ui/Icon';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'MenuManagement'>;
 
@@ -31,7 +34,7 @@ interface Props {
 
 interface MealDetail {
   name: string;
-  items: string; // Comma separated for editing
+  items: string;
   description: string;
   is_veg: boolean;
   category: string;
@@ -71,9 +74,10 @@ const parseItemsArray = (val: any): string[] => {
   return [String(val)];
 };
 
-const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
+export const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [activeMealTab, setActiveMealTab] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
   
   const [menuState, setMenuState] = useState<MenuState>({
     date: selectedDate,
@@ -89,24 +93,16 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
-  const [hasCachedData, setHasCachedData] = useState<boolean>(true);
 
-  // Load cached menu data from SQLite for instant offline-first UI rendering
   const loadCachedMenu = async () => {
     try {
       const cached = await getMenuCacheByDate(selectedDate);
       if (cached && cached.payload_json) {
         setMenuState(cached.payload_json);
         setLastSyncTime(cached.updated_at || null);
-        setHasCachedData(true);
       } else {
         const memoryCached = await CacheService.get<MenuState>(`${CACHE_KEYS.MENU}_${selectedDate}`);
-        if (memoryCached) {
-          setMenuState(memoryCached);
-          setHasCachedData(true);
-        } else {
-          setHasCachedData(false);
-        }
+        if (memoryCached) setMenuState(memoryCached);
       }
     } catch (e) {
       console.warn('Error loading cached menu from SQLite:', e);
@@ -139,7 +135,7 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
             image: m.breakfast?.image || '',
             calories: String(m.breakfast?.calories || 350),
             quantity: String(m.breakfast?.quantity || 500),
-            status: m.breakfast?.status || 'Available'
+            status: m.breakfast?.status || 'Available',
           },
           lunch: {
             name: m.lunch?.name || 'Lunch',
@@ -151,7 +147,7 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
             image: m.lunch?.image || '',
             calories: String(m.lunch?.calories || 650),
             quantity: String(m.lunch?.quantity || 500),
-            status: m.lunch?.status || 'Available'
+            status: m.lunch?.status || 'Available',
           },
           dinner: {
             name: m.dinner?.name || 'Dinner',
@@ -163,28 +159,26 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
             image: m.dinner?.image || '',
             calories: String(m.dinner?.calories || 500),
             quantity: String(m.dinner?.quantity || 500),
-            status: m.dinner?.status || 'Available'
+            status: m.dinner?.status || 'Available',
           },
-          special_notice: m.special_notice || '',
-          is_published: m.is_published ?? true
+          special_notice: res.data.menu.special_notice || '',
+          is_published: res.data.menu.is_published ?? true,
         };
 
         setMenuState(freshMenu);
         setIsOfflineMode(false);
-        setHasCachedData(true);
         const now = new Date().toISOString();
         setLastSyncTime(now);
 
-        await CacheService.set(`${CACHE_KEYS.MENU}_${dateStr}`, freshMenu);
-        await saveMenuCache({
+        saveMenuCache({
           id: `menu_${dateStr}`,
           menu_date: dateStr,
           meal_type: 'all',
           payload: freshMenu,
-        });
+        }).catch(() => {});
       }
     } catch (err) {
-      console.warn('Error fetching menu from server, falling back to SQLite cache:', err);
+      console.warn('Network error loading menu, falling back to cache:', err);
       setIsOfflineMode(true);
       await loadCachedMenu();
     } finally {
@@ -194,87 +188,20 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   useEffect(() => {
-    loadCachedMenu().then(() => {
-      fetchMenu(selectedDate);
-    });
+    setLoading(true);
+    fetchMenu(selectedDate);
+    const unsubscribe = networkService.on('change', () => fetchMenu(selectedDate));
+    return () => {
+      networkService.off('change', fetchMenu);
+    };
   }, [selectedDate]);
 
-  const handleSave = async (publish: boolean = true) => {
-    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
-    if (isOffline) {
-      Alert.alert(
-        'Action Blocked Offline',
-        'This action requires connection to the SMART MESS server.'
-      );
-      return;
-    }
-
-    setSaving(true);
-    try {
-      await ApiService.post(`${apiUrl}/menu`, {
-        date: selectedDate,
-        breakfast: { ...menuState.breakfast, items: parseItemsArray(menuState.breakfast.items) },
-        lunch: { ...menuState.lunch, items: parseItemsArray(menuState.lunch.items) },
-        dinner: { ...menuState.dinner, items: parseItemsArray(menuState.dinner.items) },
-        special_notice: menuState.special_notice,
-        is_published: publish
-      });
-
-      // Send in-app notification to students if published
-      if (publish) {
-        try {
-          await ApiService.post(`${apiUrl}/notifications/create`, {
-            title: '🍱 Daily Menu Updated!',
-            message: `Today's (${selectedDate}) Mess Menu has been published and updated by the Supervisor. Check the menu and reserve your meal!`,
-            category: 'Menu Update'
-          });
-        } catch (notifErr) {
-          console.log('Notification trigger skipped');
-        }
-      }
-
-      await CacheService.set(`${CACHE_KEYS.MENU}_${selectedDate}`, menuState);
-      await saveMenuCache({
-        id: `menu_${selectedDate}`,
-        menu_date: selectedDate,
-        meal_type: 'all',
-        payload: menuState,
-      });
-
-      Alert.alert('Menu Saved!', `Mess menu for ${selectedDate} ${publish ? 'published' : 'saved as draft'} successfully.`);
-      fetchMenu(selectedDate);
-    } catch (err: any) {
-      const errMsg = err.response?.data?.error || 'Failed to save menu.';
-      Alert.alert('Error', errMsg);
-    } finally {
-      setSaving(false);
-    }
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchMenu(selectedDate);
   };
 
-  const handleDuplicateYesterday = async () => {
-    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
-    if (isOffline) {
-      Alert.alert(
-        'Action Blocked Offline',
-        'This action requires connection to the SMART MESS server.'
-      );
-      return;
-    }
-
-    setSaving(true);
-    try {
-      await ApiService.post(`${apiUrl}/menu/duplicate-yesterday`, {});
-      fetchMenu(selectedDate);
-      Alert.alert('Duplicated!', "Successfully copied yesterday's menu for today.");
-
-    } catch (err) {
-      Alert.alert('Error', 'Failed to duplicate yesterday menu.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const updateMeal = (meal: 'breakfast' | 'lunch' | 'dinner', field: keyof MealDetail, value: any) => {
+  const handleUpdateMeal = (meal: 'breakfast' | 'lunch' | 'dinner', field: keyof MealDetail, value: any) => {
     setMenuState(prev => ({
       ...prev,
       [meal]: {
@@ -284,229 +211,485 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
     }));
   };
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#edf96b" />
-        <Text style={styles.loadingText}>Loading daily menu management...</Text>
-      </View>
-    );
-  }
+  const handleSaveMenu = async (published: boolean = true) => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    if (isOffline) {
+      Alert.alert('Offline Mode', 'This action requires connection to the SMART MESS server.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        date: selectedDate,
+        breakfast: {
+          ...menuState.breakfast,
+          items: parseItemsArray(menuState.breakfast.items),
+          calories: Number(menuState.breakfast.calories) || 350,
+          quantity: Number(menuState.breakfast.quantity) || 500,
+        },
+        lunch: {
+          ...menuState.lunch,
+          items: parseItemsArray(menuState.lunch.items),
+          calories: Number(menuState.lunch.calories) || 650,
+          quantity: Number(menuState.lunch.quantity) || 500,
+        },
+        dinner: {
+          ...menuState.dinner,
+          items: parseItemsArray(menuState.dinner.items),
+          calories: Number(menuState.dinner.calories) || 500,
+          quantity: Number(menuState.dinner.quantity) || 500,
+        },
+        special_notice: menuState.special_notice,
+        is_published: published,
+      };
+
+      await ApiService.post(`${apiUrl}/menu`, payload);
+      Alert.alert('Success', `Menu ${published ? 'published' : 'saved as draft'} successfully.`);
+      fetchMenu(selectedDate);
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.error || 'Failed to save menu.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDuplicateToTomorrow = async () => {
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    if (isOffline) {
+      Alert.alert('Offline Mode', 'This action requires connection to the SMART MESS server.');
+      return;
+    }
+
+    const tomorrow = new Date(selectedDate);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+
+    setSaving(true);
+    try {
+      const payload = {
+        date: tomorrowStr,
+        breakfast: {
+          ...menuState.breakfast,
+          items: parseItemsArray(menuState.breakfast.items),
+          calories: Number(menuState.breakfast.calories) || 350,
+          quantity: Number(menuState.breakfast.quantity) || 500,
+        },
+        lunch: {
+          ...menuState.lunch,
+          items: parseItemsArray(menuState.lunch.items),
+          calories: Number(menuState.lunch.calories) || 650,
+          quantity: Number(menuState.lunch.quantity) || 500,
+        },
+        dinner: {
+          ...menuState.dinner,
+          items: parseItemsArray(menuState.dinner.items),
+          calories: Number(menuState.dinner.calories) || 500,
+          quantity: Number(menuState.dinner.quantity) || 500,
+        },
+        special_notice: menuState.special_notice,
+        is_published: true,
+      };
+
+      await ApiService.post(`${apiUrl}/menu`, payload);
+      Alert.alert('Success', `Menu duplicated to tomorrow (${tomorrowStr}).`);
+      setSelectedDate(tomorrowStr);
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.error || 'Failed to duplicate menu.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeDateByDays = (days: number) => {
+    const current = new Date(selectedDate);
+    current.setDate(current.getDate() + days);
+    setSelectedDate(current.toISOString().split('T')[0]);
+  };
+
+  const currentMeal = menuState[activeMealTab];
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.contentContainer}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchMenu(selectedDate)} tintColor="#edf96b" />}
-    >
-      <AnimatedCard style={styles.headerCard} delay={0}>
-        <Text style={styles.welcomeText}>Supervisor Control Panel</Text>
-        <Text style={styles.nameText}>Daily Menu Management</Text>
-        <Text style={styles.taglineText}>Create, edit, publish, and manage daily menus for Breakfast, Lunch, & Dinner.</Text>
-
-        {isOfflineMode && (
-          <View style={{ marginTop: 10, backgroundColor: 'rgba(239, 68, 68, 0.15)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.3)', padding: 8, borderRadius: 8 }}>
-            <Text style={{ color: '#fca5a5', fontSize: 11, fontWeight: '700' }}>
-              {hasCachedData 
-                ? `📱 Offline – showing last synchronized menu (Last updated: ${formatSyncTimestamp(lastSyncTime)})`
-                : '📱 Offline – No previously synchronized menu is available.'}
-            </Text>
-            <Text style={{ color: '#fca5a5', fontSize: 10, marginTop: 2, fontStyle: 'italic' }}>
-              Menu edits are disabled while offline. Reconnect to publish changes.
-            </Text>
+    <View style={styles.screenWrapper}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accentYellow}
+          />
+        }
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topSection}>
+          <View style={styles.topMetaRow}>
+            <View style={styles.badgePill}>
+              <Text style={styles.badgePillText}>MENU MANAGER</Text>
+            </View>
+            <StatusPill
+              label={menuState.is_published ? 'PUBLISHED' : 'DRAFT'}
+              type={menuState.is_published ? 'reserved' : 'pending'}
+              size="sm"
+            />
           </View>
-        )}
-      </AnimatedCard>
 
+          <Text style={styles.headerTitle}>Menu Setup</Text>
+          <Text style={styles.headerSubtitle}>
+            Configure scheduled breakfast, lunch, and dinner offerings
+          </Text>
 
-      {/* Date Selector Row */}
-      <AnimatedCard style={styles.dateCard} delay={50}>
-        <Text style={styles.sectionTitle}>📅 Menu Date Selection</Text>
-        <View style={styles.dateRow}>
-          <TouchableOpacity
-            style={[styles.dateTab, selectedDate === new Date().toISOString().split('T')[0] && styles.activeDateTab]}
-            onPress={() => setSelectedDate(new Date().toISOString().split('T')[0])}
-          >
-            <Text style={[styles.dateTabText, selectedDate === new Date().toISOString().split('T')[0] && styles.activeDateTabText]}>Today</Text>
-          </TouchableOpacity>
+          {/* OFFLINE STATUS PILL */}
+          {isOfflineMode && (
+            <View style={styles.offlineNotice}>
+              <Text style={styles.offlineNoticeText}>
+                OFFLINE READ-ONLY • Cached ({formatSyncTimestamp(lastSyncTime)})
+              </Text>
+            </View>
+          )}
 
-          <TouchableOpacity
-            style={[styles.dateTab, selectedDate === new Date(Date.now() + 86400000).toISOString().split('T')[0] && styles.activeDateTab]}
-            onPress={() => setSelectedDate(new Date(Date.now() + 86400000).toISOString().split('T')[0])}
-          >
-            <Text style={[styles.dateTabText, selectedDate === new Date(Date.now() + 86400000).toISOString().split('T')[0] && styles.activeDateTabText]}>Tomorrow</Text>
-          </TouchableOpacity>
+          {/* DATE SELECTOR ROW */}
+          <View style={styles.dateSelectorRow}>
+            <TouchableOpacity
+              style={styles.dateNavBtn}
+              onPress={() => changeDateByDays(-1)}
+              accessibilityRole="button"
+              accessibilityLabel="Previous Day"
+            >
+              <Text style={styles.dateNavBtnText}>◀ Prev</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.dateTodayBtn}
+              onPress={() => setSelectedDate(new Date().toISOString().split('T')[0])}
+            >
+              <Text style={styles.dateTodayText}>📅 {selectedDate}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.dateNavBtn}
+              onPress={() => changeDateByDays(1)}
+              accessibilityRole="button"
+              accessibilityLabel="Next Day"
+            >
+              <Text style={styles.dateNavBtnText}>Next ▶</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* MEAL PILLS SELECTOR */}
+          <View style={styles.mealSelectorRow}>
+            <MealPill
+              label="Breakfast"
+              isSelected={activeMealTab === 'breakfast'}
+              onPress={() => setActiveMealTab('breakfast')}
+              style={{ flex: 1, marginRight: spacing.xs }}
+            />
+            <MealPill
+              label="Lunch"
+              isSelected={activeMealTab === 'lunch'}
+              onPress={() => setActiveMealTab('lunch')}
+              style={{ flex: 1, marginRight: spacing.xs }}
+            />
+            <MealPill
+              label="Dinner"
+              isSelected={activeMealTab === 'dinner'}
+              onPress={() => setActiveMealTab('dinner')}
+              style={{ flex: 1 }}
+            />
+          </View>
         </View>
 
-        <TextInput
-          style={styles.dateInput}
-          value={selectedDate}
-          onChangeText={setSelectedDate}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor="#64748b"
-        />
-      </AnimatedCard>
-
-      {/* Meal Form Cards */}
-      {(['breakfast', 'lunch', 'dinner'] as const).map((meal, idx) => {
-        const title = meal.charAt(0).toUpperCase() + meal.slice(1);
-        const emoji = meal === 'breakfast' ? '🍳' : meal === 'lunch' ? '🍛' : '🍲';
-        const data = menuState[meal];
-
-        return (
-          <AnimatedCard key={meal} style={styles.mealCard} delay={100 + idx * 50}>
-            <View style={styles.mealHeader}>
-              <Text style={styles.mealTitle}>{emoji} {title} Menu</Text>
-              <View style={styles.vegRow}>
-                <Text style={styles.vegLabel}>{data.is_veg ? '🥗 VEG' : '🍗 NON-VEG'}</Text>
-                <Switch
-                  value={data.is_veg}
-                  onValueChange={(val) => updateMeal(meal, 'is_veg', val)}
-                  trackColor={{ false: '#f43f5e', true: '#4ade80' }}
-                  thumbColor={data.is_veg ? '#edf96b' : '#ffffff'}
-                />
+        {/* ACTIVE MEAL EDITOR CARD (Radius 28, Pure Surface) */}
+        <View style={styles.mainContent}>
+          {loading ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="small" color={colors.accentYellow} />
+              <Text style={styles.loadingText}>Loading menu details...</Text>
+            </View>
+          ) : (
+            <View style={[styles.editorCard, shadows.medium]}>
+              <View style={styles.editorCardHeader}>
+                <View>
+                  <Text style={styles.editorSupertitle}>CONFIGURING SLOT</Text>
+                  <Text style={styles.editorTitle}>
+                    {activeMealTab.toUpperCase()}
+                  </Text>
+                </View>
+                <View style={styles.vegSwitchRow}>
+                  <Text style={styles.vegLabel}>{currentMeal.is_veg ? 'VEG' : 'NON-VEG'}</Text>
+                  <Switch
+                    value={currentMeal.is_veg}
+                    onValueChange={(val) => handleUpdateMeal(activeMealTab, 'is_veg', val)}
+                    trackColor={{ false: colors.inputBorder, true: colors.accentYellow }}
+                    thumbColor={currentMeal.is_veg ? colors.primaryDarkText : '#889299'}
+                  />
+                </View>
               </View>
-            </View>
 
-            <View style={styles.fieldGroup}>
-              <Text style={styles.inputLabel}>Food Items (Comma-Separated)</Text>
+              {/* Items List (Comma separated) */}
+              <Text style={styles.fieldLabel}>Scheduled Dishes (comma separated)</Text>
               <TextInput
-                style={styles.textInput}
-                value={data.items}
-                onChangeText={(txt) => updateMeal(meal, 'items', txt)}
-                placeholder="Idli, Sambar, Coconut Chutney..."
-                placeholderTextColor="#64748b"
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.inputLabel}>Description & Preparation Notes</Text>
-              <TextInput
-                style={[styles.textInput, { height: 60 }]}
+                style={[styles.roundedInput, { minHeight: 70, textAlignVertical: 'top', paddingTop: spacing.sm }]}
                 multiline
-                value={data.description}
-                onChangeText={(txt) => updateMeal(meal, 'description', txt)}
-                placeholder="Freshly cooked traditional South Indian recipe..."
-                placeholderTextColor="#64748b"
+                value={currentMeal.items}
+                onChangeText={(val) => handleUpdateMeal(activeMealTab, 'items', val)}
+                placeholder="e.g. Veg Dum Biryani, Onion Raita, Fresh Fruit"
+                placeholderTextColor="#9EA6AB"
               />
-            </View>
 
-            <View style={styles.rowFields}>
-              <View style={styles.halfField}>
-                <Text style={styles.inputLabel}>Calories (kcal)</Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={data.calories}
-                  keyboardType="numeric"
-                  onChangeText={(txt) => updateMeal(meal, 'calories', txt)}
-                  placeholder="350"
-                  placeholderTextColor="#64748b"
+              {/* Quantity and Calories Row */}
+              <View style={styles.metaFieldsRow}>
+                <View style={{ flex: 1, marginRight: spacing.xs }}>
+                  <Text style={styles.fieldLabel}>Target Portions</Text>
+                  <TextInput
+                    style={styles.roundedInput}
+                    keyboardType="number-pad"
+                    value={currentMeal.quantity}
+                    onChangeText={(val) => handleUpdateMeal(activeMealTab, 'quantity', val)}
+                    placeholder="500"
+                    placeholderTextColor="#9EA6AB"
+                  />
+                </View>
+
+                <View style={{ flex: 1, marginLeft: spacing.xs }}>
+                  <Text style={styles.fieldLabel}>Calories (kcal)</Text>
+                  <TextInput
+                    style={styles.roundedInput}
+                    keyboardType="number-pad"
+                    value={currentMeal.calories}
+                    onChangeText={(val) => handleUpdateMeal(activeMealTab, 'calories', val)}
+                    placeholder="650"
+                    placeholderTextColor="#9EA6AB"
+                  />
+                </View>
+              </View>
+
+              {/* Chef / Prep Notes */}
+              <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Chef Preparation Notes</Text>
+              <TextInput
+                style={styles.roundedInput}
+                value={currentMeal.prep_notes}
+                onChangeText={(val) => handleUpdateMeal(activeMealTab, 'prep_notes', val)}
+                placeholder="e.g. Mild spice level, gluten-free option on counter"
+                placeholderTextColor="#9EA6AB"
+              />
+
+              {/* Notice Banner */}
+              <Text style={[styles.fieldLabel, { marginTop: spacing.md }]}>Special Announcement</Text>
+              <TextInput
+                style={styles.roundedInput}
+                value={menuState.special_notice}
+                onChangeText={(val) => setMenuState(prev => ({ ...prev, special_notice: val }))}
+                placeholder="e.g. Festival sweet served with lunch"
+                placeholderTextColor="#9EA6AB"
+              />
+
+              {/* ACTION BUTTONS */}
+              <View style={styles.actionsContainer}>
+                <PillButton
+                  label="SAVE & PUBLISH MENU"
+                  onPress={() => handleSaveMenu(true)}
+                  variant="accent"
+                  size="lg"
+                  loading={saving}
                 />
-              </View>
 
-              <View style={styles.halfField}>
-                <Text style={styles.inputLabel}>Image URL (Optional)</Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={data.image}
-                  onChangeText={(txt) => updateMeal(meal, 'image', txt)}
-                  placeholder="https://..."
-                  placeholderTextColor="#64748b"
-                />
-              </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.inputLabel}>Status</Text>
-              <View style={styles.statusChipsRow}>
-                {(['Available', 'Unavailable', 'Special Menu', 'Festival Menu', 'Holiday'] as const).map((st) => (
-                  <TouchableOpacity
-                    key={st}
-                    style={[styles.statusChip, data.status === st && styles.statusChipActive]}
-                    onPress={() => updateMeal(meal, 'status', st)}
-                  >
-                    <Text style={[styles.statusChipText, data.status === st && styles.statusChipTextActive]}>{st}</Text>
-                  </TouchableOpacity>
-                ))}
+                <View style={styles.secondaryActionsRow}>
+                  <PillButton
+                    label="Duplicate Tomorrow"
+                    onPress={handleDuplicateToTomorrow}
+                    variant="dark"
+                    size="sm"
+                    style={{ flex: 1, marginRight: spacing.xs }}
+                  />
+                  <PillButton
+                    label="Save Draft"
+                    onPress={() => handleSaveMenu(false)}
+                    variant="dark"
+                    size="sm"
+                    style={{ flex: 1 }}
+                  />
+                </View>
               </View>
             </View>
-          </AnimatedCard>
-        );
-      })}
-
-      {/* Special Notice Field */}
-      <AnimatedCard style={styles.mealCard} delay={250}>
-        <Text style={styles.sectionTitle}>📢 Special Day / Festival Notice</Text>
-        <TextInput
-          style={styles.textInput}
-          value={menuState.special_notice}
-          onChangeText={(txt) => setMenuState(prev => ({ ...prev, special_notice: txt }))}
-          placeholder="e.g. Diwale Special Sweet Feast & Biryani Night!"
-          placeholderTextColor="#64748b"
-        />
-      </AnimatedCard>
-
-      {/* Action Buttons */}
-      <View style={styles.actionsContainer}>
-        <AnimatedButton style={styles.saveBtn} onPress={() => handleSave(true)} disabled={saving}>
-          {saving ? <ActivityIndicator color="#1e2329" /> : <Text style={styles.saveBtnText}>🚀 Publish Menu Instantly</Text>}
-        </AnimatedButton>
-
-        <View style={styles.secondaryBtnRow}>
-          <TouchableOpacity style={styles.secBtn} onPress={() => handleSave(false)} disabled={saving}>
-            <Text style={styles.secBtnText}>💾 Save Draft</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.secBtn} onPress={handleDuplicateYesterday} disabled={saving}>
-            <Text style={styles.secBtnText}>📋 Duplicate Yesterday</Text>
-          </TouchableOpacity>
+          )}
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'transparent' },
-  contentContainer: { width: '100%', maxWidth: 800, alignSelf: 'center', padding: 24, paddingBottom: 60 },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: '#94a3b8', marginTop: 12, fontSize: 13 },
-  headerCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 28, padding: 24, marginBottom: 20,
-    borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)'
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark,
   },
-  welcomeText: { fontSize: 12, color: '#64748b', fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
-  nameText: { fontSize: 24, fontWeight: '800', color: '#edf96b', marginTop: 4, marginBottom: 6 },
-  taglineText: { fontSize: 13, color: '#94a3b8', lineHeight: 18 },
-  dateCard: { backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 24, padding: 20, marginBottom: 20, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)' },
-  sectionTitle: { fontSize: 14, fontWeight: '800', color: '#edf96b', marginBottom: 12, textTransform: 'uppercase', letterSpacing: 0.5 },
-  dateRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
-  dateTab: { flex: 1, paddingVertical: 10, borderRadius: 14, backgroundColor: 'rgba(15, 23, 42, 0.4)', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.08)' },
-  activeDateTab: { backgroundColor: '#edf96b', borderColor: '#edf96b' },
-  dateTabText: { color: '#94a3b8', fontSize: 12, fontWeight: '800' },
-  activeDateTabText: { color: '#1e2329' },
-  dateInput: { height: 42, backgroundColor: 'rgba(15, 23, 42, 0.5)', borderRadius: 12, paddingHorizontal: 14, color: '#ffffff', fontWeight: '700', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)' },
-  mealCard: { backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 24, padding: 20, marginBottom: 16, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)' },
-  mealHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  mealTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff' },
-  vegRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  vegLabel: { fontSize: 11, fontWeight: '800', color: '#38bdf8' },
-  fieldGroup: { marginBottom: 14 },
-  inputLabel: { fontSize: 11, color: '#94a3b8', fontWeight: '700', marginBottom: 6 },
-  textInput: { height: 42, backgroundColor: 'rgba(15, 23, 42, 0.5)', borderRadius: 12, paddingHorizontal: 12, color: '#ffffff', fontWeight: '700', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)' },
-  rowFields: { flexDirection: 'row', gap: 14, marginBottom: 14 },
-  halfField: { flex: 1 },
-  statusChipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  statusChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(15, 23, 42, 0.4)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.08)' },
-  statusChipActive: { backgroundColor: 'rgba(56, 189, 248, 0.2)', borderColor: '#38bdf8' },
-  statusChipText: { fontSize: 10, fontWeight: '700', color: '#94a3b8' },
-  statusChipTextActive: { color: '#38bdf8' },
-  actionsContainer: { gap: 12, marginTop: 10 },
-  saveBtn: { backgroundColor: '#edf96b', borderRadius: 20, paddingVertical: 14, alignItems: 'center' },
-  saveBtnText: { color: '#1e2329', fontSize: 14, fontWeight: '800' },
-  secondaryBtnRow: { flexDirection: 'row', gap: 12 },
-  secBtn: { flex: 1, backgroundColor: 'rgba(56, 189, 248, 0.15)', borderRadius: 16, paddingVertical: 12, alignItems: 'center', borderWidth: 1, borderColor: '#38bdf8' },
-  secBtnText: { color: '#38bdf8', fontSize: 12, fontWeight: '800' }
+  container: {
+    flex: 1,
+  },
+  contentContainer: {
+    paddingBottom: spacing.xxl,
+  },
+  topSection: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
+  },
+  topMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+  },
+  badgePill: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+  },
+  badgePillText: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.accentYellow,
+    letterSpacing: 0.5,
+  },
+  headerTitle: {
+    fontSize: typography.pageTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    letterSpacing: -0.4,
+  },
+  headerSubtitle: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  offlineNotice: {
+    backgroundColor: colors.deepDark,
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.error,
+    alignSelf: 'flex-start',
+  },
+  offlineNoticeText: {
+    fontSize: typography.micro,
+    color: colors.error,
+    fontWeight: '700',
+  },
+  dateSelectorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+  },
+  dateNavBtn: {
+    backgroundColor: 'rgba(0, 0, 0, 0.20)',
+    borderRadius: radius.pill,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.md,
+  },
+  dateNavBtnText: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.textOnDark,
+  },
+  dateTodayBtn: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.lg,
+  },
+  dateTodayText: {
+    fontSize: typography.caption,
+    fontWeight: '800',
+    color: colors.accentYellow,
+  },
+  mealSelectorRow: {
+    flexDirection: 'row',
+    marginTop: spacing.md,
+  },
+  mainContent: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
+  },
+  loadingBox: {
+    padding: spacing.xxl,
+    alignItems: 'center',
+  },
+  loadingText: {
+    color: colors.textOnDarkMuted,
+    fontSize: typography.caption,
+    marginTop: spacing.sm,
+    fontWeight: '600',
+  },
+  editorCard: {
+    backgroundColor: colors.pureSurface, // #F7F8F6
+    borderRadius: radius.card, // 28
+    padding: spacing.xl,
+  },
+  editorCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  editorSupertitle: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.secondaryDarkText,
+    letterSpacing: 0.5,
+  },
+  editorTitle: {
+    fontSize: typography.sectionTitle,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
+  },
+  vegSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  vegLabel: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
+    marginRight: spacing.xs,
+  },
+  fieldLabel: {
+    fontSize: typography.caption,
+    fontWeight: '700',
+    color: colors.primaryDarkText,
+    marginBottom: spacing.xs,
+  },
+  roundedInput: {
+    backgroundColor: colors.inputBackground,
+    borderRadius: radius.input,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    fontSize: typography.body,
+    color: colors.primaryDarkText,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+  },
+  metaFieldsRow: {
+    flexDirection: 'row',
+    marginTop: spacing.md,
+  },
+  actionsContainer: {
+    marginTop: spacing.xl,
+  },
+  secondaryActionsRow: {
+    flexDirection: 'row',
+    marginTop: spacing.sm,
+  },
 });
 
 export default MenuManagementScreen;

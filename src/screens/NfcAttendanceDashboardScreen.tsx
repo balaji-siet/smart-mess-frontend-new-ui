@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, ScrollView, ActivityIndicator, FlatList, Platform } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, ActivityIndicator, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import axios from 'axios';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { MetricCard } from '../components/ui/MetricCard';
+import { StatusPill } from '../components/ui/StatusPill';
+import { EmptyStateCard } from '../components/ui/EmptyStateCard';
 
 interface ScanUpdate {
   student_name: string;
@@ -14,7 +18,7 @@ interface ScanUpdate {
   date: string;
 }
 
-const NfcAttendanceDashboardScreen: React.FC = () => {
+export const NfcAttendanceDashboardScreen: React.FC = () => {
   const { apiUrl } = useAuth();
   const { socket } = useSocket();
   const [loading, setLoading] = useState(true);
@@ -38,7 +42,7 @@ const NfcAttendanceDashboardScreen: React.FC = () => {
     if (socket) {
       socket.on('nfc:attendance_update', (data: ScanUpdate) => {
         setRecentScans((prev) => [data, ...prev].slice(0, 15));
-        fetchStats(); // Update aggregated metrics instantly
+        fetchStats();
       });
     }
 
@@ -49,278 +53,282 @@ const NfcAttendanceDashboardScreen: React.FC = () => {
     };
   }, [socket]);
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#0ea5e9" />
-      </View>
-    );
-  }
-
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      <View style={styles.header}>
-        <Text style={styles.title}>NFC Live Attendance Dashboard</Text>
-        <Text style={styles.subtitle}>Real-time student mess entry status and verification monitoring feed.</Text>
-      </View>
-
-      {/* Stats Widgets */}
-      <View style={styles.statsGrid}>
-        <View style={[styles.statCard, { borderTopColor: '#6366f1' }]}>
-          <Text style={styles.statLabel}>TOTAL HOSTEL STUDENTS</Text>
-          <Text style={styles.statVal}>{stats?.total_students || 0}</Text>
-        </View>
-
-        <View style={[styles.statCard, { borderTopColor: '#f59e0b' }]}>
-          <Text style={styles.statLabel}>MEAL RESERVATIONS</Text>
-          <Text style={styles.statVal}>{stats?.total_reserved || 0}</Text>
-        </View>
-
-        <View style={[styles.statCard, { borderTopColor: '#10b981' }]}>
-          <Text style={styles.statLabel}>ACTUAL ATTENDED</Text>
-          <Text style={styles.statVal}>{stats?.actual_attendance || 0}</Text>
-        </View>
-
-        <View style={[styles.statCard, { borderTopColor: '#ef4444' }]}>
-          <Text style={styles.statLabel}>NOT ATTENDED (ABSENT)</Text>
-          <Text style={styles.statVal}>{stats?.not_attended || 0}</Text>
-        </View>
-      </View>
-
-      {/* Attendance Percentage Card */}
-      <View style={styles.pctCard}>
-        <Text style={styles.pctLabel}>TODAY'S ATTENDANCE RATE</Text>
-        <Text style={styles.pctValue}>{stats?.attendance_percentage || 0}%</Text>
-        <Text style={styles.pctSub}>Of students who reserved a meal today</Text>
-      </View>
-
-      {/* Live Feed Terminal */}
-      <View style={styles.feedCard}>
-        <View style={styles.feedHeader}>
-          <Text style={styles.feedTitle}>⚡ Live Mess Entrance Scanning Feed</Text>
-          <View style={styles.pulseContainer}>
-            <View style={styles.pulseDot} />
-            <Text style={styles.pulseText}>LIVE CONNECTION</Text>
+    <View style={styles.screenWrapper}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topSection}>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>REAL-TIME VERIFICATION</Text>
           </View>
+          <Text style={styles.headerTitle}>Live Attendance</Text>
+          <Text style={styles.headerSubtitle}>
+            Real-time student dining check-in verification and live entry stream
+          </Text>
         </View>
 
-        {recentScans.length === 0 ? (
-          <View style={styles.emptyFeed}>
-            <Text style={styles.emptyFeedText}>Waiting for student NFC card taps at the gate...</Text>
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="small" color={colors.accentYellow} />
+            <Text style={styles.loadingText}>Connecting to attendance stream...</Text>
           </View>
         ) : (
-          recentScans.map((scan, idx) => (
-            <View key={idx} style={styles.feedRow}>
-              <View style={styles.feedRowLeft}>
-                <Text style={styles.studentName}>{scan.student_name}</Text>
-                <Text style={styles.studentMeta}>
-                  {scan.roll_number} | {scan.department} | {scan.hostel_block}
-                </Text>
-              </View>
-              <View style={styles.feedRowRight}>
-                <Text style={styles.entryTime}>{scan.entry_time}</Text>
-                <Text style={styles.mealTag}>{scan.meal_type?.toUpperCase()}</Text>
-              </View>
+          <View style={styles.mainContent}>
+            {/* STATS 2x2 GRID */}
+            <View style={styles.statsGrid}>
+              <MetricCard
+                label="Hostel Students"
+                value={stats?.total_students || 0}
+                style={{ width: '48%', marginBottom: spacing.sm }}
+              />
+              <MetricCard
+                label="Reservations"
+                value={stats?.total_reserved || 0}
+                style={{ width: '48%', marginBottom: spacing.sm }}
+              />
+              <MetricCard
+                label="Attended"
+                value={stats?.actual_attendance || 0}
+                subValue="Verified Check-in"
+                accentColor={colors.success}
+                style={{ width: '48%' }}
+              />
+              <MetricCard
+                label="Unattended"
+                value={stats?.not_attended || 0}
+                subValue="Absence Count"
+                accentColor={colors.error}
+                style={{ width: '48%' }}
+              />
             </View>
-          ))
+
+            {/* OVERALL ATTENDANCE RATE CARD */}
+            <View style={[styles.pctCard, shadows.medium]}>
+              <View style={styles.pctLeft}>
+                <Text style={styles.pctSupertitle}>TODAY'S ATTENDANCE RATE</Text>
+                <Text style={styles.pctBigNumber}>
+                  {stats?.attendance_percentage || 0}%
+                </Text>
+                <Text style={styles.pctSub}>Of students who reserved a meal today</Text>
+              </View>
+              <StatusPill
+                label={Number(stats?.attendance_percentage || 0) >= 80 ? 'EXCELLENT' : 'MONITORING'}
+                type={Number(stats?.attendance_percentage || 0) >= 80 ? 'reserved' : 'pending'}
+                size="sm"
+              />
+            </View>
+
+            {/* LIVE FEED PANEL */}
+            <View style={[styles.feedCard, shadows.medium]}>
+              <View style={styles.feedHeaderRow}>
+                <Text style={styles.feedTitle}>Live Check-in Stream</Text>
+                <View style={styles.liveIndicator}>
+                  <View style={styles.liveDot} />
+                  <Text style={styles.liveText}>CONNECTED</Text>
+                </View>
+              </View>
+
+              {recentScans.length === 0 ? (
+                <EmptyStateCard
+                  icon="utensils"
+                  title="Awaiting Student Check-ins"
+                  description="Real-time verified entry records will stream here as students dine."
+                />
+              ) : (
+                recentScans.map((scan, idx) => (
+                  <View key={idx} style={[styles.scanRow, shadows.subtle]}>
+                    <View style={styles.scanLeft}>
+                      <Text style={styles.scanName}>{scan.student_name}</Text>
+                      <Text style={styles.scanMeta}>
+                        {scan.roll_number} • {scan.department} ({scan.hostel_block})
+                      </Text>
+                    </View>
+                    <View style={styles.scanRight}>
+                      <Text style={styles.scanTime}>{scan.entry_time}</Text>
+                      <StatusPill
+                        label={scan.meal_type?.toUpperCase()}
+                        type="reserved"
+                        size="sm"
+                        style={{ marginTop: 2 }}
+                      />
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+          </View>
         )}
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark,
+  },
   container: {
     flex: 1,
-    backgroundColor: 'transparent',
   },
   contentContainer: {
-    width: '100%',
-    maxWidth: 1180,
-    alignSelf: 'center',
-    padding: 32,
-    gap: 24,
+    paddingBottom: spacing.xxl,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
+  topSection: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
+  },
+  badgePill: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    alignSelf: 'flex-start',
+    marginBottom: spacing.xs,
+  },
+  badgePillText: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.accentYellow,
+    letterSpacing: 0.5,
+  },
+  headerTitle: {
+    fontSize: typography.pageTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    letterSpacing: -0.4,
+  },
+  headerSubtitle: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  loadingBox: {
+    padding: spacing.xxl,
     alignItems: 'center',
   },
-  header: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+  loadingText: {
+    color: colors.textOnDarkMuted,
+    fontSize: typography.caption,
+    marginTop: spacing.sm,
+    fontWeight: '600',
   },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#edf96b',
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#94a3b8',
+  mainContent: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
   },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 16,
-  },
-  statCard: {
-    flex: 1,
-    minWidth: 220,
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderTopWidth: 5,
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  statLabel: {
-    fontSize: 10,
-    color: '#64748b',
-    fontWeight: 'bold',
-    letterSpacing: 0.5,
-  },
-  statVal: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#ffffff',
-    marginTop: 8,
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
   },
   pctCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 24,
-    padding: 24,
+    backgroundColor: colors.pureSurface,
+    borderRadius: radius.card,
+    padding: spacing.xl,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+    marginBottom: spacing.md,
   },
-  pctLabel: {
-    fontSize: 12,
-    color: '#edf96b',
-    fontWeight: 'bold',
+  pctLeft: {
+    flex: 1,
+  },
+  pctSupertitle: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.secondaryDarkText,
     letterSpacing: 0.5,
   },
-  pctValue: {
-    fontSize: 48,
+  pctBigNumber: {
+    fontSize: typography.hero,
     fontWeight: '800',
-    color: '#ffffff',
-    marginVertical: 8,
+    color: colors.primaryDarkText,
+    marginTop: 2,
   },
   pctSub: {
-    fontSize: 13,
-    color: '#94a3b8',
+    fontSize: typography.caption,
+    color: colors.secondaryDarkText,
+    marginTop: 2,
   },
   feedCard: {
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+    backgroundColor: colors.deepDark,
+    borderRadius: radius.card,
+    padding: spacing.xl,
+    borderWidth: 1,
+    borderColor: colors.subtleBorderDark,
   },
-  feedHeader: {
+  feedHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#334155',
-    paddingBottom: 12,
+    marginBottom: spacing.md,
   },
   feedTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#f8fafc',
+    fontSize: typography.sectionTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
   },
-  pulseContainer: {
+  liveIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
   },
-  pulseDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#10b981',
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.success,
+    marginRight: 6,
   },
-  pulseText: {
-    fontSize: 10,
-    color: '#10b981',
-    fontWeight: 'bold',
+  liveText: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    letterSpacing: 0.4,
   },
-  emptyFeed: {
-    height: 120,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyFeedText: {
-    color: '#64748b',
-    fontSize: 14,
-  },
-  feedRow: {
+  scanRow: {
+    backgroundColor: colors.pureSurface,
+    borderRadius: radius.smallCard,
+    padding: spacing.md,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    marginBottom: spacing.sm,
   },
-  feedRowLeft: {
-    gap: 4,
+  scanLeft: {
+    flex: 1,
   },
-  studentName: {
-    color: '#f8fafc',
-    fontSize: 14,
-    fontWeight: 'bold',
+  scanName: {
+    fontSize: typography.body,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
   },
-  studentMeta: {
-    color: '#94a3b8',
-    fontSize: 12,
+  scanMeta: {
+    fontSize: typography.micro,
+    color: colors.secondaryDarkText,
+    marginTop: 2,
   },
-  feedRowRight: {
+  scanRight: {
     alignItems: 'flex-end',
-    gap: 4,
   },
-  entryTime: {
-    color: '#38bdf8',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  mealTag: {
-    color: '#a7f3d0',
-    fontSize: 9,
-    fontWeight: 'bold',
-    backgroundColor: '#065f46',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+  scanTime: {
+    fontSize: typography.micro,
+    fontWeight: '700',
+    color: colors.secondaryDarkText,
   },
 });
 

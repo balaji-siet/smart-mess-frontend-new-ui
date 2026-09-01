@@ -2,8 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, ScrollView, ActivityIndicator, TouchableOpacity, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
+import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
+import { MealPill } from '../components/ui/MealPill';
+import { StatusPill } from '../components/ui/StatusPill';
+import { EmptyStateCard } from '../components/ui/EmptyStateCard';
+import { Icon } from '../components/ui/Icon';
 
-const NonAttendingStudentsScreen: React.FC = () => {
+export const NonAttendingStudentsScreen: React.FC = () => {
   const { apiUrl } = useAuth();
   const [loading, setLoading] = useState(true);
   const [students, setStudents] = useState<any[]>([]);
@@ -27,7 +32,6 @@ const NonAttendingStudentsScreen: React.FC = () => {
     }
   };
 
-  // Set today's date placeholder
   useEffect(() => {
     const today = new Date().toISOString().split('T')[0];
     setSimulatedDate(today);
@@ -40,235 +44,213 @@ const NonAttendingStudentsScreen: React.FC = () => {
   }, [mealType, simulatedDate]);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      <View style={styles.header}>
-        <Text style={styles.title}>No-Show Tracking (Missed Meals)</Text>
-        <Text style={styles.subtitle}>List of students who reserved a meal but did not scan entering the mess.</Text>
-      </View>
-
-      {/* Filter Row */}
-      <View style={styles.filterCard}>
-        <Text style={styles.filterLabel}>Select Meal Period</Text>
-        <View style={styles.mealSelector}>
-          {(['breakfast', 'lunch', 'dinner'] as const).map((meal) => (
-            <TouchableOpacity
-              key={meal}
-              style={[styles.mealBtn, mealType === meal && styles.mealBtnActive]}
-              onPress={() => setMealType(meal)}
-            >
-              <Text style={[styles.mealBtnText, mealType === meal && styles.mealBtnTextActive]}>
-                {meal.toUpperCase()}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      {/* Student List */}
-      {loading ? (
-        <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
-      ) : (
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Absentees with Reservations</Text>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{students.length} Students</Text>
-            </View>
+    <View style={styles.screenWrapper}>
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
+        <View style={styles.topSection}>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>WASTAGE MONITORING</Text>
           </View>
+          <Text style={styles.headerTitle}>No-Show Tracking</Text>
+          <Text style={styles.headerSubtitle}>
+            Students who reserved meals but have not recorded check-in attendance
+          </Text>
 
-          {students.length === 0 ? (
-            <Text style={styles.emptyText}>Awesome! No no-shows detected for this meal.</Text>
-          ) : (
-            students.map((student, idx) => (
-              <View key={idx} style={styles.studentRow}>
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>{student.student_name[0]}</Text>
-                </View>
-                <View style={styles.studentInfo}>
-                  <Text style={styles.studentName}>{student.student_name}</Text>
-                  <Text style={styles.studentMeta}>
-                    Roll: {student.roll_number} | Dept: {student.department}
-                  </Text>
-                </View>
-                <View style={styles.hostelBadge}>
-                  <Text style={styles.hostelText}>{student.hostel_block || 'Hostel'}</Text>
-                </View>
-              </View>
-            ))
-          )}
+          {/* MEAL SELECTOR ROW */}
+          <View style={styles.mealSelectorRow}>
+            <MealPill
+              label="Breakfast"
+              isSelected={mealType === 'breakfast'}
+              onPress={() => setMealType('breakfast')}
+              style={{ flex: 1, marginRight: spacing.xs }}
+            />
+            <MealPill
+              label="Lunch"
+              isSelected={mealType === 'lunch'}
+              onPress={() => setMealType('lunch')}
+              style={{ flex: 1, marginRight: spacing.xs }}
+            />
+            <MealPill
+              label="Dinner"
+              isSelected={mealType === 'dinner'}
+              onPress={() => setMealType('dinner')}
+              style={{ flex: 1 }}
+            />
+          </View>
         </View>
-      )}
-    </ScrollView>
+
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="small" color={colors.accentYellow} />
+            <Text style={styles.loadingText}>Fetching no-show records...</Text>
+          </View>
+        ) : (
+          <View style={styles.mainContent}>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryTitle}>Unattended Reservations</Text>
+              <StatusPill
+                label={`${students.length} STUDENTS`}
+                type={students.length > 0 ? 'failed' : 'reserved'}
+                size="sm"
+              />
+            </View>
+
+            {students.length === 0 ? (
+              <EmptyStateCard
+                icon="shield"
+                title="Zero No-Shows Recorded"
+                description={`All students who reserved ${mealType} checked in successfully! Zero uncollected food.`}
+              />
+            ) : (
+              students.map((student, idx) => (
+                <View key={idx} style={[styles.studentCard, shadows.subtle]}>
+                  <View style={styles.avatarCircle}>
+                    <Text style={styles.avatarInitials}>
+                      {student.student_name ? student.student_name.slice(0, 2).toUpperCase() : 'ST'}
+                    </Text>
+                  </View>
+                  <View style={styles.studentInfoBox}>
+                    <Text style={styles.studentNameText}>{student.student_name}</Text>
+                    <Text style={styles.studentMetaText}>
+                      Roll: {student.roll_number} • Dept: {student.department}
+                    </Text>
+                  </View>
+                  <View style={styles.hostelBadge}>
+                    <Text style={styles.hostelText}>{student.hostel_block || 'Hostel'}</Text>
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screenWrapper: {
+    flex: 1,
+    backgroundColor: colors.deepDark,
+  },
   container: {
     flex: 1,
-    backgroundColor: 'transparent',
   },
   contentContainer: {
-    width: '100%',
-    maxWidth: 800,
-    alignSelf: 'center',
-    padding: 24,
-    gap: 20,
+    paddingBottom: spacing.xxl,
   },
-  header: {
-    backgroundColor: 'rgba(244, 63, 94, 0.2)',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+  topSection: {
+    backgroundColor: colors.primarySlate, // #5D666C
+    paddingHorizontal: spacing.xl,
+    paddingTop: Platform.OS === 'ios' ? 50 : 28,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: radius.card,
+    borderBottomRightRadius: radius.card,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#edf96b',
-    marginBottom: 4,
+  badgePill: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    alignSelf: 'flex-start',
+    marginBottom: spacing.xs,
   },
-  subtitle: {
-    fontSize: 14,
-    color: '#94a3b8',
-    lineHeight: 20,
+  badgePillText: {
+    fontSize: typography.micro,
+    fontWeight: '800',
+    color: colors.accentYellow,
+    letterSpacing: 0.5,
   },
-  filterCard: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
+  headerTitle: {
+    fontSize: typography.pageTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
+    letterSpacing: -0.4,
   },
-  filterLabel: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#edf96b',
-    marginBottom: 12,
+  headerSubtitle: {
+    fontSize: typography.caption,
+    color: colors.textOnDarkMuted,
+    marginTop: 2,
+    fontWeight: '500',
   },
-  mealSelector: {
+  mealSelectorRow: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
-    borderRadius: 12,
-    padding: 4,
-    gap: 4,
+    marginTop: spacing.md,
   },
-  mealBtn: {
-    flex: 1,
-    paddingVertical: 10,
+  loadingBox: {
+    padding: spacing.xxl,
     alignItems: 'center',
-    borderRadius: 8,
   },
-  mealBtnActive: {
-    backgroundColor: '#edf96b',
+  loadingText: {
+    color: colors.textOnDarkMuted,
+    fontSize: typography.caption,
+    marginTop: spacing.sm,
+    fontWeight: '600',
   },
-  mealBtnText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#64748b',
+  mainContent: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
   },
-  mealBtnTextActive: {
-    color: '#1a1f26',
-  },
-  card: {
-    backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    ...Platform.select({
-      web: {
-        backdropFilter: 'blur(20px) saturate(160%)',
-        webkitBackdropFilter: 'blur(20px) saturate(160%)',
-      }
-    })
-  },
-  cardHeader: {
+  summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    paddingBottom: 12,
+    marginBottom: spacing.md,
   },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#ffffff',
+  summaryTitle: {
+    fontSize: typography.cardTitle,
+    fontWeight: '800',
+    color: colors.textOnDark,
   },
-  badge: {
-    backgroundColor: '#ffe4e6',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#e11d48',
-  },
-  emptyText: {
-    color: '#64748b',
-    textAlign: 'center',
-    paddingVertical: 30,
-    fontSize: 14,
-  },
-  studentRow: {
+  studentCard: {
+    backgroundColor: colors.pureSurface,
+    borderRadius: radius.smallCard,
+    padding: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f8fafc',
+    marginBottom: spacing.sm,
   },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#f1f5f9',
-    justifyContent: 'center',
+  avatarCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.inputBackground,
     alignItems: 'center',
-    marginRight: 12,
+    justifyContent: 'center',
   },
-  avatarText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#64748b',
+  avatarInitials: {
+    fontSize: typography.caption,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
   },
-  studentInfo: {
+  studentInfoBox: {
     flex: 1,
+    marginHorizontal: spacing.sm,
   },
-  studentName: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#0f172a',
+  studentNameText: {
+    fontSize: typography.body,
+    fontWeight: '800',
+    color: colors.primaryDarkText,
   },
-  studentMeta: {
-    fontSize: 12,
-    color: '#64748b',
+  studentMetaText: {
+    fontSize: typography.micro,
+    color: colors.secondaryDarkText,
     marginTop: 2,
   },
   hostelBadge: {
-    backgroundColor: '#f1f5f9',
-    paddingHorizontal: 8,
+    backgroundColor: colors.inputBackground,
+    borderRadius: radius.pill,
     paddingVertical: 4,
-    borderRadius: 6,
+    paddingHorizontal: spacing.sm,
   },
   hostelText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: '#475569',
+    fontSize: typography.micro,
+    fontWeight: '700',
+    color: colors.secondaryDarkText,
   },
 });
 
