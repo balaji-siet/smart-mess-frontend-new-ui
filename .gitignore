@@ -10,3 +10,8 @@ ios/
 .env*
 !.env.example
 
+# Private Android release signing material
+*.jks
+*.keystore
+*signing*.properties
+*release-signing*.properties

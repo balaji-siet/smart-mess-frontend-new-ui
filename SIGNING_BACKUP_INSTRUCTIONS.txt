@@ -1,0 +1,11 @@
+SMART MESS OFFICIAL RELEASE SIGNING BACKUP INSTRUCTIONS
+
+This project now has a dedicated Android release keystore for official SMART MESS APK updates.
+
+Keep at least two secure backups of the keystore file. Store them in separate safe locations, such as an encrypted external drive and a trusted secure vault.
+
+Keep the keystore credentials separately from the keystore file. Do not paste passwords into Git, chat, screenshots, reports, README files, or shared documents.
+
+Losing this keystore or its credentials can prevent future direct updates to SMART MESS installations signed with this official key. A replacement key may require uninstall/reinstall for sideloaded installs and can disrupt upgrade continuity.
+
+Do not upload the keystore automatically. Only copy it deliberately to a secure backup location you control.
