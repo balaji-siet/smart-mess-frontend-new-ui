@@ -106,7 +106,7 @@ const AppNavigator = () => {
           <Stack.Screen 
             name="NfcAttendanceDashboard" 
             component={NfcAttendanceDashboardScreen} 
-            options={{ title: 'NFC Live Dashboard' }}
+            options={{ title: 'Live Attendance Dashboard' }}
           />
           <Stack.Screen 
             name="NonAttendingStudents" 
@@ -167,7 +167,7 @@ const AppNavigator = () => {
           <Stack.Screen 
             name="Attendance" 
             component={AttendanceScreen} 
-            options={{ title: 'NFC Attendance' }}
+            options={{ title: 'Mess Attendance' }}
           />
         </>
       ) : (
