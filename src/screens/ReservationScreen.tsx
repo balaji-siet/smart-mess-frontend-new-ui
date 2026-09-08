@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -8,7 +8,9 @@ import {
   ScrollView, 
   Alert,
   Platform,
-  TouchableOpacity
+  TouchableOpacity,
+  Modal,
+  TextInput
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
@@ -19,7 +21,7 @@ import { offlineSyncService, SyncState } from '../services/offlineSyncService';
 import { addOperation, getPendingOperations, deleteOperation } from '../services/offlineOperationRepository';
 import { saveReservationCache, getReservationCache } from '../repositories/reservationCacheRepository';
 import { formatSyncTimestamp } from '../utils/dateUtils';
-import { ensureReservationDeviceToken, getDeviceTokenHeader, getReservationBindingErrorMessage, verifyFingerprintForReservation } from '../services/reservationDeviceBinding';
+import { ensureReservationDeviceToken, getDeviceTokenHeader, getReservationAuthRequirement, getReservationBindingErrorMessage, MEAL_PASSWORD_HEADER, verifyFingerprintForReservation } from '../services/reservationDeviceBinding';
 
 type MealStatus = 'CONFIRMED' | 'NOT_RESERVED' | 'PENDING_SYNC' | 'CANCELLATION_PENDING' | 'SYNC_FAILED';
 
@@ -56,6 +58,10 @@ const ReservationScreen: React.FC = () => {
   
   // Display counts returned from successful submits
   const [counts, setCounts] = useState<{ breakfast: number; lunch: number; dinner: number } | null>(null);
+  const [mealPassword, setMealPassword] = useState('');
+  const [passwordPromptVisible, setPasswordPromptVisible] = useState(false);
+  const [passwordPromptAction, setPasswordPromptAction] = useState<'reserve' | 'cancel'>('reserve');
+  const passwordPromptResolver = useRef<((password: string | null) => void) | null>(null);
 
   // Helper to format date strings for the backend
   const getDateString = (type: 'today' | 'tomorrow') => {
@@ -71,6 +77,22 @@ const ReservationScreen: React.FC = () => {
   };
 
   const targetDate = getDateString(activeTab);
+  const requestMealPassword = (action: 'reserve' | 'cancel'): Promise<string | null> => {
+    setMealPassword('');
+    setPasswordPromptAction(action);
+    setPasswordPromptVisible(true);
+    return new Promise(resolve => {
+      passwordPromptResolver.current = resolve;
+    });
+  };
+
+  const closePasswordPrompt = (password: string | null) => {
+    const resolver = passwordPromptResolver.current;
+    passwordPromptResolver.current = null;
+    setPasswordPromptVisible(false);
+    setMealPassword('');
+    resolver?.(password);
+  };
 
   // Fetch reservations for the selected date
   const fetchReservations = async () => {
@@ -219,19 +241,41 @@ const ReservationScreen: React.FC = () => {
     const anyReservedForAction = reservations.breakfast || reservations.lunch || reservations.dinner;
     const actionType: 'reserve' | 'cancel' = anyReservedForAction ? 'reserve' : 'cancel';
 
+    let mealActionPassword: string | null = null;
+
     try {
-      const biometricOk = await verifyFingerprintForReservation(actionType);
-      if (!biometricOk) {
+      const authRequirement = await getReservationAuthRequirement();
+      if (authRequirement.mode === 'blocked') {
+        Alert.alert('Fingerprint Required', authRequirement.message || 'Fingerprint is required for meal reservations on this phone.');
         setSaving(false);
         return;
       }
+
+      if (authRequirement.mode === 'fingerprint') {
+        const biometricOk = await verifyFingerprintForReservation(actionType);
+        if (!biometricOk) {
+          setSaving(false);
+          return;
+        }
+      } else {
+        if (isOffline) {
+          Alert.alert('Internet Required', 'Internet connection is required to verify your password on this device.');
+          setSaving(false);
+          return;
+        }
+        const enteredPassword = await requestMealPassword(actionType);
+        if (!enteredPassword) {
+          setSaving(false);
+          return;
+        }
+        mealActionPassword = enteredPassword;
+      }
     } catch (err: any) {
-      Alert.alert('Fingerprint Required', err?.message || 'Fingerprint verification could not be completed.');
+      Alert.alert('Reservation Authentication Required', err?.message || 'Reservation authentication could not be completed.');
       setSaving(false);
       return;
     }
-
-    if (isOffline) {
+if (isOffline) {
       // Offline Reservation / Cancellation Handling
       try {
         const studentRoll = user?.roll_number || 'UNKNOWN';
@@ -314,6 +358,9 @@ const ReservationScreen: React.FC = () => {
     try {
       const deviceToken = await ensureReservationDeviceToken(apiUrl, user?.roll_number);
       const headers: Record<string, string> = { 'X-SmartMess-Device-Token': deviceToken };
+      if (mealActionPassword) {
+        headers[MEAL_PASSWORD_HEADER] = mealActionPassword;
+      }
       if (devBypass) {
         headers['x-bypass-windows'] = 'shakthi_mess_supervisor_token_xyz';
       }
@@ -503,7 +550,40 @@ const ReservationScreen: React.FC = () => {
           <Text style={styles.submitButtonText}>Submit Reservations</Text>
         )}
       </AnimatedButton>
-
+      <Modal
+        visible={passwordPromptVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => closePasswordPrompt(null)}
+      >
+        <View style={styles.passwordOverlay}>
+          <View style={styles.passwordDialog}>
+            <Text style={styles.passwordTitle}>{passwordPromptAction === 'reserve' ? 'Verify & Reserve' : 'Verify & Cancel'}</Text>
+            <Text style={styles.passwordSubtitle}>Enter your student account password to continue on this registered device.</Text>
+            <TextInput
+              style={styles.passwordInput}
+              value={mealPassword}
+              onChangeText={setMealPassword}
+              placeholder="Student account password"
+              placeholderTextColor="#64748b"
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <View style={styles.passwordActions}>
+              <AnimatedButton style={styles.passwordCancelButton} onPress={() => closePasswordPrompt(null)}>
+                <Text style={styles.passwordCancelText}>Cancel</Text>
+              </AnimatedButton>
+              <AnimatedButton
+                style={[styles.passwordSubmitButton, !mealPassword ? styles.submitButtonDisabled : {}]}
+                onPress={() => mealPassword ? closePasswordPrompt(mealPassword) : undefined}
+              >
+                <Text style={styles.passwordSubmitText}>{passwordPromptAction === 'reserve' ? 'Verify & Reserve' : 'Verify & Cancel'}</Text>
+              </AnimatedButton>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 };
@@ -771,6 +851,73 @@ const styles = StyleSheet.create({
   submitButtonText: {
     color: '#111827',
     fontSize: 14,
+    fontWeight: '800',
+  },
+  passwordOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  passwordDialog: {
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
+    backgroundColor: '#232931',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    padding: 18,
+  },
+  passwordTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  passwordSubtitle: {
+    color: '#94a3b8',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 6,
+    marginBottom: 14,
+  },
+  passwordInput: {
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: '#ffffff',
+    fontSize: 14,
+  },
+  passwordActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+  },
+  passwordCancelButton: {
+    flex: 1,
+    backgroundColor: 'rgba(148, 163, 184, 0.16)',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  passwordSubmitButton: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  passwordCancelText: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  passwordSubmitText: {
+    color: '#111827',
+    fontSize: 12,
     fontWeight: '800',
   },
 });
