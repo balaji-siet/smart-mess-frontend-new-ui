@@ -7,7 +7,8 @@ import {
   ActivityIndicator,
   TextInput,
   Platform,
-  RefreshControl
+  RefreshControl,
+  Alert
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
@@ -58,6 +59,28 @@ export const StudentManagementScreen: React.FC = () => {
     fetchStudents();
   };
 
+  const resetReservationDevice = async (student: StudentItem) => {
+    const studentId = student._id || student.id;
+    if (!studentId) {
+      Alert.alert('Reset Unavailable', 'Student identifier is missing.');
+      return;
+    }
+    Alert.alert('Reset Reservation Device', `Allow ${student.name} to register a new reservation device? The old device token will stop working immediately.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Reset',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await ApiService.post(`${apiUrl}/students/${studentId}/reservation-device/reset`, {});
+            Alert.alert('Device Reset', 'The student can register a new reservation device on the next secure reservation attempt.');
+          } catch (err: any) {
+            Alert.alert('Reset Failed', err.response?.data?.error || 'Reservation device could not be reset.');
+          }
+        }
+      }
+    ]);
+  };
   const filtered = students.filter(s =>
     (s.name && s.name.toLowerCase().includes(search.toLowerCase())) ||
     (s.roll_number && s.roll_number.toLowerCase().includes(search.toLowerCase())) ||
@@ -122,6 +145,9 @@ export const StudentManagementScreen: React.FC = () => {
                 <Text style={[styles.metaValue, { color: '#edf96b' }]}>🏆 {std.points || 0} XP</Text>
               </View>
             </View>
+            <AnimatedButton style={styles.resetDeviceButton} onPress={() => resetReservationDevice(std)}>
+              <Text style={styles.resetDeviceButtonText}>Reset Reservation Device</Text>
+            </AnimatedButton>
           </AnimatedCard>
         ))
       )}
@@ -282,6 +308,20 @@ const styles = StyleSheet.create({
     color: '#64748b',
     fontSize: 13,
     fontWeight: '600',
+  },
+  resetDeviceButton: {
+    marginTop: 12,
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+  },
+  resetDeviceButtonText: {
+    color: '#fca5a5',
+    fontSize: 11,
+    fontWeight: '800',
   }
 });
 

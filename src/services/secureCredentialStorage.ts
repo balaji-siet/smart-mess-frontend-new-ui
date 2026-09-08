@@ -236,3 +236,32 @@ export const removeRememberedSupervisor = async (): Promise<void> => {
   // Also clear fingerprint flag
   await deleteSecureItem(SUPERVISOR_FINGERPRINT_KEY);
 };
+
+// ----------------------------------------------------------------------------
+// STUDENT RESERVATION DEVICE BINDING TOKEN
+// ----------------------------------------------------------------------------
+
+const getReservationDeviceTokenKey = (studentId?: string | number | null): string => {
+  const scopedId = studentId ? String(studentId).replace(/[^a-zA-Z0-9_-]/g, '_') : 'unknown_student';
+  return `smartmess_reservation_device_${scopedId}`;
+};
+
+export const saveReservationDeviceToken = async (
+  studentId: string | number | null | undefined,
+  token: string
+): Promise<boolean> => {
+  if (!token) return false;
+  return await setSecureItem(getReservationDeviceTokenKey(studentId), token);
+};
+
+export const getReservationDeviceToken = async (
+  studentId?: string | number | null
+): Promise<string | null> => {
+  return await getSecureItem(getReservationDeviceTokenKey(studentId));
+};
+
+export const removeReservationDeviceToken = async (
+  studentId?: string | number | null
+): Promise<void> => {
+  await deleteSecureItem(getReservationDeviceTokenKey(studentId));
+};

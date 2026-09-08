@@ -19,6 +19,7 @@ import { offlineSyncService, SyncState } from '../services/offlineSyncService';
 import { addOperation, getPendingOperations, deleteOperation } from '../services/offlineOperationRepository';
 import { saveReservationCache, getReservationCache } from '../repositories/reservationCacheRepository';
 import { formatSyncTimestamp } from '../utils/dateUtils';
+import { ensureReservationDeviceToken, getDeviceTokenHeader, getReservationBindingErrorMessage, verifyFingerprintForReservation } from '../services/reservationDeviceBinding';
 
 type MealStatus = 'CONFIRMED' | 'NOT_RESERVED' | 'PENDING_SYNC' | 'CANCELLATION_PENDING' | 'SYNC_FAILED';
 
@@ -215,11 +216,31 @@ const ReservationScreen: React.FC = () => {
     if (saving) return;
     setSaving(true);
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+    const anyReservedForAction = reservations.breakfast || reservations.lunch || reservations.dinner;
+    const actionType: 'reserve' | 'cancel' = anyReservedForAction ? 'reserve' : 'cancel';
+
+    try {
+      const biometricOk = await verifyFingerprintForReservation(actionType);
+      if (!biometricOk) {
+        setSaving(false);
+        return;
+      }
+    } catch (err: any) {
+      Alert.alert('Fingerprint Required', err?.message || 'Fingerprint verification could not be completed.');
+      setSaving(false);
+      return;
+    }
 
     if (isOffline) {
       // Offline Reservation / Cancellation Handling
       try {
         const studentRoll = user?.roll_number || 'UNKNOWN';
+        const deviceHeaders = await getDeviceTokenHeader(user?.roll_number);
+        if (!deviceHeaders['X-SmartMess-Device-Token']) {
+          Alert.alert('Reservation Device Required', 'This device is not registered for meal reservations. Connect to the server and contact the mess supervisor if this account was registered on another device.');
+          setSaving(false);
+          return;
+        }
 
         // Check if previously queued pending operation exists for this date and collapse safely
         const pendingOps = await getPendingOperations();
@@ -291,7 +312,8 @@ const ReservationScreen: React.FC = () => {
     }
 
     try {
-      const headers: Record<string, string> = {};
+      const deviceToken = await ensureReservationDeviceToken(apiUrl, user?.roll_number);
+      const headers: Record<string, string> = { 'X-SmartMess-Device-Token': deviceToken };
       if (devBypass) {
         headers['x-bypass-windows'] = 'shakthi_mess_supervisor_token_xyz';
       }
@@ -307,7 +329,7 @@ const ReservationScreen: React.FC = () => {
       Alert.alert('Success', 'Your reservations have been saved.');
       fetchReservations();
     } catch (err: any) {
-      const errorMsg = err.response?.data?.error || 'Failed to submit reservations.';
+      const errorMsg = getReservationBindingErrorMessage(err) || 'Failed to submit reservations.';
       Alert.alert('Reservation Denied', errorMsg);
     } finally {
       setSaving(false);

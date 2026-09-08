@@ -14,6 +14,7 @@ import {
 } from './offlineOperationRepository';
 import { saveReservationCache } from '../repositories/reservationCacheRepository';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getDeviceTokenHeader } from './reservationDeviceBinding';
 
 export type SyncStatus = 'IDLE' | 'PENDING' | 'SYNCING' | 'SUCCESS' | 'ERROR';
 
@@ -257,6 +258,10 @@ class OfflineSyncService extends EventEmitter {
     const targetDate = payload.date || payload.reservation_date || new Date().toISOString().split('T')[0];
 
     try {
+      const deviceHeaders = await getDeviceTokenHeader(op.user_identifier);
+      if (!deviceHeaders['X-SmartMess-Device-Token']) {
+        throw new Error('DEVICE_BINDING_REQUIRED');
+      }
       const response = await axios.post(`${apiUrl}/reservations`, {
         date: targetDate,
         breakfast: payload.breakfast !== undefined ? Boolean(payload.breakfast) : false,
@@ -264,7 +269,7 @@ class OfflineSyncService extends EventEmitter {
         dinner: payload.dinner !== undefined ? Boolean(payload.dinner) : false,
         meal_type: payload.meal_type,
         roll_number: payload.roll_number || op.user_identifier,
-      });
+      }, { headers: deviceHeaders });
 
       if (response.status === 200 || response.status === 201) {
         await markOperationSynced(op.operation_id);
@@ -315,11 +320,15 @@ class OfflineSyncService extends EventEmitter {
     const targetDate = payload.date || payload.reservation_date || new Date().toISOString().split('T')[0];
 
     try {
+      const deviceHeaders = await getDeviceTokenHeader(op.user_identifier);
+      if (!deviceHeaders['X-SmartMess-Device-Token']) {
+        throw new Error('DEVICE_BINDING_REQUIRED');
+      }
       const response = await axios.post(`${apiUrl}/cancel-reservation`, {
         date: targetDate,
         meal_type: payload.meal_type,
         roll_number: payload.roll_number || op.user_identifier,
-      });
+      }, { headers: deviceHeaders });
 
       if (response.status === 200 || response.status === 204) {
         await markOperationSynced(op.operation_id);
@@ -415,7 +424,9 @@ class OfflineSyncService extends EventEmitter {
       msg.includes('expired') ||
       msg.includes('invalid meal') ||
       msg.includes('unauthorized') ||
-      msg.includes('invalid role')
+      msg.includes('invalid role') ||
+      msg.includes('device_binding') ||
+      msg.includes('reservation device')
     ) {
       return ErrorClassification.PERMANENT;
     }

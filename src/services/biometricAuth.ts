@@ -47,12 +47,12 @@ export const checkBiometricAvailability = async (): Promise<BiometricStatus> => 
   }
 };
 
-export const authenticateWithBiometric = async (): Promise<boolean> => {
+export const authenticateWithBiometric = async (promptMessage: string = 'Login to SMART MESS', disableDeviceFallback: boolean = false): Promise<boolean> => {
   try {
     const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Login to SMART MESS',
+      promptMessage,
       cancelLabel: 'Cancel',
-      disableDeviceFallback: false,
+      disableDeviceFallback,
     });
     return result.success === true;
   } catch (e) {
