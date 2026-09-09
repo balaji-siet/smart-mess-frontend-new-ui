@@ -44,14 +44,29 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
   
   const [loading, setLoading] = useState(false);
   const [todayCounts, setTodayCounts] = useState({ breakfast_count: 0, lunch_count: 0, dinner_count: 0 });
+  const [reservationCounts, setReservationCounts] = useState({ breakfast: 0, lunch: 0, dinner: 0, total: 0 });
   const [forecasts, setForecasts] = useState<Forecast[]>([]);
   const [activeFilter, setActiveFilter] = useState<'Today' | 'Last 7 days' | 'Last month'>('Today');
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
 
-  // History Range
-  const [startDate, setStartDate] = useState('2026-05-01');
-  const [endDate, setEndDate] = useState('2026-07-31');
+  // History Range — computed from activeFilter
+  const getHistoryRange = (filter: 'Today' | 'Last 7 days' | 'Last month') => {
+    const now = new Date();
+    const todayStr = now.toISOString().split('T')[0];
+    if (filter === 'Today') {
+      return { start: todayStr, end: todayStr };
+    } else if (filter === 'Last 7 days') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 6);
+      return { start: d.toISOString().split('T')[0], end: todayStr };
+    } else {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 29);
+      return { start: d.toISOString().split('T')[0], end: todayStr };
+    }
+  };
+
   const [historyData, setHistoryData] = useState<HistoryRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
@@ -68,6 +83,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       const cached = await CacheService.get<any>('SUPERVISOR_DASHBOARD_SNAPSHOT');
       if (cached) {
         if (cached.todayCounts) setTodayCounts(cached.todayCounts);
+        if (cached.reservationCounts) setReservationCounts(cached.reservationCounts);
         if (cached.forecasts) setForecasts(cached.forecasts);
         if (cached.historyData) setHistoryData(cached.historyData);
         setLastSyncTime(cached.syncTime || null);
@@ -88,11 +104,21 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
 
     setLoading(true);
     try {
-      // 1. Fetch Today Attendance
+      // 1. Fetch Today Attendance (NFC scan counts)
       const todayRes = await axios.get(`${apiUrl}/attendance/today`);
       setTodayCounts(todayRes.data);
-      
-      // 2. Fetch AI Forecasts
+
+      // 2. Fetch live per-meal reservation counts for Supervisor stat cards
+      const today = new Date().toISOString().split('T')[0];
+      const countsRes = await axios.get(`${apiUrl}/reservations/counts`, { params: { date: today } });
+      setReservationCounts({
+        breakfast: countsRes.data.breakfast ?? 0,
+        lunch: countsRes.data.lunch ?? 0,
+        dinner: countsRes.data.dinner ?? 0,
+        total: countsRes.data.total ?? 0,
+      });
+
+      // 3. Fetch AI Forecasts
       const forecastRes = await axios.get(`${apiUrl}/forecasts`);
       setForecasts(forecastRes.data);
 
@@ -103,6 +129,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       // Cache snapshot
       CacheService.set('SUPERVISOR_DASHBOARD_SNAPSHOT', {
         todayCounts: todayRes.data,
+        reservationCounts: countsRes.data,
         forecasts: forecastRes.data,
         historyData,
         syncTime: now,
@@ -121,9 +148,10 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     if (isOffline) return;
 
     setHistoryLoading(true);
+    const { start, end } = getHistoryRange(activeFilter);
     try {
       const res = await axios.get(`${apiUrl}/attendance/history`, {
-        params: { start: startDate, end: endDate }
+        params: { start, end }
       });
       setHistoryData(res.data);
     } catch (err: any) {
@@ -169,9 +197,28 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     fetchHistory();
   }, []);
 
+  // Re-fetch history when filter changes
+  useEffect(() => {
+    fetchHistory();
+  }, [activeFilter]);
 
-  // Compute stats for Center screen
-  const totalConfirmedToday = todayCounts.breakfast_count + todayCounts.lunch_count + todayCounts.dinner_count;
+  // Compute real week-over-week occupancy delta from historyData
+  const computeOccupancyDelta = (): string => {
+    if (historyData.length < 7) return 'N/A';
+    const lastWeek = historyData.slice(-7);
+    const prevWeek = historyData.slice(-14, -7);
+    if (prevWeek.length === 0) return 'N/A';
+    const sumWeek = (arr: HistoryRecord[]) =>
+      arr.reduce((acc, d) => acc + d.breakfast_count + d.lunch_count + d.dinner_count, 0);
+    const thisTotal = sumWeek(lastWeek);
+    const prevTotal = sumWeek(prevWeek);
+    if (prevTotal === 0) return 'N/A';
+    const delta = Math.round(((thisTotal - prevTotal) / prevTotal) * 100);
+    return delta >= 0 ? `+${delta}% occupancy this week` : `${delta}% occupancy this week`;
+  };
+  const occupancyDeltaText = computeOccupancyDelta();
+
+  const totalConfirmedToday = reservationCounts.total;
   // Calculate matched ratio/score out of a target (e.g. base expected demand = 150 meals per day)
   const maxTarget = forecasts.length > 0 ? forecasts.reduce((acc, f) => acc + f.predicted_count, 0) : 240;
   const matchScore = maxTarget > 0 ? Math.min(10, Math.round((totalConfirmedToday / maxTarget) * 10)) : 7;
@@ -280,7 +327,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.gaugeHeader}>Mess Activity Score</Text>
             <View style={styles.gaugeSubHeaderRow}>
               <Text style={styles.gaugeSubHeaderSymbol}>📈</Text>
-              <Text style={styles.gaugeSubHeaderText}>+13% occupancy this week</Text>
+            <Text style={styles.gaugeSubHeaderText}>{occupancyDeltaText !== 'N/A' ? occupancyDeltaText : 'Week trend: no historical data'}</Text>
             </View>
 
             {/* Circular Gauge Ring */}
@@ -314,8 +361,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.statLabel}>Breakfast Bookings</Text>
                 <Text style={styles.statIcon}>☕</Text>
               </View>
-              <Text style={styles.statNumber}>{todayCounts.breakfast_count}</Text>
-              <Text style={styles.statSubText}>Today breakfast count</Text>
+              <Text style={styles.statNumber}>{reservationCounts.breakfast}</Text>
+              <Text style={styles.statSubText}>Reserved today</Text>
             </AnimatedCard>
 
             <AnimatedCard style={styles.statCard} delay={140}>
@@ -323,8 +370,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.statLabel}>Lunch Bookings</Text>
                 <Text style={styles.statIcon}>☀️</Text>
               </View>
-              <Text style={styles.statNumber}>{todayCounts.lunch_count}</Text>
-              <Text style={styles.statSubText}>Today lunch count</Text>
+              <Text style={styles.statNumber}>{reservationCounts.lunch}</Text>
+              <Text style={styles.statSubText}>Reserved today</Text>
             </AnimatedCard>
 
             <AnimatedCard style={styles.statCard} delay={160}>
@@ -332,8 +379,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.statLabel}>Dinner Bookings</Text>
                 <Text style={styles.statIcon}>🌙</Text>
               </View>
-              <Text style={styles.statNumber}>{todayCounts.dinner_count}</Text>
-              <Text style={styles.statSubText}>Today dinner count</Text>
+              <Text style={styles.statNumber}>{reservationCounts.dinner}</Text>
+              <Text style={styles.statSubText}>Reserved today</Text>
             </AnimatedCard>
           </View>
 
@@ -447,24 +494,12 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       <AnimatedCard style={styles.historyCard} delay={250}>
         <View style={styles.dateInputsRow}>
           <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Start Date</Text>
-            <TextInput 
-              style={styles.dateInput} 
-              value={startDate} 
-              onChangeText={setStartDate} 
-              placeholder="YYYY-MM-DD" 
-              placeholderTextColor="#64748b"
-            />
-          </View>
-          <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>End Date</Text>
-            <TextInput 
-              style={styles.dateInput} 
-              value={endDate} 
-              onChangeText={setEndDate} 
-              placeholder="YYYY-MM-DD" 
-              placeholderTextColor="#64748b"
-            />
+            <Text style={styles.inputLabel}>Date Range</Text>
+            <View style={[styles.dateInput, { justifyContent: 'center' }]}>
+              <Text style={{ color: '#94a3b8', fontSize: 13 }}>
+                {(() => { const r = getHistoryRange(activeFilter); return `${r.start}  →  ${r.end}`; })()}
+              </Text>
+            </View>
           </View>
         </View>
 

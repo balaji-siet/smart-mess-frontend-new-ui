@@ -41,9 +41,32 @@ const WasteAnalyticsScreen: React.FC = () => {
     );
   }
 
-  const wastePct = data?.food_waste_percentage ?? 0;
-  const accuracy = data?.attendance_accuracy ?? 0;
-  const missedMeals = data?.missed_meals ?? 0;
+  if (!data) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Text style={{ color: '#64748b', fontSize: 14 }}>No waste data available</Text>
+      </View>
+    );
+  }
+
+  const wastePct = data.food_waste_percentage ?? 0;
+  const accuracy = data.attendance_accuracy ?? 0;
+  const missedMeals = data.missed_meals ?? 0;
+  const reservedCount = data.reserved_count ?? 0;
+  const actualAttendance = data.actual_attendance ?? 0;
+
+  const renderBar = (label: string, pct: number, color: string, subtitle: string) => (
+    <View style={styles.barRow} key={label}>
+      <View style={styles.barMeta}>
+        <Text style={styles.barLabel}>{label}</Text>
+        <Text style={[styles.barPct, { color }]}>{pct}%</Text>
+      </View>
+      <View style={styles.barTrack}>
+        <View style={[styles.barFill, { width: `${Math.min(100, pct)}%`, backgroundColor: color }]} />
+      </View>
+      <Text style={styles.barSub}>{subtitle}</Text>
+    </View>
+  );
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
@@ -54,51 +77,13 @@ const WasteAnalyticsScreen: React.FC = () => {
         <Text style={styles.headerTitle}>Waste Analytics</Text>
       </View>
 
-      {/* Spider Map/Radar Section styled exactly like the Right screen */}
+      {/* Live Metrics Overview Card */}
       <AnimatedCard style={styles.mapCard} delay={100}>
-        <Text style={styles.mapTitle}>Mess Efficiency Map</Text>
-        <View style={styles.legendRow}>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#2dd4bf' }]} />
-            <Text style={styles.legendText}>This Week</Text>
-          </View>
-          <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#38bdf8' }]} />
-            <Text style={styles.legendText}>Last Week</Text>
-          </View>
-        </View>
+        <Text style={styles.mapTitle}>Mess Efficiency — Live Metrics</Text>
+        <Text style={styles.mapSubtitle}>Calculated from today's reservations and attendance records</Text>
 
-        {/* CSS Radar Chart / Polygon guide layout */}
-        <View style={styles.radarContainer}>
-          {/* Concentric guidance rings representing the hex spiderweb */}
-          <View style={[styles.radarRing, { width: 180, height: 180, borderRadius: 90, borderColor: '#2e3640' }]} />
-          <View style={[styles.radarRing, { width: 130, height: 130, borderRadius: 65, borderColor: '#232931' }]} />
-          <View style={[styles.radarRing, { width: 80, height: 80, borderRadius: 40, borderColor: '#1e2329' }]} />
-
-          {/* Spokes/Guidelines */}
-          <View style={[styles.radarSpoke, { transform: [{ rotate: '0deg' }] }]} />
-          <View style={[styles.radarSpoke, { transform: [{ rotate: '60deg' }] }]} />
-          <View style={[styles.radarSpoke, { transform: [{ rotate: '120deg' }] }]} />
-
-          {/* Labeled Vertices */}
-          <Text style={[styles.radarLabel, { top: -20, left: 70 }]}>Accuracy</Text>
-          <Text style={[styles.radarLabel, { top: 30, right: -40 }]}>Waste Reduc.</Text>
-          <Text style={[styles.radarLabel, { bottom: 25, right: -30 }]}>Cost Save</Text>
-          <Text style={[styles.radarLabel, { bottom: -20, left: 70 }]}>Expected</Text>
-          <Text style={[styles.radarLabel, { bottom: 25, left: -30 }]}>Actual</Text>
-          <Text style={[styles.radarLabel, { top: 30, left: -40 }]}>Attendance</Text>
-
-          {/* The visual data polygon inside the radar */}
-          <View style={styles.dataPolygon}>
-            {/* Custom geometric indicator node representing optimal mapping */}
-            <View style={[styles.dataNode, { top: 25, left: 85 }]} />
-            <View style={[styles.dataNode, { top: 55, left: 135 }]} />
-            <View style={[styles.dataNode, { top: 115, left: 120 }]} />
-            <View style={[styles.dataNode, { top: 135, left: 85 }]} />
-            <View style={[styles.dataNode, { top: 110, left: 45 }]} />
-            <View style={[styles.dataNode, { top: 55, left: 40 }]} />
-          </View>
-        </View>
+        {renderBar('Attendance Accuracy', accuracy, '#2dd4bf', `${actualAttendance} of ${reservedCount} reserved students attended`)}
+        {renderBar('Food Waste Estimate', wastePct, wastePct > 20 ? '#ef4444' : wastePct > 10 ? '#f59e0b' : '#2dd4bf', `${missedMeals} missed meals out of ${reservedCount} reserved`)}
       </AnimatedCard>
 
       {/* Primary KPI Card */}
@@ -107,17 +92,17 @@ const WasteAnalyticsScreen: React.FC = () => {
         <Text style={styles.kpiVal}>{wastePct}%</Text>
         <View style={styles.formulaBox}>
           <Text style={styles.formulaText}>
-            Formula: ((Reserved [{data?.reserved_count ?? 0}] - Actual [{data?.actual_attendance ?? 0}]) / Reserved [{data?.reserved_count ?? 0}]) × 100
+            Formula: ((Reserved [{reservedCount}] - Actual [{actualAttendance}]) / Reserved [{reservedCount}]) × 100
           </Text>
         </View>
       </AnimatedCard>
 
-      {/* Activity Log vertical list styled exactly like the Activity Log in the Right screen */}
-      <Text style={styles.sectionTitle}>Activity Log & Savings</Text>
+      {/* Activity Log vertical list */}
+      <Text style={styles.sectionTitle}>Today's Summary</Text>
 
       <AnimatedCard style={styles.activityItem} delay={200}>
         <View style={styles.activityLeft}>
-          <Text style={styles.activityTime}>08:20 AM</Text>
+          <Text style={styles.activityTime}>Breakfast</Text>
           <View style={styles.activityIndicator} />
         </View>
         <View style={styles.activityContent}>
@@ -131,29 +116,29 @@ const WasteAnalyticsScreen: React.FC = () => {
 
       <AnimatedCard style={styles.activityItem} delay={250}>
         <View style={styles.activityLeft}>
-          <Text style={styles.activityTime}>11:15 AM</Text>
+          <Text style={styles.activityTime}>Reserved</Text>
           <View style={styles.activityIndicator} />
         </View>
         <View style={styles.activityContent}>
-          <Text style={styles.activityTitle}>Lunch Allocation</Text>
-          <Text style={styles.activityDesc}>AI demand forecast adjust applied</Text>
+          <Text style={styles.activityTitle}>Total Reserved</Text>
+          <Text style={styles.activityDesc}>{reservedCount} meals reserved today</Text>
         </View>
         <View style={[styles.badge, { backgroundColor: 'rgba(45, 212, 191, 0.15)' }]}>
-          <Text style={[styles.badgeText, { color: '#2dd4bf' }]}>Optimized</Text>
+          <Text style={[styles.badgeText, { color: '#2dd4bf' }]}>{reservedCount} meals</Text>
         </View>
       </AnimatedCard>
 
       <AnimatedCard style={styles.activityItem} delay={300}>
         <View style={styles.activityLeft}>
-          <Text style={styles.activityTime}>06:30 PM</Text>
+          <Text style={styles.activityTime}>Attended</Text>
           <View style={styles.activityIndicator} />
         </View>
         <View style={styles.activityContent}>
-          <Text style={styles.activityTitle}>Dinner Cutoff Dispatch</Text>
-          <Text style={styles.activityDesc}>Cutoff SMS notifications summary synced</Text>
+          <Text style={styles.activityTitle}>Actual Attendance</Text>
+          <Text style={styles.activityDesc}>{actualAttendance} students scanned into mess today</Text>
         </View>
         <View style={[styles.badge, { backgroundColor: 'rgba(237, 249, 107, 0.15)' }]}>
-          <Text style={[styles.badgeText, { color: '#edf96b' }]}>Cutoff Run</Text>
+          <Text style={[styles.badgeText, { color: '#edf96b' }]}>{actualAttendance} scans</Text>
         </View>
       </AnimatedCard>
 
@@ -222,6 +207,43 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#edf96b',
     marginBottom: 4,
+  },
+  mapSubtitle: {
+    color: '#64748b',
+    fontSize: 11,
+    marginBottom: 16,
+  },
+  barRow: {
+    marginBottom: 16,
+  },
+  barMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  barLabel: {
+    color: '#94a3b8',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  barPct: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  barTrack: {
+    height: 8,
+    backgroundColor: '#1e2329',
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: 8,
+    borderRadius: 4,
+  },
+  barSub: {
+    color: '#475569',
+    fontSize: 10,
+    marginTop: 3,
   },
   legendRow: {
     flexDirection: 'row',
