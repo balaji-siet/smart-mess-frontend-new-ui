@@ -25,12 +25,15 @@ export const formatSyncTimestamp = (isoDateString?: string | null): string => {
   }
 };
 
-export const getTodayDateString = (): string => {
-  return new Date().toISOString().split('T')[0];
+export const getTodayDateString = (date: Date = new Date()): string => {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
 };
 
-export const getTomorrowDateString = (): string => {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.toISOString().split('T')[0];
+export const getTomorrowDateString = (date: Date = new Date()): string => {
+  return getTodayDateString(new Date(date.getTime() + 24 * 60 * 60 * 1000));
 };

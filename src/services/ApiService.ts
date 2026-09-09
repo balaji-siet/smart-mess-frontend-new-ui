@@ -14,8 +14,8 @@ export const getApiUrl = (): string => {
 // Optimized retry delay sequence in milliseconds (max 2 retries: 1s, 2.5s)
 const RETRY_DELAYS = [1000, 2500];
 
-// Configure base defaults
-axios.defaults.timeout = 10000;
+// Configure base defaults with 15s timeout for burst resilience
+axios.defaults.timeout = 15000;
 
 // Interceptor for token attachment and request logging
 axios.interceptors.request.use(
@@ -114,7 +114,7 @@ export const checkBackendHealth = async (overrideUrl?: string): Promise<boolean>
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const response = await axios.get(healthUrl, { timeout: 10000 });
+      const response = await axios.get(healthUrl, { timeout: 15000 });
       if (response.status === 200 || response.status === 204) {
         console.log('[HEALTH CHECK] Backend is ONLINE & Healthy');
         return true;

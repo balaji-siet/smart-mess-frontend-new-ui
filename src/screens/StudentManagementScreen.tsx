@@ -1,14 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
   View,
-  ScrollView,
+  FlatList,
   ActivityIndicator,
   TextInput,
   Platform,
   RefreshControl,
-  Alert
+  Alert,
+  ListRenderItemInfo
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
@@ -35,10 +36,11 @@ export const StudentManagementScreen: React.FC = () => {
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [search, setSearch] = useState('');
 
-  const fetchStudents = async () => {
+  const fetchStudents = async (searchQuery?: string) => {
     try {
       setLoading(true);
-      const res = await ApiService.get(`${apiUrl}/students`);
+      const queryParam = searchQuery ? `?search=${encodeURIComponent(searchQuery)}` : '';
+      const res = await ApiService.get(`${apiUrl}/students${queryParam}`);
       if (Array.isArray(res.data)) {
         setStudents(res.data);
       }
@@ -54,9 +56,17 @@ export const StudentManagementScreen: React.FC = () => {
     fetchStudents();
   }, []);
 
+  // Debounced server search when search input changes
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchStudents(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const onRefresh = () => {
     setRefreshing(true);
-    fetchStudents();
+    fetchStudents(search);
   };
 
   const resetReservationDevice = async (student: StudentItem) => {
@@ -65,93 +75,118 @@ export const StudentManagementScreen: React.FC = () => {
       Alert.alert('Reset Unavailable', 'Student identifier is missing.');
       return;
     }
-    Alert.alert('Reset Reservation Device', `Allow ${student.name} to register a new reservation device? The old device token will stop working immediately.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Reset',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await ApiService.post(`${apiUrl}/students/${studentId}/reservation-device/reset`, {});
-            Alert.alert('Device Reset', 'The student can register a new reservation device on the next secure reservation attempt.');
-          } catch (err: any) {
-            Alert.alert('Reset Failed', err.response?.data?.error || 'Reservation device could not be reset.');
+    Alert.alert(
+      'Reset Reservation Device',
+      `Allow ${student.name} to register a new reservation device? The old device token will stop working immediately.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await ApiService.post(`${apiUrl}/students/${studentId}/reservation-device/reset`, {});
+              Alert.alert('Device Reset', 'The student can register a new reservation device on the next secure reservation attempt.');
+            } catch (err: any) {
+              Alert.alert('Reset Failed', err.response?.data?.error || 'Reservation device could not be reset.');
+            }
           }
         }
-      }
-    ]);
+      ]
+    );
   };
-  const filtered = students.filter(s =>
-    (s.name && s.name.toLowerCase().includes(search.toLowerCase())) ||
-    (s.roll_number && s.roll_number.toLowerCase().includes(search.toLowerCase())) ||
-    (s.department && s.department.toLowerCase().includes(search.toLowerCase()))
+
+  const filtered = useMemo(() => {
+    if (!search.trim()) return students;
+    const lower = search.toLowerCase();
+    return students.filter(s =>
+      (s.name && s.name.toLowerCase().includes(lower)) ||
+      (s.roll_number && s.roll_number.toLowerCase().includes(lower)) ||
+      (s.department && s.department.toLowerCase().includes(lower))
+    );
+  }, [students, search]);
+
+  const renderHeader = () => (
+    <AnimatedCard style={styles.headerCard} delay={50}>
+      <Text style={styles.badge}>SUPERVISOR DIRECTORY</Text>
+      <Text style={styles.title}>Student Directory & Roster</Text>
+      <Text style={styles.subtitle}>
+        Total Registered Active Students: <Text style={styles.highlightText}>{students.length}</Text>
+      </Text>
+
+      <TextInput
+        style={styles.searchInput}
+        placeholder="Search by Roll Number, Name, or Department..."
+        placeholderTextColor="#64748b"
+        value={search}
+        onChangeText={setSearch}
+      />
+    </AnimatedCard>
   );
 
-  return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#edf96b" />}
-    >
-      <AnimatedCard style={styles.headerCard} delay={50}>
-        <Text style={styles.badge}>SUPERVISOR DIRECTORY</Text>
-        <Text style={styles.title}>Student Directory & Roster</Text>
-        <Text style={styles.subtitle}>
-          Total Registered Active Students: <Text style={styles.highlightText}>{students.length}</Text>
-        </Text>
-
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search by Roll Number, Name, or Department..."
-          placeholderTextColor="#64748b"
-          value={search}
-          onChangeText={setSearch}
-        />
+  const renderEmpty = () => {
+    if (loading) return null;
+    return (
+      <AnimatedCard style={styles.emptyCard} delay={100}>
+        <Text style={styles.emptyText}>No matching student records found.</Text>
       </AnimatedCard>
+    );
+  };
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
-      ) : filtered.length === 0 ? (
-        <AnimatedCard style={styles.emptyCard} delay={100}>
-          <Text style={styles.emptyText}>No matching student records found.</Text>
-        </AnimatedCard>
-      ) : (
-        filtered.map((std, idx) => (
-          <AnimatedCard key={std.roll_number || idx} style={styles.studentCard} delay={Math.min(idx * 30, 300)}>
-            <View style={styles.studentHeader}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{(std.name || 'S')[0].toUpperCase()}</Text>
-              </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={styles.studentName}>{std.name}</Text>
-                <Text style={styles.studentRoll}>{std.roll_number}</Text>
-              </View>
-              <View style={styles.statusBadge}>
-                <Text style={styles.statusText}>{std.status?.toUpperCase() || 'ACTIVE'}</Text>
-              </View>
-            </View>
+  const renderItem = useCallback(({ item: std, index: idx }: ListRenderItemInfo<StudentItem>) => (
+    <AnimatedCard style={styles.studentCard} delay={Math.min(idx * 20, 200)}>
+      <View style={styles.studentHeader}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{(std.name || 'S')[0].toUpperCase()}</Text>
+        </View>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={styles.studentName}>{std.name}</Text>
+          <Text style={styles.studentRoll}>{std.roll_number}</Text>
+        </View>
+        <View style={styles.statusBadge}>
+          <Text style={styles.statusText}>{std.status?.toUpperCase() || 'ACTIVE'}</Text>
+        </View>
+      </View>
 
-            <View style={styles.detailsRow}>
-              <View style={styles.metaChip}>
-                <Text style={styles.metaLabel}>DEPT</Text>
-                <Text style={styles.metaValue}>{std.department || 'General'}</Text>
-              </View>
-              <View style={styles.metaChip}>
-                <Text style={styles.metaLabel}>HOSTEL</Text>
-                <Text style={styles.metaValue}>{std.hostel_block || 'Block A'}</Text>
-              </View>
-              <View style={[styles.metaChip, { borderColor: 'rgba(237, 249, 107, 0.3)' }]}>
-                <Text style={styles.metaLabel}>POINTS</Text>
-                <Text style={[styles.metaValue, { color: '#edf96b' }]}>🏆 {std.points || 0} XP</Text>
-              </View>
-            </View>
-            <AnimatedButton style={styles.resetDeviceButton} onPress={() => resetReservationDevice(std)}>
-              <Text style={styles.resetDeviceButtonText}>Reset Reservation Device</Text>
-            </AnimatedButton>
-          </AnimatedCard>
-        ))
-      )}
-    </ScrollView>
+      <View style={styles.detailsRow}>
+        <View style={styles.metaChip}>
+          <Text style={styles.metaLabel}>DEPT</Text>
+          <Text style={styles.metaValue}>{std.department || 'General'}</Text>
+        </View>
+        <View style={styles.metaChip}>
+          <Text style={styles.metaLabel}>HOSTEL</Text>
+          <Text style={styles.metaValue}>{std.hostel_block || 'Block A'}</Text>
+        </View>
+        <View style={[styles.metaChip, { borderColor: 'rgba(237, 249, 107, 0.3)' }]}>
+          <Text style={styles.metaLabel}>POINTS</Text>
+          <Text style={[styles.metaValue, { color: '#edf96b' }]}>🏆 {std.points || 0} XP</Text>
+        </View>
+      </View>
+      <AnimatedButton style={styles.resetDeviceButton} onPress={() => resetReservationDevice(std)}>
+        <Text style={styles.resetDeviceButtonText}>Reset Reservation Device</Text>
+      </AnimatedButton>
+    </AnimatedCard>
+  ), [apiUrl]);
+
+  return (
+    <View style={styles.container}>
+      <FlatList
+        data={filtered}
+        renderItem={renderItem}
+        keyExtractor={(item, index) => item.roll_number || item._id || item.id || String(index)}
+        ListHeaderComponent={renderHeader}
+        ListEmptyComponent={renderEmpty}
+        contentContainerStyle={styles.content}
+        initialNumToRender={20}
+        maxToRenderPerBatch={20}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS !== 'web'}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#edf96b" />}
+        ListFooterComponent={
+          loading ? <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 30 }} /> : null
+        }
+      />
+    </View>
   );
 };
 
@@ -219,6 +254,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: 8,
     ...Platform.select({
       web: {
         backdropFilter: 'blur(20px) saturate(160%)',

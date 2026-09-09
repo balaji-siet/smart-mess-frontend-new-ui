@@ -18,7 +18,7 @@ import AnimatedButton from '../components/AnimatedButton';
 
 import CacheService from '../services/CacheService';
 import { networkService, NetworkState } from '../services/networkService';
-import { formatSyncTimestamp } from '../utils/dateUtils';
+import { formatSyncTimestamp, getTodayDateString } from '../utils/dateUtils';
 
 interface Forecast {
   date: string;
@@ -53,17 +53,17 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
   // History Range — computed from activeFilter
   const getHistoryRange = (filter: 'Today' | 'Last 7 days' | 'Last month') => {
     const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = getTodayDateString(now);
     if (filter === 'Today') {
       return { start: todayStr, end: todayStr };
     } else if (filter === 'Last 7 days') {
       const d = new Date(now);
       d.setDate(d.getDate() - 6);
-      return { start: d.toISOString().split('T')[0], end: todayStr };
+      return { start: getTodayDateString(d), end: todayStr };
     } else {
       const d = new Date(now);
       d.setDate(d.getDate() - 29);
-      return { start: d.toISOString().split('T')[0], end: todayStr };
+      return { start: getTodayDateString(d), end: todayStr };
     }
   };
 
@@ -109,7 +109,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       setTodayCounts(todayRes.data);
 
       // 2. Fetch live per-meal reservation counts for Supervisor stat cards
-      const today = new Date().toISOString().split('T')[0];
+      const today = getTodayDateString();
       const countsRes = await axios.get(`${apiUrl}/reservations/counts`, { params: { date: today } });
       setReservationCounts({
         breakfast: countsRes.data.breakfast ?? 0,
@@ -197,6 +197,14 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     fetchHistory();
   }, []);
 
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      fetchData();
+      fetchHistory();
+    });
+    return unsubscribe;
+  }, [navigation, activeFilter]);
   // Re-fetch history when filter changes
   useEffect(() => {
     fetchHistory();

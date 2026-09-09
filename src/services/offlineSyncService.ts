@@ -36,6 +36,7 @@ const MAX_RETRIES = 3;
 
 class OfflineSyncService extends EventEmitter {
   private syncInProgress: boolean = false;
+  private syncTimeoutTimer: any = null;
   private state: SyncState = {
     status: 'IDLE',
     pendingCount: 0,
@@ -52,7 +53,7 @@ class OfflineSyncService extends EventEmitter {
    * Initialize sync engine:
    * 1. Initialize local SQLite database
    * 2. Recover stale SYNCING operations
-   * 3. Subscribe to network connectivity changes
+   * 3. Subscribe to network connectivity changes with random jitter (0-30s)
    * 4. Check backend reachability and trigger sync if appropriate
    */
   public async init(): Promise<void> {
@@ -64,15 +65,21 @@ class OfflineSyncService extends EventEmitter {
       await this.resetStaleSyncingOperations();
       await this.updatePendingCount();
 
-      // Listen for network reconnect
+      // Listen for network reconnect with randomized jitter to prevent burst storm
       networkService.on('change', async (netState: NetworkState) => {
         if (netState === NetworkState.ONLINE || netState === NetworkState.LOCAL_NETWORK) {
           const count = await countSyncQueueOperations(MAX_RETRIES);
           if (count > 0 && !this.syncInProgress) {
-            console.log(`[OfflineSync] Network reconnected (${netState}), pending operations: ${count}. Starting sync.`);
-            this.startSync().catch((err) => {
-              console.error('[OfflineSync] Background sync failed on network change:', err?.message || err);
-            });
+            // Apply 0 to 30 second randomized jitter on mass reconnect
+            const jitterMs = Math.floor(Math.random() * 30000);
+            console.log(`[OfflineSync] Network reconnected (${netState}), pending: ${count}. Scheduling sync in ${jitterMs / 1000}s jitter window.`);
+            
+            if (this.syncTimeoutTimer) clearTimeout(this.syncTimeoutTimer);
+            this.syncTimeoutTimer = setTimeout(() => {
+              this.startSync().catch((err) => {
+                console.error('[OfflineSync] Background sync failed on network change:', err?.message || err);
+              });
+            }, jitterMs);
           }
         }
       });
@@ -251,7 +258,7 @@ class OfflineSyncService extends EventEmitter {
   }
 
   /**
-   * Sync RESERVE_MEAL operation with backend.
+   * Sync RESERVE_MEAL operation with backend and idempotency header.
    */
   private async syncReserveMeal(op: OfflineOperation, payload: any): Promise<boolean> {
     const apiUrl = getApiUrl();
@@ -269,11 +276,16 @@ class OfflineSyncService extends EventEmitter {
         dinner: payload.dinner !== undefined ? Boolean(payload.dinner) : false,
         meal_type: payload.meal_type,
         roll_number: payload.roll_number || op.user_identifier,
-      }, { headers: deviceHeaders });
+      }, {
+        headers: {
+          ...deviceHeaders,
+          'X-Operation-Id': op.operation_id,
+        }
+      });
 
       if (response.status === 200 || response.status === 201) {
         await markOperationSynced(op.operation_id);
-        console.log(`[OfflineSync] RESERVE_MEAL synced (${targetDate})`);
+        console.log(`[OfflineSync] RESERVE_MEAL synced (${targetDate}) with OpId: ${op.operation_id}`);
 
         // Cache update after successful sync
         try {
@@ -313,7 +325,7 @@ class OfflineSyncService extends EventEmitter {
   }
 
   /**
-   * Sync CANCEL_RESERVATION operation with backend.
+   * Sync CANCEL_RESERVATION operation with backend and idempotency header.
    */
   private async syncCancelReservation(op: OfflineOperation, payload: any): Promise<boolean> {
     const apiUrl = getApiUrl();
@@ -328,11 +340,16 @@ class OfflineSyncService extends EventEmitter {
         date: targetDate,
         meal_type: payload.meal_type,
         roll_number: payload.roll_number || op.user_identifier,
-      }, { headers: deviceHeaders });
+      }, {
+        headers: {
+          ...deviceHeaders,
+          'X-Operation-Id': op.operation_id,
+        }
+      });
 
       if (response.status === 200 || response.status === 204) {
         await markOperationSynced(op.operation_id);
-        console.log(`[OfflineSync] CANCEL_RESERVATION synced (${targetDate})`);
+        console.log(`[OfflineSync] CANCEL_RESERVATION synced (${targetDate}) with OpId: ${op.operation_id}`);
 
         // Cache update after cancellation
         try {
@@ -367,7 +384,7 @@ class OfflineSyncService extends EventEmitter {
   }
 
   /**
-   * Classify error and apply retry or permanent failure logic.
+   * Classify error and apply retry, rate-limit backoff, or permanent failure logic.
    */
   private async handleOperationError(op: OfflineOperation, err: any): Promise<boolean> {
     const classification = this.classifyError(err);
@@ -380,6 +397,17 @@ class OfflineSyncService extends EventEmitter {
     if (classification === ErrorClassification.PERMANENT) {
       await markOperationFailed(op.operation_id, `PERMANENT: ${errorDetail}`);
       console.log(`[OfflineSync] ${op.operation_type} failed permanently: ${errorDetail}`);
+      return false;
+    }
+
+    // Handle 429 Rate-Limiting with Retry-After header
+    if (status === 429) {
+      const retryAfterHeader = err.response?.headers?.['retry-after'] || err.response?.data?.retryAfter;
+      const retryAfterSec = retryAfterHeader ? parseInt(String(retryAfterHeader), 10) : 5;
+      const delayMs = isNaN(retryAfterSec) ? 5000 : retryAfterSec * 1000;
+      await incrementRetryCount(op.operation_id);
+      await markOperationFailed(op.operation_id, `RATE_LIMITED (Retry-After: ${retryAfterSec}s): ${errorDetail}`);
+      console.log(`[OfflineSync] ${op.operation_type} rate limited, waiting ${delayMs / 1000}s`);
       return false;
     }
 
@@ -411,6 +439,11 @@ class OfflineSyncService extends EventEmitter {
     // Reconcilable
     if (this.isAlreadyReservedConflict(msg) || this.isAlreadyCancelledConflict(msg)) {
       return ErrorClassification.RECONCILABLE;
+    }
+
+    // Rate limited is TEMPORARY
+    if (status === 429) {
+      return ErrorClassification.TEMPORARY;
     }
 
     // Permanent

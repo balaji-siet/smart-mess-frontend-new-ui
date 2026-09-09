@@ -21,7 +21,7 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 
 import { saveMealSettingsCache, getMealSettingsCacheByDate } from '../repositories/mealSettingsCacheRepository';
 import { networkService, NetworkState } from '../services/networkService';
-import { formatSyncTimestamp } from '../utils/dateUtils';
+import { formatSyncTimestamp, getTodayDateString, getTomorrowDateString } from '../utils/dateUtils';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'ReservationSchedule'>;
 
@@ -44,7 +44,7 @@ interface ScheduleState {
 }
 
 const DEFAULT_SCHEDULE: ScheduleState = {
-  date: new Date().toISOString().split('T')[0],
+  date: getTodayDateString(),
   breakfast: { open_time: '06:00', close_time: '09:30', enabled: true },
   lunch: { open_time: '10:30', close_time: '13:00', enabled: true },
   dinner: { open_time: '17:00', close_time: '20:00', enabled: true }
@@ -53,7 +53,7 @@ const DEFAULT_SCHEDULE: ScheduleState = {
 const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
   
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   const [schedule, setSchedule] = useState<ScheduleState>(DEFAULT_SCHEDULE);
   const [reservationCounts, setReservationCounts] = useState<{ breakfast: number; lunch: number; dinner: number; total: number }>({
     breakfast: 0, lunch: 0, dinner: 0, total: 0
@@ -178,6 +178,11 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
     fetchSMSLogs();
   }, []);
 
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => fetchSchedule(selectedDate, true));
+    return unsubscribe;
+  }, [navigation, selectedDate]);
+
   // Fetch schedule on date selection change
   useEffect(() => {
     fetchSchedule(selectedDate);
@@ -229,7 +234,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
     setSaving(true);
     try {
       await ApiService.post(`${apiUrl}/meal-settings/copy-tomorrow`, {});
-      const tomorrowStr = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+      const tomorrowStr = getTomorrowDateString();
       setSelectedDate(tomorrowStr);
       Alert.alert('Copied!', "Copied today's timings to tomorrow successfully.");
     } catch (err: any) {
@@ -310,17 +315,17 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
         <Text style={styles.sectionTitle}>📅 Target Schedule Date</Text>
         <View style={styles.dateRow}>
           <TouchableOpacity
-            style={[styles.dateTab, selectedDate === new Date().toISOString().split('T')[0] && styles.activeDateTab]}
-            onPress={() => setSelectedDate(new Date().toISOString().split('T')[0])}
+            style={[styles.dateTab, selectedDate === getTodayDateString() && styles.activeDateTab]}
+            onPress={() => setSelectedDate(getTodayDateString())}
           >
-            <Text style={[styles.dateTabText, selectedDate === new Date().toISOString().split('T')[0] && styles.activeDateTabText]}>Today</Text>
+            <Text style={[styles.dateTabText, selectedDate === getTodayDateString() && styles.activeDateTabText]}>Today</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.dateTab, selectedDate === new Date(Date.now() + 86400000).toISOString().split('T')[0] && styles.activeDateTab]}
-            onPress={() => setSelectedDate(new Date(Date.now() + 86400000).toISOString().split('T')[0])}
+            style={[styles.dateTab, selectedDate === getTomorrowDateString() && styles.activeDateTab]}
+            onPress={() => setSelectedDate(getTomorrowDateString())}
           >
-            <Text style={[styles.dateTabText, selectedDate === new Date(Date.now() + 86400000).toISOString().split('T')[0] && styles.activeDateTabText]}>Tomorrow</Text>
+            <Text style={[styles.dateTabText, selectedDate === getTomorrowDateString() && styles.activeDateTabText]}>Tomorrow</Text>
           </TouchableOpacity>
         </View>
 
