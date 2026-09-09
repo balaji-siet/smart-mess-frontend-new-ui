@@ -65,11 +65,11 @@ const AttendanceScreen: React.FC = () => {
           <Text style={styles.headerIconText}>⚡</Text>
         </View>
         <View style={styles.headerContent}>
-          <Text style={styles.cardHeaderTitle}>NFC Mess Attendance</Text>
+          <Text style={styles.cardHeaderTitle}>Live Mess Attendance</Text>
           <Text style={styles.cardHeaderSubtitle}>
             {isSupervisor 
               ? 'Query check-in status and attendance history of hostel students.' 
-              : 'Tap your NFC-enabled ID card at the entrance to verify entry.'}
+              : 'Verify your mess entry at the entrance attendance terminal.'}
           </Text>
         </View>
         <View style={styles.headerIndicator} />

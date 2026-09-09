@@ -429,7 +429,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           onPress={() => navigation.navigate('NfcAttendanceDashboard')}
         >
           <Text style={styles.shortcutEmoji}>⚡</Text>
-          <Text style={styles.shortcutTitle}>NFC Live Feed</Text>
+          <Text style={styles.shortcutTitle}>Live Attendance Feed</Text>
         </AnimatedButton>
 
         <AnimatedButton 

@@ -60,7 +60,7 @@ const NfcAttendanceDashboardScreen: React.FC = () => {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <View style={styles.header}>
-        <Text style={styles.title}>NFC Live Attendance Dashboard</Text>
+        <Text style={styles.title}>Live Attendance Dashboard</Text>
         <Text style={styles.subtitle}>Real-time student mess entry status and verification monitoring feed.</Text>
       </View>
 
@@ -106,7 +106,7 @@ const NfcAttendanceDashboardScreen: React.FC = () => {
 
         {recentScans.length === 0 ? (
           <View style={styles.emptyFeed}>
-            <Text style={styles.emptyFeedText}>Waiting for student NFC card taps at the gate...</Text>
+            <Text style={styles.emptyFeedText}>Waiting for student gate check-ins...</Text>
           </View>
         ) : (
           recentScans.map((scan, idx) => (
