@@ -36,7 +36,7 @@ for (const block of payloadBlocks) {
 assert(!/setSecureItem\([^\n]*password/i.test(allStorage), 'Meal-action password must not be stored in SecureStore.');
 assert(!/AsyncStorage\.[^\n]*(mealPassword|MEAL_PASSWORD|passwordPrompt)/i.test(allStorage), 'Meal-action password must not be stored in AsyncStorage.');
 assert(offlineSync.includes('getDeviceTokenHeader(op.user_identifier)'), 'Offline sync must retrieve token from SecureStore at sync time.');
-assert(offlineSync.includes('{ headers: deviceHeaders }'), 'Offline sync must send the device-token header to backend writes.');
+assert(offlineSync.includes('headers: {') && offlineSync.includes('...deviceHeaders'), 'Offline sync must send the device-token header to backend writes.');
 assert(binding.includes('authenticateWithBiometric(promptMessage, true)'), 'Reservation biometric prompt must disable device fallback.');
 assert(biometric.includes('disableDeviceFallback: boolean = false'), 'Existing fingerprint login must keep fallback configurable.');
 assert(secureStorage.includes('saveReservationDeviceToken'), 'Raw reservation token must be stored through SecureStore helper only.');
