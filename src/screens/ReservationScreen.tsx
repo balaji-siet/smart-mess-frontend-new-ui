@@ -20,10 +20,32 @@ import { networkService, NetworkState } from '../services/networkService';
 import { offlineSyncService, SyncState } from '../services/offlineSyncService';
 import { addOperation, getPendingOperations, deleteOperation } from '../services/offlineOperationRepository';
 import { saveReservationCache, getReservationCache } from '../repositories/reservationCacheRepository';
-import { formatSyncTimestamp } from '../utils/dateUtils';
+import { saveMealSettingsCache, getMealSettingsCacheByDate } from '../repositories/mealSettingsCacheRepository';
+import { formatDisplayTime, formatSyncTimestamp, getTodayDateString, getTomorrowDateString, formatDisplayDate } from '../utils/dateUtils';
 import { ensureReservationDeviceToken, getDeviceTokenHeader, getReservationAuthRequirement, getReservationBindingErrorMessage, MEAL_PASSWORD_HEADER, verifyFingerprintForReservation } from '../services/reservationDeviceBinding';
 
 type MealStatus = 'CONFIRMED' | 'NOT_RESERVED' | 'PENDING_SYNC' | 'CANCELLATION_PENDING' | 'SYNC_FAILED';
+type Meal = 'breakfast' | 'lunch' | 'dinner';
+type WindowStatus = 'NOT_OPEN_YET' | 'OPEN' | 'CLOSED' | 'DISABLED' | 'UNAVAILABLE';
+
+interface MealWindow {
+  open_time: string;
+  close_time: string;
+  enabled?: boolean;
+}
+
+interface ScheduleData {
+  date: string;
+  breakfast?: MealWindow;
+  lunch?: MealWindow;
+  dinner?: MealWindow;
+}
+
+interface WindowDetail {
+  open: boolean;
+  status: WindowStatus;
+  code?: string;
+}
 
 const ReservationScreen: React.FC = () => {
   const { apiUrl, user } = useAuth();
@@ -49,6 +71,9 @@ const ReservationScreen: React.FC = () => {
     lunch: false,
     dinner: false
   });
+  const [scheduleData, setScheduleData] = useState<ScheduleData | null>(null);
+  const [windowDetails, setWindowDetails] = useState<Record<Meal, WindowDetail> | null>(null);
+  const [scheduleUnavailable, setScheduleUnavailable] = useState(false);
   const [mealStatuses, setMealStatuses] = useState<{ breakfast: MealStatus; lunch: MealStatus; dinner: MealStatus }>({
     breakfast: 'NOT_RESERVED',
     lunch: 'NOT_RESERVED',
@@ -73,7 +98,7 @@ const ReservationScreen: React.FC = () => {
     if (type === 'tomorrow') {
       d.setDate(d.getDate() + 1);
     }
-    return d.toISOString().split('T')[0];
+    return getTodayDateString(d);
   };
 
   const targetDate = getDateString(activeTab);
@@ -117,6 +142,9 @@ const ReservationScreen: React.FC = () => {
       const res = response.data.reservations;
       setReservations(res);
       setWindows(response.data.windows);
+      setScheduleData(response.data.settings || null);
+      setWindowDetails(response.data.windowDetails || null);
+      setScheduleUnavailable(!response.data.settings);
       setServerTime(response.data.serverTime);
       setIsOfflineMode(false);
       const now = new Date().toISOString();
@@ -136,8 +164,15 @@ const ReservationScreen: React.FC = () => {
           reservation_date: targetDate,
           meal_type: 'all',
           status: 'CONFIRMED',
-          payload: { reservations: res, windows: response.data.windows },
+          payload: { reservations: res, windows: response.data.windows, settings: response.data.settings, windowDetails: response.data.windowDetails },
         }).catch(() => {});
+        if (response.data.settings) {
+          saveMealSettingsCache({
+            id: `settings_${targetDate}`,
+            settings_date: targetDate,
+            payload: { schedule: response.data.settings, windowDetails: response.data.windowDetails },
+          }).catch(() => {});
+        }
       }
     } catch (err: any) {
       console.warn('Network fetch reservations failed, reading SQLite cache:', err?.message || err);
@@ -165,7 +200,36 @@ const ReservationScreen: React.FC = () => {
         if (payload.windows) {
           setWindows(payload.windows);
         }
+        if (payload.settings) {
+          setScheduleData(payload.settings);
+          setScheduleUnavailable(false);
+        }
+        if (payload.windowDetails) {
+          setWindowDetails(payload.windowDetails);
+        }
         setLastSyncTime(cached.updated_at || null);
+      }
+
+      const cachedSettings = await getMealSettingsCacheByDate(targetDate);
+      if (cachedSettings?.payload_json?.schedule) {
+        const schedule = cachedSettings.payload_json.schedule;
+        const details = cachedSettings.payload_json.windowDetails || null;
+        setScheduleData(schedule);
+        setWindowDetails(details);
+        if (details) {
+          setWindows({
+            breakfast: Boolean(details.breakfast?.open),
+            lunch: Boolean(details.lunch?.open),
+            dinner: Boolean(details.dinner?.open),
+          });
+        }
+        setScheduleUnavailable(false);
+        setLastSyncTime(cachedSettings.updated_at || null);
+      } else if (!cached) {
+        setScheduleData(null);
+        setWindowDetails(null);
+        setWindows({ breakfast: false, lunch: false, dinner: false });
+        setScheduleUnavailable(true);
       }
 
       // Check for pending offline operations for this date
@@ -240,6 +304,17 @@ const ReservationScreen: React.FC = () => {
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
     const anyReservedForAction = reservations.breakfast || reservations.lunch || reservations.dinner;
     const actionType: 'reserve' | 'cancel' = anyReservedForAction ? 'reserve' : 'cancel';
+    const closedSelectedMeal = (['breakfast', 'lunch', 'dinner'] as Meal[]).find(meal => reservations[meal] && !windows[meal]);
+    if (closedSelectedMeal) {
+      Alert.alert(
+        'Reservation Closed',
+        scheduleUnavailable
+          ? 'Reservation schedule unavailable. Connect to the server before reserving.'
+          : `${closedSelectedMeal.charAt(0).toUpperCase() + closedSelectedMeal.slice(1)} reservation is not open for this meal date.`
+      );
+      setSaving(false);
+      return;
+    }
 
     let mealActionPassword: string | null = null;
 
@@ -361,10 +436,6 @@ if (isOffline) {
       if (mealActionPassword) {
         headers[MEAL_PASSWORD_HEADER] = mealActionPassword;
       }
-      if (devBypass) {
-        headers['x-bypass-windows'] = 'shakthi_mess_supervisor_token_xyz';
-      }
-
       const response = await axios.post(`${apiUrl}/reservations`, {
         date: targetDate,
         breakfast: reservations.breakfast,
@@ -399,15 +470,27 @@ if (isOffline) {
   };
 
   const renderMealItem = (
-    meal: 'breakfast' | 'lunch' | 'dinner',
+    meal: Meal,
     title: string,
     hoursInfo: string,
     emoji: string
   ) => {
     const isReserved = reservations[meal];
-    const isOpen = devBypass || windows[meal] || isOfflineMode;
+    const isOpen = windows[meal];
     const currentStatus = mealStatuses[meal];
     const statusInfo = getStatusDisplay(currentStatus);
+    const mealWindow = scheduleData?.[meal];
+    const detail = windowDetails?.[meal];
+    const mealInfo = mealWindow
+      ? `Meal Date: ${formatDisplayDate(scheduleData?.date || targetDate)} • Opens: ${formatDisplayTime(mealWindow.open_time)} • Cutoff: ${formatDisplayTime(mealWindow.close_time)}`
+      : 'Reservation schedule unavailable';
+    const timingStatus = detail?.status === 'NOT_OPEN_YET'
+      ? `Reservation opens at ${formatDisplayTime(mealWindow?.open_time)}`
+      : detail?.status === 'OPEN'
+        ? 'OPEN'
+        : detail?.status === 'CLOSED'
+          ? 'Reservation closed'
+          : 'Reservation schedule unavailable';
     
     // Choose border color accent depending on the meal
     const borderAccentStyle = meal === 'breakfast' 
@@ -431,12 +514,13 @@ if (isOffline) {
             </View>
             <View>
               <Text style={styles.mealTitle}>{title}</Text>
-              <Text style={styles.mealHours}>{hoursInfo}</Text>
+              <Text style={styles.mealHours}>{mealInfo}</Text>
+              <Text style={styles.mealWindowStatus}>{timingStatus}</Text>
             </View>
           </View>
           <View style={[styles.badge, isOpen ? styles.badgeOpen : styles.badgeClosed]}>
             <Text style={[styles.badgeText, isOpen ? styles.badgeTextOpen : styles.badgeTextClosed]}>
-              {isOpen ? (isOfflineMode ? 'OFFLINE READY' : 'WINDOW OPEN') : 'CLOSED'}
+              {isOpen ? 'WINDOW OPEN' : (detail?.status === 'NOT_OPEN_YET' ? 'NOT OPEN YET' : 'CLOSED')}
             </Text>
           </View>
         </View>
@@ -451,7 +535,7 @@ if (isOffline) {
           <Switch 
             value={isReserved}
             onValueChange={() => handleToggle(meal)}
-            disabled={saving || (!isOpen && !isOfflineMode)}
+            disabled={saving || !isOpen}
             trackColor={{ false: '#1a1f26', true: '#38bdf8' }}
             thumbColor={isReserved ? '#ffffff' : '#64748b'}
           />
@@ -468,7 +552,7 @@ if (isOffline) {
       {isOfflineMode && (
         <View style={styles.offlineNotice}>
           <Text style={styles.offlineNoticeText}>
-            📱 OFFLINE MODE • Showing last synchronized reservations ({formatSyncTimestamp(lastSyncTime)})
+            📱 OFFLINE MODE • Showing last synchronized reservations and schedule ({formatSyncTimestamp(lastSyncTime)})
           </Text>
         </View>
       )}
@@ -490,7 +574,7 @@ if (isOffline) {
           }}
         >
           <Text style={[styles.tabText, activeTab === 'today' ? styles.activeTabText : {}]}>
-            Today ({getDateString('today')})
+            Today ({formatDisplayDate(getDateString('today'))})
           </Text>
         </AnimatedButton>
 
@@ -502,7 +586,7 @@ if (isOffline) {
           }}
         >
           <Text style={[styles.tabText, activeTab === 'tomorrow' ? styles.activeTabText : {}]}>
-            Tomorrow ({getDateString('tomorrow')})
+            Tomorrow ({formatDisplayDate(getDateString('tomorrow'))})
           </Text>
         </AnimatedButton>
       </View>
@@ -716,6 +800,12 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#64748b',
     marginTop: 2,
+  },
+  mealWindowStatus: {
+    fontSize: 10,
+    color: '#edf96b',
+    marginTop: 2,
+    fontWeight: '800',
   },
   badge: {
     paddingHorizontal: 8,

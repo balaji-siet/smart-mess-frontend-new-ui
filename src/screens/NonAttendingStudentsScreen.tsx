@@ -3,12 +3,15 @@ import { StyleSheet, Text, View, ScrollView, ActivityIndicator, TouchableOpacity
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 
+import { getTodayDateString } from '../utils/dateUtils';
+import DatePickerField from '../components/DatePickerField';
+
 const NonAttendingStudentsScreen: React.FC = () => {
   const { apiUrl } = useAuth();
   const [loading, setLoading] = useState(true);
   const [students, setStudents] = useState<any[]>([]);
   const [mealType, setMealType] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
-  const [simulatedDate, setSimulatedDate] = useState('');
+  const [simulatedDate, setSimulatedDate] = useState(getTodayDateString());
 
   const fetchNonAttending = async () => {
     try {
@@ -26,12 +29,6 @@ const NonAttendingStudentsScreen: React.FC = () => {
       setLoading(false);
     }
   };
-
-  // Set today's date placeholder
-  useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
-    setSimulatedDate(today);
-  }, []);
 
   useEffect(() => {
     if (simulatedDate) {
@@ -62,6 +59,13 @@ const NonAttendingStudentsScreen: React.FC = () => {
             </TouchableOpacity>
           ))}
         </View>
+
+        <DatePickerField
+          label="Filter Date"
+          value={simulatedDate}
+          onChange={(canonical) => setSimulatedDate(canonical)}
+          style={{ marginTop: 12 }}
+        />
       </View>
 
       {/* Student List */}

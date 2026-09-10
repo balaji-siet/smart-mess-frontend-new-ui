@@ -19,6 +19,8 @@ import AnimatedButton from '../components/AnimatedButton';
 import CacheService from '../services/CacheService';
 import { networkService, NetworkState } from '../services/networkService';
 import { formatSyncTimestamp, getTodayDateString } from '../utils/dateUtils';
+import DatePickerField from '../components/DatePickerField';
+import TimePickerField from '../components/TimePickerField';
 
 interface Forecast {
   date: string;
@@ -546,23 +548,17 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
 
         <View style={[styles.dateInputsRow, { marginTop: 14 }]}>
           <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Simulated Date</Text>
-            <TextInput
-              style={styles.dateInput}
+            <DatePickerField
+              label="Simulated Date"
               value={triggerDate}
-              onChangeText={setTriggerDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor="#64748b"
+              onChange={(canonical) => setTriggerDate(canonical)}
             />
           </View>
           <View style={styles.dateInputGroup}>
-            <Text style={styles.inputLabel}>Cutoff Time</Text>
-            <TextInput
-              style={styles.dateInput}
+            <TimePickerField
+              label="Cutoff Time"
               value={triggerTime}
-              onChangeText={setTriggerTime}
-              placeholder="HH:MM AM/PM"
-              placeholderTextColor="#64748b"
+              onChange={(canonical, display) => setTriggerTime(display)}
             />
           </View>
         </View>

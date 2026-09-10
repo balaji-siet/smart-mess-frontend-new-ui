@@ -22,6 +22,8 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { saveMealSettingsCache, getMealSettingsCacheByDate } from '../repositories/mealSettingsCacheRepository';
 import { networkService, NetworkState } from '../services/networkService';
 import { formatSyncTimestamp, getTodayDateString, getTomorrowDateString } from '../utils/dateUtils';
+import DatePickerField from '../components/DatePickerField';
+import TimePickerField from '../components/TimePickerField';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'ReservationSchedule'>;
 
@@ -295,7 +297,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
       <AnimatedCard style={styles.headerCard} delay={0}>
         <Text style={styles.welcomeText}>Supervisor Control Panel</Text>
         <Text style={styles.nameText}>Reservation Schedule Management</Text>
-        <Text style={styles.taglineText}>Customize daily opening & closing times for Breakfast, Lunch, & Dinner.</Text>
+        <Text style={styles.taglineText}>Customize daily opening and reservation cutoff times for Breakfast, Lunch, and Dinner.</Text>
 
         {isOfflineMode && (
           <View style={{ marginTop: 10, backgroundColor: 'rgba(239, 68, 68, 0.15)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.3)', padding: 8, borderRadius: 8 }}>
@@ -329,12 +331,11 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
           </TouchableOpacity>
         </View>
 
-        <TextInput
-          style={styles.dateInput}
+        <DatePickerField
+          label="Schedule Date"
           value={selectedDate}
-          onChangeText={setSelectedDate}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor="#64748b"
+          onChange={(canonical) => setSelectedDate(canonical)}
+          disabled={isOfflineMode}
         />
       </AnimatedCard>
 
@@ -385,24 +386,20 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
 
             <View style={styles.inputGrid}>
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Opening Time (HH:mm)</Text>
-                <TextInput
-                  style={styles.timeInput}
+                <TimePickerField
+                  label="Reservation Opens"
                   value={windowData.open_time}
-                  onChangeText={(txt) => updateMealWindow(meal, 'open_time', txt)}
-                  placeholder="06:00"
-                  placeholderTextColor="#64748b"
+                  onChange={(canonical) => updateMealWindow(meal, 'open_time', canonical)}
+                  disabled={isOfflineMode || !windowData.enabled}
                 />
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Closing Time (HH:mm)</Text>
-                <TextInput
-                  style={styles.timeInput}
+                <TimePickerField
+                  label="Reservation Cutoff"
                   value={windowData.close_time}
-                  onChangeText={(txt) => updateMealWindow(meal, 'close_time', txt)}
-                  placeholder="09:30"
-                  placeholderTextColor="#64748b"
+                  onChange={(canonical) => updateMealWindow(meal, 'close_time', canonical)}
+                  disabled={isOfflineMode || !windowData.enabled}
                 />
               </View>
             </View>

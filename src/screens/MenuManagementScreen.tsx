@@ -21,7 +21,8 @@ import AnimatedButton from '../components/AnimatedButton';
 
 import { saveMenuCache, getMenuCacheByDate } from '../repositories/menuCacheRepository';
 import { networkService, NetworkState } from '../services/networkService';
-import { formatSyncTimestamp } from '../utils/dateUtils';
+import { formatSyncTimestamp, getTodayDateString, getTomorrowDateString } from '../utils/dateUtils';
+import DatePickerField from '../components/DatePickerField';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'MenuManagement'>;
 
@@ -73,7 +74,7 @@ const parseItemsArray = (val: any): string[] => {
 
 const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString());
   
   const [menuState, setMenuState] = useState<MenuState>({
     date: selectedDate,
@@ -324,26 +325,25 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
         <Text style={styles.sectionTitle}>📅 Menu Date Selection</Text>
         <View style={styles.dateRow}>
           <TouchableOpacity
-            style={[styles.dateTab, selectedDate === new Date().toISOString().split('T')[0] && styles.activeDateTab]}
-            onPress={() => setSelectedDate(new Date().toISOString().split('T')[0])}
+            style={[styles.dateTab, selectedDate === getTodayDateString() && styles.activeDateTab]}
+            onPress={() => setSelectedDate(getTodayDateString())}
           >
-            <Text style={[styles.dateTabText, selectedDate === new Date().toISOString().split('T')[0] && styles.activeDateTabText]}>Today</Text>
+            <Text style={[styles.dateTabText, selectedDate === getTodayDateString() && styles.activeDateTabText]}>Today</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.dateTab, selectedDate === new Date(Date.now() + 86400000).toISOString().split('T')[0] && styles.activeDateTab]}
-            onPress={() => setSelectedDate(new Date(Date.now() + 86400000).toISOString().split('T')[0])}
+            style={[styles.dateTab, selectedDate === getTomorrowDateString() && styles.activeDateTab]}
+            onPress={() => setSelectedDate(getTomorrowDateString())}
           >
-            <Text style={[styles.dateTabText, selectedDate === new Date(Date.now() + 86400000).toISOString().split('T')[0] && styles.activeDateTabText]}>Tomorrow</Text>
+            <Text style={[styles.dateTabText, selectedDate === getTomorrowDateString() && styles.activeDateTabText]}>Tomorrow</Text>
           </TouchableOpacity>
         </View>
 
-        <TextInput
-          style={styles.dateInput}
+        <DatePickerField
+          label="Target Menu Date"
           value={selectedDate}
-          onChangeText={setSelectedDate}
-          placeholder="YYYY-MM-DD"
-          placeholderTextColor="#64748b"
+          onChange={(canonical) => setSelectedDate(canonical)}
+          disabled={isOfflineMode}
         />
       </AnimatedCard>
 
