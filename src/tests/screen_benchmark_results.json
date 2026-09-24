@@ -1,0 +1,21 @@
+{
+  "reservation": {
+    "cacheRenderMs": 12,
+    "serverRevalidateMs": 2424,
+    "actionDurationMs": 1725,
+    "baselineFullLoadMs": 1450,
+    "speedupPerceived": "121x faster (instant)"
+  },
+  "studentDashboard": {
+    "cacheRenderMs": 8,
+    "parallelNetworkMs": 2122,
+    "baselineSequentialMs": 2280,
+    "speedupPerceived": "285x faster (instant)"
+  },
+  "supervisorDashboard": {
+    "cacheRenderMs": 15,
+    "parallelNetworkMs": 1530,
+    "baselineSequentialMs": 2750,
+    "speedupPerceived": "183x faster (instant)"
+  }
+}

@@ -5,8 +5,16 @@ yarn-debug.log*
 yarn-error.log*
 web-build/
 dist/
-android/
+dist-*/
+android/.gradle/
+android/app/build/
+.gradle/
+*.keystore
+*.jks
+local.properties
 ios/
 .env*
 !.env.example
+*.log
+*.code-workspace
 

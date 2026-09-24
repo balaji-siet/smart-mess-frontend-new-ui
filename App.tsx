@@ -1,12 +1,18 @@
 import React, { useEffect } from 'react';
 import { View, Platform, StatusBar, ImageBackground, StyleSheet } from 'react-native';
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, createNavigationContainerRef } from '@react-navigation/native';
 import { AuthProvider } from './src/context/AuthContext';
 
 import { SocketProvider } from './src/context/SocketContext';
-import AppNavigator from './src/navigation/AppNavigator';
+import AppNavigator, { RootStackParamList } from './src/navigation/AppNavigator';
 import { NetworkStatusBanner } from './src/components/NetworkStatusBanner';
 import { offlineSyncService } from './src/services/offlineSyncService';
+import { notificationService } from './src/services/notificationService';
+import * as Notifications from 'expo-notifications';
+
+import { AppErrorBoundary } from './src/components/ErrorBoundary';
+
+export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 const navTheme = {
   ...DefaultTheme,
@@ -23,48 +29,51 @@ export default function App() {
       console.warn('[App] OfflineSyncService init error:', err);
     });
 
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      return;
+    // Initialize native notification channels & foreground presentation
+    notificationService.initNotificationChannelsAsync().catch((err) => {
+      console.warn('[App] NotificationService init error:', err);
+    });
+
+    // Listen for notification taps (User taps native Android notification)
+    let responseSubscription: any;
+    if (Platform.OS !== 'web') {
+      responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
+        try {
+          const data = response.notification.request.content.data as any;
+          if (!data || !navigationRef.isReady()) return;
+
+          if (data.type === 'MEAL_REMINDER') {
+            navigationRef.navigate('Reservation', {
+              targetMeal: data.meal,
+              targetDate: data.date
+            } as any);
+          } else if (data.type === 'SUPERVISOR_DEMAND') {
+            navigationRef.navigate('SupervisorDashboard');
+          }
+        } catch (e) {
+          console.warn('[App] Error handling notification response:', e);
+        }
+      });
     }
 
-    const styleId = 'ssm-colorful-motion';
-    if (document.getElementById(styleId)) {
-      return;
-    }
-
-    const style = document.createElement('style');
-    style.id = styleId;
-    style.textContent = `
-      body {
-        margin: 0;
-        background-color: #1e2329 !important;
-        background-image: radial-gradient(circle at 8% 12%, rgba(56, 189, 248, 0.08), transparent 35%), radial-gradient(circle at 88% 18%, rgba(45, 212, 191, 0.06), transparent 30%), linear-gradient(135deg, #181d23 0%, #1e252e 50%, #151a20 100%) !important;
-        background-size: 140% 140%, 120% 120%, 240% 240% !important;
-        animation: ssmBgFlow 18s ease-in-out infinite !important;
-        min-height: 100vh;
+    return () => {
+      if (responseSubscription) {
+        responseSubscription.remove();
       }
-      @keyframes ssmBgFlow {
-        0% { background-position: 0% 40%, 100% 10%, 0% 0%; }
-        50% { background-position: 100% 60%, 0% 90%, 100% 100%; }
-        100% { background-position: 0% 40%, 100% 10%, 0% 0%; }
-      }
-      @keyframes ssmFloatIn {
-        0% { opacity: 0; transform: translateY(18px) scale(.98); }
-        100% { opacity: 1; transform: translateY(0) scale(1); }
-      }
-    `;
-    document.head.appendChild(style);
+    };
   }, []);
 
   const AppContent = (
-    <NavigationContainer theme={navTheme}>
-      <AuthProvider>
-        <SocketProvider>
-          <NetworkStatusBanner />
-          <AppNavigator />
-        </SocketProvider>
-      </AuthProvider>
-    </NavigationContainer>
+    <AppErrorBoundary>
+      <NavigationContainer ref={navigationRef} theme={navTheme}>
+        <AuthProvider>
+          <SocketProvider>
+            <NetworkStatusBanner />
+            <AppNavigator />
+          </SocketProvider>
+        </AuthProvider>
+      </NavigationContainer>
+    </AppErrorBoundary>
   );
 
 

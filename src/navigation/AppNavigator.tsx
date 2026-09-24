@@ -23,7 +23,7 @@ export type RootStackParamList = {
   Login: undefined;
   Register: undefined;
   Home: undefined;
-  Reservation: { bypassWindows?: boolean } | undefined;
+  Reservation: { bypassWindows?: boolean; targetMeal?: string; targetDate?: string } | undefined;
   SupervisorDashboard: undefined;
   Attendance: undefined;
   NfcAttendanceDashboard: undefined;
@@ -165,9 +165,9 @@ const AppNavigator = () => {
             options={{ title: 'Meal Reservation' }}
           />
           <Stack.Screen 
-            name="Attendance" 
-            component={AttendanceScreen} 
-            options={{ title: 'Live Attendance' }}
+            name="Leaderboard" 
+            component={LeaderboardScreen} 
+            options={{ title: 'Hostel XP Leaderboard' }}
           />
         </>
       ) : (

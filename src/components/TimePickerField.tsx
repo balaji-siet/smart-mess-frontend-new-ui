@@ -41,6 +41,19 @@ export const TimePickerField: React.FC<TimePickerFieldProps> = ({
 
   const currentTimeObj = timeStringToDate(value);
   const displayString = value ? formatDisplayTime(value) : '';
+  const canonicalParts = parseTimeToCanonical(value || '07:00').split(':').map(Number);
+  const webHour24 = Number.isFinite(canonicalParts[0]) ? canonicalParts[0] : 7;
+  const webMinute = Number.isFinite(canonicalParts[1]) ? canonicalParts[1] : 0;
+  const webPeriod = webHour24 >= 12 ? 'PM' : 'AM';
+  const webHour12 = webHour24 % 12 || 12;
+
+  const commitWebTime = (hour12: number, minute: number, period: 'AM' | 'PM') => {
+    let hour24 = hour12 % 12;
+    if (period === 'PM') hour24 += 12;
+    const canonical = `${String(hour24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    onChange(canonical, formatDisplayTime(canonical), timeStringToDate(canonical));
+    setShowPicker(false);
+  };
 
   const handleNativeChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
     // Android automatically closes the time dialog
@@ -110,31 +123,54 @@ export const TimePickerField: React.FC<TimePickerFieldProps> = ({
             onPress={() => setShowPicker(false)}
           >
             <View style={styles.webModalContent}>
-              <Text style={styles.webModalTitle}>Select Time (12-Hour AM/PM)</Text>
-              <input
-                type="time"
-                defaultValue={parseTimeToCanonical(value) || '07:00'}
-                style={{
-                  padding: 10,
-                  fontSize: 16,
-                  borderRadius: 8,
-                  border: '1px solid #334155',
-                  backgroundColor: '#0f172a',
-                  color: '#f8fafc',
-                  outline: 'none',
-                  width: '100%',
-                  boxSizing: 'border-box'
+              <Text style={styles.webModalTitle}>Select Time</Text>
+              <View style={styles.webTimeRow}>
+                <select
+                  defaultValue={String(webHour12)}
+                  style={webSelectStyle}
+                  aria-label="Hour"
+                  id={`${testID || 'smartmess-time'}-hour`}
+                >
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map(hour => (
+                    <option key={hour} value={String(hour)}>{String(hour).padStart(2, '0')}</option>
+                  ))}
+                </select>
+                <Text style={styles.webTimeSeparator}>:</Text>
+                <select
+                  defaultValue={String(webMinute)}
+                  style={webSelectStyle}
+                  aria-label="Minute"
+                  id={`${testID || 'smartmess-time'}-minute`}
+                >
+                  {Array.from({ length: 60 }, (_, minute) => (
+                    <option key={minute} value={String(minute)}>{String(minute).padStart(2, '0')}</option>
+                  ))}
+                </select>
+                <select
+                  defaultValue={webPeriod}
+                  style={webPeriodStyle}
+                  aria-label="AM or PM"
+                  id={`${testID || 'smartmess-time'}-period`}
+                >
+                  <option value="AM">AM</option>
+                  <option value="PM">PM</option>
+                </select>
+              </View>
+              <TouchableOpacity
+                style={styles.webApplyBtn}
+                onPress={() => {
+                  const hourEl = typeof document !== 'undefined' ? document.getElementById(`${testID || 'smartmess-time'}-hour`) as HTMLSelectElement | null : null;
+                  const minuteEl = typeof document !== 'undefined' ? document.getElementById(`${testID || 'smartmess-time'}-minute`) as HTMLSelectElement | null : null;
+                  const periodEl = typeof document !== 'undefined' ? document.getElementById(`${testID || 'smartmess-time'}-period`) as HTMLSelectElement | null : null;
+                  commitWebTime(
+                    Number(hourEl?.value || webHour12),
+                    Number(minuteEl?.value || webMinute),
+                    (periodEl?.value === 'PM' ? 'PM' : 'AM')
+                  );
                 }}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    const canonical = e.target.value;
-                    const display = formatDisplayTime(canonical);
-                    const d = timeStringToDate(canonical);
-                    onChange(canonical, display, d);
-                    setShowPicker(false);
-                  }
-                }}
-              />
+              >
+                <Text style={styles.webApplyBtnText}>Apply</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={styles.webCloseBtn}
                 onPress={() => setShowPicker(false)}
@@ -219,6 +255,28 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     textAlign: 'center',
   },
+  webTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  webTimeSeparator: {
+    color: '#edf96b',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  webApplyBtn: {
+    marginTop: 14,
+    backgroundColor: '#edf96b',
+    paddingVertical: 8,
+    borderRadius: 6,
+    alignItems: 'center',
+  },
+  webApplyBtnText: {
+    color: '#0f172a',
+    fontWeight: '800',
+    fontSize: 13,
+  },
   webCloseBtn: {
     marginTop: 14,
     backgroundColor: '#38bdf8',
@@ -232,5 +290,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 });
+
+const webSelectStyle = {
+  flex: 1,
+  padding: 10,
+  fontSize: 16,
+  borderRadius: 8,
+  border: '1px solid #334155',
+  backgroundColor: '#0f172a',
+  color: '#f8fafc',
+  outline: 'none',
+} as any;
+
+const webPeriodStyle = {
+  ...webSelectStyle,
+  flex: 0.8,
+} as any;
 
 export default TimePickerField;

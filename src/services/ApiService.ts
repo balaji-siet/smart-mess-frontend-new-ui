@@ -1,13 +1,33 @@
 import axios from 'axios';
 import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { authSessionStorage } from './authSessionStorage';
 
 export const DEFAULT_PRODUCTION_API_URL = 'https://bava-backend.onrender.com/api';
+export const WEB_API_PROXY_PATH = '/api';
+
+const getConfiguredApiUrl = (): string | null => {
+  const configuredUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+  return configuredUrl || null;
+};
+
+export const isProductionApiLocked = (): boolean => (
+  Platform.OS === 'web' || process.env.NODE_ENV === 'production'
+);
 
 export const getApiUrl = (): string => {
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL;
+  if (Platform.OS === 'web') {
+    return WEB_API_PROXY_PATH;
   }
+
+  if (isProductionApiLocked()) {
+    return DEFAULT_PRODUCTION_API_URL;
+  }
+
+  const configuredUrl = getConfiguredApiUrl();
+  if (configuredUrl) {
+    return configuredUrl;
+  }
+
   return DEFAULT_PRODUCTION_API_URL;
 };
 
@@ -21,17 +41,17 @@ axios.defaults.timeout = 15000;
 axios.interceptors.request.use(
   async (config) => {
 
-    // Dynamically attach Bearer token from AsyncStorage if missing
+    // Dynamically attach Bearer token from the platform auth session store if missing.
     if (config.headers && !config.headers['Authorization']) {
       try {
-        const storedToken = await AsyncStorage.getItem('auth_token');
+        const storedToken = await authSessionStorage.getItem('auth_token');
         if (storedToken) {
           config.headers['Authorization'] = `Bearer ${storedToken}`;
         }
       } catch (e) {}
     }
 
-    if (config.headers) {
+    if (config.headers && Platform.OS !== 'web') {
       config.headers['Accept-Encoding'] = 'gzip, deflate';
     }
 

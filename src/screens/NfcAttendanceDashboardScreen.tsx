@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, ScrollView, ActivityIndicator, FlatList, Platform } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, ActivityIndicator, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import axios from 'axios';
+import DemoBadge from '../components/DemoBadge';
+import { SectionErrorBoundary } from '../components/ErrorBoundary';
+import { getDisplayData } from '../config/demoConfig';
+import { DEMO_SUPERVISOR_STATS, DEMO_LIVE_SCANS } from '../data/demoData';
 
 interface ScanUpdate {
   student_name: string;
@@ -20,13 +24,31 @@ const NfcAttendanceDashboardScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<any>(null);
   const [recentScans, setRecentScans] = useState<ScanUpdate[]>([]);
+  const [isDemoData, setIsDemoData] = useState<boolean>(false);
+
+  const fallbackStats = {
+    total_students: DEMO_SUPERVISOR_STATS.totalStudents,
+    total_reserved: DEMO_SUPERVISOR_STATS.lunchReserved,
+    actual_attendance: DEMO_SUPERVISOR_STATS.lunchAttendance,
+    not_attended: DEMO_SUPERVISOR_STATS.lunchReserved - DEMO_SUPERVISOR_STATS.lunchAttendance,
+    attendance_percentage: DEMO_SUPERVISOR_STATS.attendanceRate
+  };
 
   const fetchStats = async () => {
     try {
       const res = await axios.get(`${apiUrl}/nfc/attendance/today`);
-      setStats(res.data);
+      const display = getDisplayData(
+        res.data,
+        fallbackStats,
+        (d) => !!(d && (d.total_students || d.total_reserved || d.actual_attendance))
+      );
+      setStats(display.data);
+      setIsDemoData(display.isDemo);
     } catch (err) {
-      console.error('Error fetching today attendance stats:', err);
+      console.warn('Error fetching today attendance stats, using demo data:', err);
+      const display = getDisplayData(null, fallbackStats);
+      setStats(display.data);
+      setIsDemoData(display.isDemo);
     } finally {
       setLoading(false);
     }
@@ -34,6 +56,10 @@ const NfcAttendanceDashboardScreen: React.FC = () => {
 
   useEffect(() => {
     fetchStats();
+
+    // Initialize scans with demo scans if live stream is idle
+    const scanDisplay = getDisplayData(null, DEMO_LIVE_SCANS as ScanUpdate[]);
+    setRecentScans(scanDisplay.data);
 
     if (socket) {
       socket.on('nfc:attendance_update', (data: ScanUpdate) => {
@@ -57,74 +83,83 @@ const NfcAttendanceDashboardScreen: React.FC = () => {
     );
   }
 
+  const currentStats = stats || fallbackStats;
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <View style={styles.header}>
-        <Text style={styles.title}>Live Attendance Dashboard</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+          <Text style={styles.title}>Live Attendance Dashboard</Text>
+          {isDemoData && <DemoBadge text="DEMO" />}
+        </View>
         <Text style={styles.subtitle}>Real-time student mess entry status and verification monitoring feed.</Text>
       </View>
 
-      {/* Stats Widgets */}
-      <View style={styles.statsGrid}>
-        <View style={[styles.statCard, { borderTopColor: '#6366f1' }]}>
-          <Text style={styles.statLabel}>TOTAL HOSTEL STUDENTS</Text>
-          <Text style={styles.statVal}>{stats?.total_students || 0}</Text>
-        </View>
+      <SectionErrorBoundary sectionName="NFC Attendance Widgets">
+        {/* Stats Widgets */}
+        <View style={styles.statsGrid}>
+          <View style={[styles.statCard, { borderTopColor: '#6366f1' }]}>
+            <Text style={styles.statLabel}>TOTAL HOSTEL STUDENTS</Text>
+            <Text style={styles.statVal}>{currentStats?.total_students || 0}</Text>
+          </View>
 
-        <View style={[styles.statCard, { borderTopColor: '#f59e0b' }]}>
-          <Text style={styles.statLabel}>MEAL RESERVATIONS</Text>
-          <Text style={styles.statVal}>{stats?.total_reserved || 0}</Text>
-        </View>
+          <View style={[styles.statCard, { borderTopColor: '#f59e0b' }]}>
+            <Text style={styles.statLabel}>MEAL RESERVATIONS</Text>
+            <Text style={styles.statVal}>{currentStats?.total_reserved || 0}</Text>
+          </View>
 
-        <View style={[styles.statCard, { borderTopColor: '#10b981' }]}>
-          <Text style={styles.statLabel}>ACTUAL ATTENDED</Text>
-          <Text style={styles.statVal}>{stats?.actual_attendance || 0}</Text>
-        </View>
+          <View style={[styles.statCard, { borderTopColor: '#10b981' }]}>
+            <Text style={styles.statLabel}>ACTUAL ATTENDED</Text>
+            <Text style={styles.statVal}>{currentStats?.actual_attendance || 0}</Text>
+          </View>
 
-        <View style={[styles.statCard, { borderTopColor: '#ef4444' }]}>
-          <Text style={styles.statLabel}>NOT ATTENDED (ABSENT)</Text>
-          <Text style={styles.statVal}>{stats?.not_attended || 0}</Text>
-        </View>
-      </View>
-
-      {/* Attendance Percentage Card */}
-      <View style={styles.pctCard}>
-        <Text style={styles.pctLabel}>TODAY'S ATTENDANCE RATE</Text>
-        <Text style={styles.pctValue}>{stats?.attendance_percentage || 0}%</Text>
-        <Text style={styles.pctSub}>Of students who reserved a meal today</Text>
-      </View>
-
-      {/* Live Feed Terminal */}
-      <View style={styles.feedCard}>
-        <View style={styles.feedHeader}>
-          <Text style={styles.feedTitle}>⚡ Live Mess Entrance Scanning Feed</Text>
-          <View style={styles.pulseContainer}>
-            <View style={styles.pulseDot} />
-            <Text style={styles.pulseText}>LIVE CONNECTION</Text>
+          <View style={[styles.statCard, { borderTopColor: '#ef4444' }]}>
+            <Text style={styles.statLabel}>NOT ATTENDED (ABSENT)</Text>
+            <Text style={styles.statVal}>{currentStats?.not_attended || 0}</Text>
           </View>
         </View>
 
-        {recentScans.length === 0 ? (
-          <View style={styles.emptyFeed}>
-            <Text style={styles.emptyFeedText}>Waiting for student gate check-ins...</Text>
-          </View>
-        ) : (
-          recentScans.map((scan, idx) => (
-            <View key={idx} style={styles.feedRow}>
-              <View style={styles.feedRowLeft}>
-                <Text style={styles.studentName}>{scan.student_name}</Text>
-                <Text style={styles.studentMeta}>
-                  {scan.roll_number} | {scan.department} | {scan.hostel_block}
-                </Text>
-              </View>
-              <View style={styles.feedRowRight}>
-                <Text style={styles.entryTime}>{scan.entry_time}</Text>
-                <Text style={styles.mealTag}>{scan.meal_type?.toUpperCase()}</Text>
-              </View>
+        {/* Attendance Percentage Card */}
+        <View style={styles.pctCard}>
+          <Text style={styles.pctLabel}>TODAY'S ATTENDANCE RATE</Text>
+          <Text style={styles.pctValue}>{currentStats?.attendance_percentage || 0}%</Text>
+          <Text style={styles.pctSub}>Of students who reserved a meal today</Text>
+        </View>
+      </SectionErrorBoundary>
+
+      <SectionErrorBoundary sectionName="Live Entrance Scanning Feed">
+        {/* Live Feed Terminal */}
+        <View style={styles.feedCard}>
+          <View style={styles.feedHeader}>
+            <Text style={styles.feedTitle}>⚡ Live Mess Entrance Scanning Feed</Text>
+            <View style={styles.pulseContainer}>
+              <View style={styles.pulseDot} />
+              <Text style={styles.pulseText}>LIVE CONNECTION</Text>
             </View>
-          ))
-        )}
-      </View>
+          </View>
+
+          {recentScans.length === 0 ? (
+            <View style={styles.emptyFeed}>
+              <Text style={styles.emptyFeedText}>Waiting for student gate check-ins...</Text>
+            </View>
+          ) : (
+            recentScans.map((scan, idx) => (
+              <View key={scan.roll_number ? `${scan.roll_number}-${idx}` : idx} style={styles.feedRow}>
+                <View style={styles.feedRowLeft}>
+                  <Text style={styles.studentName}>{scan.student_name || 'Student'}</Text>
+                  <Text style={styles.studentMeta}>
+                    {scan.roll_number || 'N/A'} | {scan.department || 'General'} | {scan.hostel_block || 'Hostel'}
+                  </Text>
+                </View>
+                <View style={styles.feedRowRight}>
+                  <Text style={styles.entryTime}>{scan.entry_time || 'Just now'}</Text>
+                  <Text style={styles.mealTag}>{(scan.meal_type || 'meal').toUpperCase()}</Text>
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+      </SectionErrorBoundary>
     </ScrollView>
   );
 };
@@ -194,21 +229,21 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#64748b',
     fontWeight: 'bold',
-    letterSpacing: 0.5,
+    letterSpacing: 0.8,
+    marginBottom: 8,
   },
   statVal: {
-    fontSize: 32,
+    fontSize: 28,
     fontWeight: 'bold',
-    color: '#ffffff',
-    marginTop: 8,
+    color: '#f8fafc',
   },
   pctCard: {
     backgroundColor: 'rgba(35, 41, 49, 0.45)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 24,
+    borderRadius: 20,
     padding: 24,
     alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     ...Platform.select({
       web: {
         backdropFilter: 'blur(20px) saturate(160%)',
@@ -218,26 +253,27 @@ const styles = StyleSheet.create({
   },
   pctLabel: {
     fontSize: 12,
-    color: '#edf96b',
     fontWeight: 'bold',
+    color: '#94a3b8',
     letterSpacing: 0.5,
+    marginBottom: 8,
   },
   pctValue: {
     fontSize: 48,
-    fontWeight: '800',
-    color: '#ffffff',
-    marginVertical: 8,
+    fontWeight: '900',
+    color: '#edf96b',
+    marginBottom: 4,
   },
   pctSub: {
-    fontSize: 13,
-    color: '#94a3b8',
+    fontSize: 12,
+    color: '#64748b',
   },
   feedCard: {
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(35, 41, 49, 0.45)',
     borderRadius: 24,
     padding: 24,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     ...Platform.select({
       web: {
         backdropFilter: 'blur(20px) saturate(160%)',
@@ -250,9 +286,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#334155',
-    paddingBottom: 12,
   },
   feedTitle: {
     fontSize: 16,

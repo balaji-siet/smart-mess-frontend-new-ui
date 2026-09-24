@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 import { normalizeRole, isSupervisor, isStudent, UserRole } from '../utils/roleUtils';
+import { notificationService } from '../services/notificationService';
 
 axios.defaults.timeout = 8000;
 axios.defaults.headers.common['Bypass-Tunnel-Reminder'] = 'true';
@@ -293,6 +294,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     setError(null);
     try {
+      const activeRole = user ? normalizeRole(user.role) : 'unknown';
+      if (token && isSupervisor(activeRole)) {
+        notificationService.unregisterSupervisorPushTokenAsync(apiUrl, token).catch(() => {});
+      } else {
+        notificationService.cancelAllStudentReminders().catch(() => {});
+      }
       setToken(null);
       setUser(null);
       delete axios.defaults.headers.common['Authorization'];

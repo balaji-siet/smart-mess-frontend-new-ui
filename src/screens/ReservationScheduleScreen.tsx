@@ -24,6 +24,13 @@ import { networkService, NetworkState } from '../services/networkService';
 import { formatSyncTimestamp, getTodayDateString, getTomorrowDateString } from '../utils/dateUtils';
 import DatePickerField from '../components/DatePickerField';
 import TimePickerField from '../components/TimePickerField';
+import DemoBadge from '../components/DemoBadge';
+import { getDisplayData } from '../config/demoConfig';
+import {
+  DEMO_MEAL_SCHEDULE,
+  DEMO_SMS_LOGS,
+  DEMO_SUPERVISOR_RESERVATIONS
+} from '../data/demoData';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'ReservationSchedule'>;
 
@@ -52,6 +59,11 @@ const DEFAULT_SCHEDULE: ScheduleState = {
   dinner: { open_time: '17:00', close_time: '20:00', enabled: true }
 };
 
+const createDemoSchedule = (date: string): ScheduleState => ({
+  ...DEMO_MEAL_SCHEDULE,
+  date
+});
+
 const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
   
@@ -66,6 +78,8 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
+  const [isDemoSchedule, setIsDemoSchedule] = useState<boolean>(false);
+  const [isDemoSmsLogs, setIsDemoSmsLogs] = useState<boolean>(false);
 
   // SMS Logs Modal / List
   const [smsLogs, setSmsLogs] = useState<any[]>([]);
@@ -82,9 +96,21 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
         if (p.schedule) setSchedule(p.schedule);
         if (p.counts) setReservationCounts(p.counts);
         setLastSyncTime(cached.updated_at || null);
+        setIsDemoSchedule(false);
+      } else {
+        const scheduleDisplay = getDisplayData<ScheduleState>(null, createDemoSchedule(dateStr));
+        const countsDisplay = getDisplayData(null, DEMO_SUPERVISOR_RESERVATIONS);
+        setSchedule(scheduleDisplay.data);
+        setReservationCounts(countsDisplay.data);
+        setIsDemoSchedule(scheduleDisplay.isDemo || countsDisplay.isDemo);
       }
     } catch (e) {
       console.warn('Error loading cached meal settings from SQLite:', e);
+      const scheduleDisplay = getDisplayData<ScheduleState>(null, createDemoSchedule(dateStr));
+      const countsDisplay = getDisplayData(null, DEMO_SUPERVISOR_RESERVATIONS);
+      setSchedule(scheduleDisplay.data);
+      setReservationCounts(countsDisplay.data);
+      setIsDemoSchedule(scheduleDisplay.isDemo || countsDisplay.isDemo);
     }
   };
 
@@ -144,6 +170,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
         setSchedule(fetchedSchedule);
         setReservationCounts(fetchedCounts);
         setIsOfflineMode(false);
+        setIsDemoSchedule(false);
         const now = new Date().toISOString();
         setLastSyncTime(now);
 
@@ -153,6 +180,13 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
           settings_date: dateStr,
           payload: { schedule: fetchedSchedule, counts: fetchedCounts },
         });
+      } else {
+        const scheduleDisplay = getDisplayData<ScheduleState>(null, createDemoSchedule(dateStr));
+        const countsDisplay = getDisplayData(null, DEMO_SUPERVISOR_RESERVATIONS);
+        setSchedule(scheduleDisplay.data);
+        setReservationCounts(countsDisplay.data);
+        setIsDemoSchedule(scheduleDisplay.isDemo || countsDisplay.isDemo);
+        setIsOfflineMode(false);
       }
     } catch (err: any) {
       console.warn('[SCHEDULE] Fetch schedule fallback to SQLite:', err.message);
@@ -167,11 +201,18 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
   const fetchSMSLogs = async () => {
     try {
       const res = await ApiService.get(`${apiUrl}/sms/logs`, { timeout: 10000 });
-      if (Array.isArray(res.data)) {
-        setSmsLogs(res.data);
-      }
+      const logsDisplay = getDisplayData(
+        res.data,
+        DEMO_SMS_LOGS,
+        (logs) => Array.isArray(logs) && logs.length > 0
+      );
+      setSmsLogs(logsDisplay.data);
+      setIsDemoSmsLogs(logsDisplay.isDemo);
     } catch (err) {
       console.warn('[SMS LOGS] Fetch skipped:', err);
+      const logsDisplay = getDisplayData(null, DEMO_SMS_LOGS);
+      setSmsLogs(logsDisplay.data);
+      setIsDemoSmsLogs(logsDisplay.isDemo);
     }
   };
 
@@ -202,6 +243,11 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
 
     setSaving(true);
     try {
+      if (isDemoSchedule) {
+        Alert.alert('Demo Data', 'Sample schedule data is display-only. Edit a timing or load real settings before saving.');
+        return;
+      }
+
       await ApiService.post(`${apiUrl}/meal-settings`, {
         date: selectedDate,
         breakfast: schedule.breakfast,
@@ -277,6 +323,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
         [field]: value
       }
     }));
+    setIsDemoSchedule(false);
   };
 
   if (loading) {
@@ -296,7 +343,10 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
     >
       <AnimatedCard style={styles.headerCard} delay={0}>
         <Text style={styles.welcomeText}>Supervisor Control Panel</Text>
-        <Text style={styles.nameText}>Reservation Schedule Management</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.nameText}>Reservation Schedule Management</Text>
+          {isDemoSchedule && <DemoBadge label="SAMPLE SCHEDULE" />}
+        </View>
         <Text style={styles.taglineText}>Customize daily opening and reservation cutoff times for Breakfast, Lunch, and Dinner.</Text>
 
         {isOfflineMode && (
@@ -341,7 +391,10 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
 
       {/* Real-time Reservation Summary */}
       <AnimatedCard style={styles.summaryCard} delay={100}>
-        <Text style={styles.sectionTitle}>📊 Live Reservations ({selectedDate})</Text>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>📊 Live Reservations ({selectedDate})</Text>
+          {isDemoSchedule && <DemoBadge label="SAMPLE COUNTS" />}
+        </View>
         <View style={styles.summaryGrid}>
           <View style={styles.summaryBox}>
             <Text style={styles.summaryEmoji}>🍳</Text>
@@ -431,7 +484,10 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
       {/* SMS Logs Modal / Section */}
       {showLogs && (
         <AnimatedCard style={styles.logsCard} delay={300}>
-          <Text style={styles.sectionTitle}>📩 Automatic SMS Dispatch Logs</Text>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>📩 Automatic SMS Dispatch Logs</Text>
+            {isDemoSmsLogs && <DemoBadge label="SAMPLE LOGS" />}
+          </View>
           {smsLogs.length === 0 ? (
             <Text style={styles.emptyLogsText}>No cut-off SMS dispatches recorded yet.</Text>
           ) : (
@@ -463,10 +519,12 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)'
   },
   welcomeText: { fontSize: 12, color: '#64748b', fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   nameText: { fontSize: 24, fontWeight: '800', color: '#edf96b', marginTop: 4, marginBottom: 6 },
   taglineText: { fontSize: 13, color: '#94a3b8', lineHeight: 18 },
   dateCard: { backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 24, padding: 20, marginBottom: 20, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)' },
   sectionTitle: { fontSize: 14, fontWeight: '800', color: '#edf96b', marginBottom: 12, textTransform: 'uppercase', letterSpacing: 0.5 },
+  sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
   dateRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
   dateTab: { flex: 1, paddingVertical: 10, borderRadius: 14, backgroundColor: 'rgba(15, 23, 42, 0.4)', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.08)' },
   activeDateTab: { backgroundColor: '#edf96b', borderColor: '#edf96b' },

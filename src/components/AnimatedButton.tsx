@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Animated, TouchableWithoutFeedback, ViewStyle } from 'react-native';
+import { Animated, Platform, TouchableWithoutFeedback, ViewStyle } from 'react-native';
 
 interface AnimatedButtonProps {
   onPress: () => void;
@@ -10,12 +10,13 @@ interface AnimatedButtonProps {
 
 const AnimatedButton: React.FC<AnimatedButtonProps> = ({ onPress, children, style, disabled }) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const useNativeDriver = Platform.OS !== 'web';
 
   const handlePressIn = () => {
     if (disabled) return;
     Animated.spring(scaleAnim, {
       toValue: 0.95,
-      useNativeDriver: true,
+      useNativeDriver,
       speed: 50,
       bounciness: 10,
     }).start();
@@ -25,7 +26,7 @@ const AnimatedButton: React.FC<AnimatedButtonProps> = ({ onPress, children, styl
     if (disabled) return;
     Animated.spring(scaleAnim, {
       toValue: 1,
-      useNativeDriver: true,
+      useNativeDriver,
       speed: 50,
       bounciness: 10,
     }).start();

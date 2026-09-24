@@ -23,6 +23,10 @@ import { saveMenuCache, getMenuCacheByDate } from '../repositories/menuCacheRepo
 import { networkService, NetworkState } from '../services/networkService';
 import { formatSyncTimestamp, getTodayDateString, getTomorrowDateString } from '../utils/dateUtils';
 import DatePickerField from '../components/DatePickerField';
+import DemoBadge from '../components/DemoBadge';
+import { getDisplayData } from '../config/demoConfig';
+import { DEMO_WEEKLY_MENU } from '../data/demoData';
+import { perfLogger } from '../services/performanceLogger';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'MenuManagement'>;
 
@@ -65,6 +69,15 @@ const DEFAULT_MEAL_DETAIL = (mealName: string): MealDetail => ({
   status: 'Available'
 });
 
+const createDemoMenuState = (date: string): MenuState => ({
+  date,
+  breakfast: { ...DEMO_WEEKLY_MENU.breakfast },
+  lunch: { ...DEMO_WEEKLY_MENU.lunch },
+  dinner: { ...DEMO_WEEKLY_MENU.dinner },
+  special_notice: 'Demo notice: millet sweet is available at lunch for the presentation day.',
+  is_published: true
+});
+
 const parseItemsArray = (val: any): string[] => {
   if (!val) return [];
   if (Array.isArray(val)) return val.map(s => String(s).trim()).filter(Boolean);
@@ -91,6 +104,7 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [hasCachedData, setHasCachedData] = useState<boolean>(true);
+  const [isDemoMenu, setIsDemoMenu] = useState<boolean>(false);
 
   // Load cached menu data from SQLite for instant offline-first UI rendering
   const loadCachedMenu = async () => {
@@ -100,27 +114,38 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
         setMenuState(cached.payload_json);
         setLastSyncTime(cached.updated_at || null);
         setHasCachedData(true);
+        setIsDemoMenu(false);
       } else {
         const memoryCached = await CacheService.get<MenuState>(`${CACHE_KEYS.MENU}_${selectedDate}`);
         if (memoryCached) {
           setMenuState(memoryCached);
           setHasCachedData(true);
+          setIsDemoMenu(false);
         } else {
-          setHasCachedData(false);
+          const demoDisplay = getDisplayData<MenuState>(null, createDemoMenuState(selectedDate));
+          setMenuState(demoDisplay.data);
+          setHasCachedData(demoDisplay.isDemo);
+          setIsDemoMenu(demoDisplay.isDemo);
         }
       }
     } catch (e) {
       console.warn('Error loading cached menu from SQLite:', e);
+      const demoDisplay = getDisplayData<MenuState>(null, createDemoMenuState(selectedDate));
+      setMenuState(demoDisplay.data);
+      setHasCachedData(demoDisplay.isDemo);
+      setIsDemoMenu(demoDisplay.isDemo);
     }
   };
 
   const fetchMenu = async (dateStr: string) => {
+    perfLogger.start('MenuManagement_fetch');
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
     if (isOffline) {
       setIsOfflineMode(true);
       await loadCachedMenu();
       setLoading(false);
       setRefreshing(false);
+      perfLogger.end('MenuManagement_fetch', { mode: 'offline' });
       return;
     }
 
@@ -173,6 +198,7 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
         setMenuState(freshMenu);
         setIsOfflineMode(false);
         setHasCachedData(true);
+        setIsDemoMenu(false);
         const now = new Date().toISOString();
         setLastSyncTime(now);
 
@@ -183,11 +209,20 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
           meal_type: 'all',
           payload: freshMenu,
         });
+        perfLogger.end('MenuManagement_fetch', { status: 'success' });
+      } else {
+        const demoDisplay = getDisplayData<MenuState>(null, createDemoMenuState(dateStr));
+        setMenuState(demoDisplay.data);
+        setHasCachedData(demoDisplay.isDemo);
+        setIsDemoMenu(demoDisplay.isDemo);
+        setIsOfflineMode(false);
+        perfLogger.end('MenuManagement_fetch', { status: 'demo' });
       }
     } catch (err) {
       console.warn('Error fetching menu from server, falling back to SQLite cache:', err);
       setIsOfflineMode(true);
       await loadCachedMenu();
+      perfLogger.end('MenuManagement_fetch', { status: 'error_fallback' });
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -212,6 +247,11 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
 
     setSaving(true);
     try {
+      if (isDemoMenu) {
+        Alert.alert('Demo Data', 'Sample menu data is display-only. Edit a field or load a real menu before publishing.');
+        return;
+      }
+
       await ApiService.post(`${apiUrl}/menu`, {
         date: selectedDate,
         breakfast: { ...menuState.breakfast, items: parseItemsArray(menuState.breakfast.items) },
@@ -283,6 +323,7 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
         [field]: value
       }
     }));
+    setIsDemoMenu(false);
   };
 
   if (loading) {
@@ -302,7 +343,10 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
     >
       <AnimatedCard style={styles.headerCard} delay={0}>
         <Text style={styles.welcomeText}>Supervisor Control Panel</Text>
-        <Text style={styles.nameText}>Daily Menu Management</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.nameText}>Daily Menu Management</Text>
+          {isDemoMenu && <DemoBadge label="SAMPLE MENU" />}
+        </View>
         <Text style={styles.taglineText}>Create, edit, publish, and manage daily menus for Breakfast, Lunch, & Dinner.</Text>
 
         {isOfflineMode && (
@@ -476,6 +520,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)'
   },
   welcomeText: { fontSize: 12, color: '#64748b', fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   nameText: { fontSize: 24, fontWeight: '800', color: '#edf96b', marginTop: 4, marginBottom: 6 },
   taglineText: { fontSize: 13, color: '#94a3b8', lineHeight: 18 },
   dateCard: { backgroundColor: 'rgba(35, 41, 49, 0.45)', borderRadius: 24, padding: 20, marginBottom: 20, borderWidth: 1.5, borderColor: 'rgba(255, 255, 255, 0.12)' },

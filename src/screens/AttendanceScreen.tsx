@@ -4,11 +4,16 @@ import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import AnimatedCard from '../components/AnimatedCard';
 import AnimatedButton from '../components/AnimatedButton';
+import DemoBadge from '../components/DemoBadge';
+import { SectionErrorBoundary } from '../components/ErrorBoundary';
+import { getDisplayData } from '../config/demoConfig';
+import { DEMO_STUDENT_ATTENDANCE, DEMO_STUDENTS } from '../data/demoData';
 
 const AttendanceScreen: React.FC = () => {
   const { apiUrl, user, isSupervisor } = useAuth();
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<any>(null);
+  const [isDemoData, setIsDemoData] = useState<boolean>(false);
   const [searchRoll, setSearchRoll] = useState('');
   const [searchedRoll, setSearchedRoll] = useState('');
 
@@ -26,14 +31,38 @@ const AttendanceScreen: React.FC = () => {
         url = `${apiUrl}/nfc/attendance/student/${targetRoll.trim().toUpperCase()}`;
       }
       const res = await axios.get(url);
-      setData(res.data);
+      const studentName = user?.name || 'Arun Kumar';
+      const defaultData = {
+        ...DEMO_STUDENT_ATTENDANCE,
+        student_name: isSupervisor ? (DEMO_STUDENTS.find(s => s.roll_number.toLowerCase() === targetRoll.trim().toLowerCase())?.name || targetRoll.trim().toUpperCase()) : studentName,
+        roll_number: isSupervisor ? targetRoll.trim().toUpperCase() : (user?.roll_number || 'STU001'),
+      };
+      const display = getDisplayData(
+        res.data,
+        defaultData,
+        (d) => !!(d && (d.today_status || (Array.isArray(d.history) && d.history.length > 0)))
+      );
+      setData(display.data);
+      setIsDemoData(display.isDemo);
       if (isSupervisor) {
         setSearchedRoll(targetRoll.trim().toUpperCase());
       }
     } catch (err: any) {
-      console.error('Error fetching student attendance:', err);
-      Alert.alert('Search Error', err.response?.data?.error || 'Failed to fetch student attendance.');
-      setData(null);
+      console.warn('Error fetching student attendance, using demo data:', err);
+      const studentName = user?.name || 'Arun Kumar';
+      const matched = isSupervisor ? DEMO_STUDENTS.find(s => s.roll_number.toLowerCase() === targetRoll.trim().toLowerCase()) : null;
+      const defaultData = {
+        ...DEMO_STUDENT_ATTENDANCE,
+        student_name: matched?.name || (isSupervisor ? targetRoll.trim().toUpperCase() : studentName),
+        roll_number: isSupervisor ? targetRoll.trim().toUpperCase() : (user?.roll_number || 'STU001'),
+        department: matched?.department || user?.department || 'CSE'
+      };
+      const display = getDisplayData(null, defaultData);
+      setData(display.data);
+      setIsDemoData(display.isDemo);
+      if (isSupervisor) {
+        setSearchedRoll(targetRoll.trim().toUpperCase());
+      }
     } finally {
       setLoading(false);
     }
@@ -65,7 +94,10 @@ const AttendanceScreen: React.FC = () => {
           <Text style={styles.headerIconText}>⚡</Text>
         </View>
         <View style={styles.headerContent}>
-          <Text style={styles.cardHeaderTitle}>Live Mess Attendance</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={styles.cardHeaderTitle}>Live Mess Attendance</Text>
+            {isDemoData && <DemoBadge text="DEMO" />}
+          </View>
           <Text style={styles.cardHeaderSubtitle}>
             {isSupervisor 
               ? 'Query check-in status and attendance history of hostel students.' 
@@ -82,7 +114,7 @@ const AttendanceScreen: React.FC = () => {
           <View style={styles.searchRow}>
             <TextInput
               style={styles.searchInput}
-              placeholder="e.g. RA1001"
+              placeholder="e.g. STU001 or RA1001"
               placeholderTextColor="#64748b"
               value={searchRoll}
               onChangeText={setSearchRoll}
@@ -114,7 +146,7 @@ const AttendanceScreen: React.FC = () => {
       )}
 
       {data && (
-        <>
+        <SectionErrorBoundary sectionName="Student Attendance Record">
           {/* Stats Grid */}
           <View style={styles.grid}>
             {/* Status Card */}
@@ -125,7 +157,7 @@ const AttendanceScreen: React.FC = () => {
               </Text>
               {data?.entry_time && (
                 <View style={styles.timeBadge}>
-                  <Text style={styles.timeBadgeText}>⏱️ Entry: {data.entry_time} ({data.meal_type?.toUpperCase()})</Text>
+                  <Text style={styles.timeBadgeText}>⏱️ Entry: {data.entry_time} ({(data.meal_type || 'meal').toUpperCase()})</Text>
                 </View>
               )}
             </AnimatedCard>
@@ -147,21 +179,21 @@ const AttendanceScreen: React.FC = () => {
               <Text style={styles.emptyText}>No attendance records found yet.</Text>
             ) : (
               history.map((item: any, idx: number) => (
-                <View key={idx} style={styles.historyRow}>
+                <View key={item.date ? `${item.date}-${idx}` : idx} style={styles.historyRow}>
                   <View>
-                    <Text style={styles.historyDate}>{item.date}</Text>
-                    <Text style={styles.historyMeal}>{item.meal_type?.toUpperCase()}</Text>
+                    <Text style={styles.historyDate}>{item.date || 'Today'}</Text>
+                    <Text style={styles.historyMeal}>{(item.meal_type || 'meal').toUpperCase()}</Text>
                   </View>
-                  <View style={[styles.statusBadge, item.status === 'present' ? styles.presentBadge : styles.absentBadge]}>
-                    <Text style={styles.statusBadgeText}>{item.status?.toUpperCase()}</Text>
+                  <View style={[styles.statusBadge, (item.status || '').toLowerCase() === 'present' ? styles.presentBadge : styles.absentBadge]}>
+                    <Text style={styles.statusBadgeText}>{(item.status || 'ABSENT').toUpperCase()}</Text>
                   </View>
                 </View>
               ))
             )}
           </AnimatedCard>
-        </>
+        </SectionErrorBoundary>
       )}
-      
+
     </ScrollView>
   );
 };
@@ -310,9 +342,8 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
   pctSub: {
-    fontSize: 10,
+    fontSize: 11,
     color: '#64748b',
-    fontWeight: '600',
   },
   historyCard: {
     backgroundColor: 'rgba(35, 41, 49, 0.45)',
@@ -320,7 +351,6 @@ const styles = StyleSheet.create({
     padding: 20,
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.12)',
-    marginBottom: 40,
     ...Platform.select({
       web: {
         backdropFilter: 'blur(20px) saturate(160%)',
@@ -329,18 +359,18 @@ const styles = StyleSheet.create({
     })
   },
   sectionTitle: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '800',
-    color: '#64748b',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    color: '#edf96b',
     marginBottom: 16,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   emptyText: {
     color: '#64748b',
     fontSize: 12,
     textAlign: 'center',
-    marginVertical: 12,
+    paddingVertical: 20,
   },
   historyRow: {
     flexDirection: 'row',
@@ -351,13 +381,13 @@ const styles = StyleSheet.create({
     borderBottomColor: '#1a1f26',
   },
   historyDate: {
-    color: '#ffffff',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
+    color: '#ffffff',
   },
   historyMeal: {
-    color: '#38bdf8',
     fontSize: 10,
+    color: '#64748b',
     fontWeight: '700',
     marginTop: 2,
   },

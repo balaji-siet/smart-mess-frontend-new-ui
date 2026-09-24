@@ -7,7 +7,8 @@ import {
   ActivityIndicator, 
   Alert,
   TextInput,
-  Platform
+  Platform,
+  Switch
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
@@ -21,6 +22,8 @@ import { networkService, NetworkState } from '../services/networkService';
 import { formatSyncTimestamp, getTodayDateString } from '../utils/dateUtils';
 import DatePickerField from '../components/DatePickerField';
 import TimePickerField from '../components/TimePickerField';
+import { perfLogger } from '../services/performanceLogger';
+import { notificationService } from '../services/notificationService';
 
 interface Forecast {
   date: string;
@@ -42,7 +45,7 @@ interface Props {
 }
 
 const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
-  const { apiUrl, logout, user } = useAuth();
+  const { apiUrl, logout, user, token } = useAuth();
   
   const [loading, setLoading] = useState(false);
   const [todayCounts, setTodayCounts] = useState({ breakfast_count: 0, lunch_count: 0, dinner_count: 0 });
@@ -80,6 +83,10 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const [triggering, setTriggering] = useState(false);
   const [notificationLog, setNotificationLog] = useState('');
 
+  // Native Push & Demand Notification State
+  const [demandPushEnabled, setDemandPushEnabled] = useState(true);
+  const [pushRegistered, setPushRegistered] = useState(false);
+
   const loadCachedDashboard = async () => {
     try {
       const cached = await CacheService.get<any>('SUPERVISOR_DASHBOARD_SNAPSHOT');
@@ -96,33 +103,48 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const fetchData = async () => {
+    perfLogger.start('SupervisorDashboard_load');
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
     if (isOffline) {
       setIsOfflineMode(true);
       await loadCachedDashboard();
       setLoading(false);
+      perfLogger.end('SupervisorDashboard_load', { mode: 'offline' });
       return;
     }
 
     setLoading(true);
+    const today = getTodayDateString();
     try {
-      // 1. Fetch Today Attendance (NFC scan counts)
-      const todayRes = await axios.get(`${apiUrl}/attendance/today`);
-      setTodayCounts(todayRes.data);
+      // Execute live queries concurrently
+      const [todayResult, countsResult, forecastResult] = await Promise.allSettled([
+        axios.get(`${apiUrl}/attendance/today`, { timeout: 10000 }),
+        axios.get(`${apiUrl}/reservations/counts`, { params: { date: today }, timeout: 10000 }),
+        axios.get(`${apiUrl}/forecasts`, { timeout: 10000 })
+      ]);
 
-      // 2. Fetch live per-meal reservation counts for Supervisor stat cards
-      const today = getTodayDateString();
-      const countsRes = await axios.get(`${apiUrl}/reservations/counts`, { params: { date: today } });
-      setReservationCounts({
-        breakfast: countsRes.data.breakfast ?? 0,
-        lunch: countsRes.data.lunch ?? 0,
-        dinner: countsRes.data.dinner ?? 0,
-        total: countsRes.data.total ?? 0,
-      });
+      let newTodayCounts = todayCounts;
+      if (todayResult.status === 'fulfilled' && todayResult.value?.data) {
+        newTodayCounts = todayResult.value.data;
+        setTodayCounts(newTodayCounts);
+      }
 
-      // 3. Fetch AI Forecasts
-      const forecastRes = await axios.get(`${apiUrl}/forecasts`);
-      setForecasts(forecastRes.data);
+      let newReservationCounts = reservationCounts;
+      if (countsResult.status === 'fulfilled' && countsResult.value?.data) {
+        newReservationCounts = {
+          breakfast: countsResult.value.data.breakfast ?? 0,
+          lunch: countsResult.value.data.lunch ?? 0,
+          dinner: countsResult.value.data.dinner ?? 0,
+          total: countsResult.value.data.total ?? 0,
+        };
+        setReservationCounts(newReservationCounts);
+      }
+
+      let newForecasts = forecasts;
+      if (forecastResult.status === 'fulfilled' && Array.isArray(forecastResult.value?.data)) {
+        newForecasts = forecastResult.value.data;
+        setForecasts(newForecasts);
+      }
 
       setIsOfflineMode(false);
       const now = new Date().toISOString();
@@ -130,16 +152,19 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
 
       // Cache snapshot
       CacheService.set('SUPERVISOR_DASHBOARD_SNAPSHOT', {
-        todayCounts: todayRes.data,
-        reservationCounts: countsRes.data,
-        forecasts: forecastRes.data,
+        todayCounts: newTodayCounts,
+        reservationCounts: newReservationCounts,
+        forecasts: newForecasts,
         historyData,
         syncTime: now,
       }).catch(() => {});
+
+      perfLogger.end('SupervisorDashboard_load', { mode: 'parallel_success' });
     } catch (err: any) {
       console.warn('Supervisor dashboard fetch failed, loading cache:', err?.message || err);
       setIsOfflineMode(true);
       await loadCachedDashboard();
+      perfLogger.end('SupervisorDashboard_load', { mode: 'cache_fallback' });
     } finally {
       setLoading(false);
     }
@@ -194,10 +219,48 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
+  const dispatchLiveTestPush = async () => {
+    if (!token) return;
+    setTriggering(true);
+    try {
+      const res = await axios.post(
+        `${apiUrl}/notifications/test-supervisor-demand`,
+        {
+          mealType: triggerMeal,
+          targetDate: triggerDate,
+          kind: 'TEST'
+        },
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: 10000
+        }
+      );
+
+      const count = res.data.result?.count ?? 0;
+      const recipients = res.data.result?.recipientCount ?? 0;
+      const msg = `Dispatched native push notification for ${triggerMeal.toUpperCase()}!\nLive Demand: ${count} students.\nSent to ${recipients} supervisor device(s).`;
+      setNotificationLog(msg);
+      Alert.alert('Push Dispatched', `Live demand push sent (${count} students).`);
+    } catch (err: any) {
+      Alert.alert('Push Error', err.response?.data?.error || 'Failed to dispatch push notification.');
+    } finally {
+      setTriggering(false);
+    }
+  };
+
   useEffect(() => {
-    fetchData();
-    fetchHistory();
-  }, []);
+    loadCachedDashboard().then(() => {
+      fetchData();
+      fetchHistory();
+    });
+
+    // Register supervisor push token in background (non-blocking)
+    if (token) {
+      notificationService.registerSupervisorPushTokenAsync(apiUrl, token, 'supervisor')
+        .then(success => setPushRegistered(success))
+        .catch(() => setPushRegistered(false));
+    }
+  }, [token, apiUrl]);
 
 
   useEffect(() => {
@@ -573,13 +636,30 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           keyboardType="phone-pad"
         />
 
-        <AnimatedButton style={styles.triggerBtn} onPress={triggerNotification} disabled={triggering}>
-          {triggering ? (
-            <ActivityIndicator color="#1a1f26" />
-          ) : (
-            <Text style={styles.triggerBtnText}>⚡ Dispatch Cutoff Notification</Text>
-          )}
-        </AnimatedButton>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+          <AnimatedButton 
+            style={[styles.triggerBtn, { flex: 1, backgroundColor: '#38bdf8' }]} 
+            onPress={dispatchLiveTestPush} 
+            disabled={triggering}
+          >
+            {triggering ? (
+              <ActivityIndicator color="#1a1f26" />
+            ) : (
+              <Text style={[styles.triggerBtnText, { color: '#0f172a' }]}>📲 Dispatch Native Push</Text>
+            )}
+          </AnimatedButton>
+          <AnimatedButton 
+            style={[styles.triggerBtn, { flex: 1 }]} 
+            onPress={triggerNotification} 
+            disabled={triggering}
+          >
+            {triggering ? (
+              <ActivityIndicator color="#1a1f26" />
+            ) : (
+              <Text style={styles.triggerBtnText}>⚡ SMS Simulator</Text>
+            )}
+          </AnimatedButton>
+        </View>
 
         {notificationLog ? (
           <View style={styles.logBox}>

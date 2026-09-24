@@ -1,16 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
   View,
-  ScrollView,
+  FlatList,
   ActivityIndicator,
   Platform,
-  RefreshControl
+  RefreshControl,
+  ListRenderItemInfo
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
 import AnimatedCard from '../components/AnimatedCard';
+import DemoBadge from '../components/DemoBadge';
+import { SectionErrorBoundary } from '../components/ErrorBoundary';
+import { getDisplayData } from '../config/demoConfig';
+import { DEMO_LEADERBOARD } from '../data/demoData';
+import CacheService from '../services/CacheService';
+import { perfLogger } from '../services/performanceLogger';
 
 interface LeaderboardItem {
   _id?: string;
@@ -27,16 +34,28 @@ export const LeaderboardScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
+  const [isDemoLeaderboard, setIsDemoLeaderboard] = useState<boolean>(false);
 
   const fetchLeaderboard = async () => {
+    perfLogger.start('Leaderboard_fetch');
     try {
       setLoading(true);
       const res = await ApiService.get(`${apiUrl}/leaderboard`);
-      if (Array.isArray(res.data)) {
-        setLeaderboard(res.data);
-      }
+      const lbDisplay = getDisplayData(
+        res.data,
+        DEMO_LEADERBOARD,
+        (l) => Array.isArray(l) && l.length > 0
+      );
+      setLeaderboard(lbDisplay.data);
+      setIsDemoLeaderboard(lbDisplay.isDemo);
+      CacheService.set('LEADERBOARD_SNAPSHOT_CACHE', lbDisplay.data).catch(() => {});
+      perfLogger.end('Leaderboard_fetch', { count: lbDisplay.data.length, isDemo: lbDisplay.isDemo });
     } catch (err) {
-      console.error('Fetch leaderboard error:', err);
+      console.warn('Fetch leaderboard error, using demo data:', err);
+      const lbDisplay = getDisplayData(null, DEMO_LEADERBOARD);
+      setLeaderboard(lbDisplay.data);
+      setIsDemoLeaderboard(lbDisplay.isDemo);
+      perfLogger.end('Leaderboard_fetch', { mode: 'fallback' });
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -44,7 +63,15 @@ export const LeaderboardScreen: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchLeaderboard();
+    CacheService.get<LeaderboardItem[]>('LEADERBOARD_SNAPSHOT_CACHE').then(cached => {
+      if (cached && Array.isArray(cached) && cached.length > 0) {
+        setLeaderboard(cached);
+        setLoading(false);
+      }
+      fetchLeaderboard();
+    }).catch(() => {
+      fetchLeaderboard();
+    });
   }, []);
 
   const onRefresh = () => {
@@ -52,51 +79,73 @@ export const LeaderboardScreen: React.FC = () => {
     fetchLeaderboard();
   };
 
-  return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#edf96b" />}
-    >
-      <AnimatedCard style={styles.headerCard} delay={50}>
+  const renderHeader = useCallback(() => (
+    <AnimatedCard style={styles.headerCard} delay={50}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text style={styles.badge}>SUSTAINABILITY RECOGNITION</Text>
-        <Text style={styles.title}>🏆 Hostel XP Leaderboard</Text>
-        <Text style={styles.subtitle}>
-          Top student rankings awarded for consistent mess attendance & zero-wastage compliance.
-        </Text>
-      </AnimatedCard>
+        {isDemoLeaderboard && <DemoBadge text="DEMO" />}
+      </View>
+      <Text style={styles.title}>🏆 Hostel XP Leaderboard</Text>
+      <Text style={styles.subtitle}>
+        Top student rankings awarded for consistent mess attendance & zero-wastage compliance.
+      </Text>
+    </AnimatedCard>
+  ), [isDemoLeaderboard]);
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
-      ) : leaderboard.length === 0 ? (
-        <AnimatedCard style={styles.emptyCard} delay={100}>
-          <Text style={styles.emptyText}>No leaderboard entries recorded yet.</Text>
-        </AnimatedCard>
-      ) : (
-        leaderboard.map((item, idx) => {
-          const badge = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
-          const isTop3 = idx < 3;
-          return (
-            <AnimatedCard
-              key={item.roll_number || idx}
-              style={[styles.rankCard, isTop3 ? styles.topRankCard : {}]}
-              delay={Math.min(idx * 40, 300)}
-            >
-              <Text style={styles.rankBadge}>{badge}</Text>
-              <View style={{ flex: 1, marginHorizontal: 12 }}>
-                <Text style={styles.name}>{item.name}</Text>
-                <Text style={styles.metaText}>
-                  {item.roll_number} • {item.department} {item.hostel_block ? `(${item.hostel_block})` : ''}
-                </Text>
-              </View>
-              <View style={styles.pointsBadge}>
-                <Text style={styles.pointsText}>{item.points || 0} XP</Text>
-              </View>
-            </AnimatedCard>
-          );
-        })
-      )}
-    </ScrollView>
+  const renderItem = useCallback(({ item, index }: ListRenderItemInfo<LeaderboardItem>) => {
+    const badge = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `#${index + 1}`;
+    const isTop3 = index < 3;
+    return (
+      <AnimatedCard
+        key={item.roll_number || item._id || `lb-${index}`}
+        style={[styles.rankCard, isTop3 ? styles.topRankCard : {}]}
+        delay={Math.min(index * 30, 250)}
+      >
+        <Text style={styles.rankBadge}>{badge}</Text>
+        <View style={{ flex: 1, marginHorizontal: 12 }}>
+          <Text style={styles.name}>{item.name || 'Student'}</Text>
+          <Text style={styles.metaText}>
+            {item.roll_number || 'N/A'} • {item.department || 'General'} {item.hostel_block ? `(${item.hostel_block})` : ''}
+          </Text>
+        </View>
+        <View style={styles.pointsBadge}>
+          <Text style={styles.pointsText}>{item.points ?? 0} XP</Text>
+        </View>
+      </AnimatedCard>
+    );
+  }, []);
+
+  const renderEmpty = useCallback(() => {
+    if (loading) return null;
+    return (
+      <AnimatedCard style={styles.emptyCard} delay={100}>
+        <Text style={styles.emptyText}>No leaderboard entries recorded yet.</Text>
+      </AnimatedCard>
+    );
+  }, [loading]);
+
+  return (
+    <View style={styles.container}>
+      <SectionErrorBoundary sectionName="Leaderboard Rankings">
+        {loading && leaderboard.length === 0 ? (
+          <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
+        ) : (
+          <FlatList
+            data={leaderboard}
+            keyExtractor={(item, idx) => item.roll_number || item._id || `lb-${idx}`}
+            renderItem={renderItem}
+            ListHeaderComponent={renderHeader}
+            ListEmptyComponent={renderEmpty}
+            contentContainerStyle={styles.content}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#edf96b" />}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
+          />
+        )}
+      </SectionErrorBoundary>
+    </View>
   );
 };
 

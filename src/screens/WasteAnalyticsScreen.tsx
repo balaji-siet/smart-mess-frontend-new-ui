@@ -11,19 +11,33 @@ import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import AnimatedCard from '../components/AnimatedCard';
 import AnimatedButton from '../components/AnimatedButton';
+import DemoBadge from '../components/DemoBadge';
+import { SectionErrorBoundary } from '../components/ErrorBoundary';
+import { getDisplayData } from '../config/demoConfig';
+import { DEMO_WASTE_ANALYTICS } from '../data/demoData';
 
 const WasteAnalyticsScreen: React.FC = () => {
   const { apiUrl } = useAuth();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
+  const [isDemoData, setIsDemoData] = useState<boolean>(false);
 
   const fetchWasteStats = async () => {
     try {
       setLoading(true);
       const res = await axios.get(`${apiUrl}/nfc/waste-analytics`);
-      setData(res.data);
+      const display = getDisplayData(
+        res.data,
+        DEMO_WASTE_ANALYTICS,
+        (d) => !!(d && (d.reserved_count || d.prepared_meals || d.actual_attendance))
+      );
+      setData(display.data);
+      setIsDemoData(display.isDemo);
     } catch (err) {
-      console.error('Error fetching waste analytics:', err);
+      console.warn('Error fetching waste analytics, using demo data:', err);
+      const display = getDisplayData(null, DEMO_WASTE_ANALYTICS);
+      setData(display.data);
+      setIsDemoData(display.isDemo);
     } finally {
       setLoading(false);
     }
@@ -41,19 +55,17 @@ const WasteAnalyticsScreen: React.FC = () => {
     );
   }
 
-  if (!data) {
-    return (
-      <View style={styles.loadingContainer}>
-        <Text style={{ color: '#64748b', fontSize: 14 }}>No waste data available</Text>
-      </View>
-    );
-  }
-
-  const wastePct = data.food_waste_percentage ?? 0;
-  const accuracy = data.attendance_accuracy ?? 0;
-  const missedMeals = data.missed_meals ?? 0;
-  const reservedCount = data.reserved_count ?? 0;
-  const actualAttendance = data.actual_attendance ?? 0;
+  const activeData = data || DEMO_WASTE_ANALYTICS;
+  const safeNumber = (value: any, fallback = 0) => {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : fallback;
+  };
+  const safePct = (value: any) => Math.max(0, Math.min(100, safeNumber(value)));
+  const wastePct = safePct(activeData.food_waste_percentage);
+  const accuracy = safePct(activeData.attendance_accuracy);
+  const missedMeals = safeNumber(activeData.missed_meals);
+  const reservedCount = safeNumber(activeData.reserved_count);
+  const actualAttendance = safeNumber(activeData.actual_attendance);
 
   const renderBar = (label: string, pct: number, color: string, subtitle: string) => (
     <View style={styles.barRow} key={label}>
@@ -62,7 +74,7 @@ const WasteAnalyticsScreen: React.FC = () => {
         <Text style={[styles.barPct, { color }]}>{pct}%</Text>
       </View>
       <View style={styles.barTrack}>
-        <View style={[styles.barFill, { width: `${Math.min(100, pct)}%`, backgroundColor: color }]} />
+        <View style={[styles.barFill, { width: `${safePct(pct)}%`, backgroundColor: color }]} />
       </View>
       <Text style={styles.barSub}>{subtitle}</Text>
     </View>
@@ -73,84 +85,89 @@ const WasteAnalyticsScreen: React.FC = () => {
       
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerSubtitle}>System Intelligence</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={styles.headerSubtitle}>System Intelligence</Text>
+          {isDemoData && <DemoBadge text="DEMO" />}
+        </View>
         <Text style={styles.headerTitle}>Waste Analytics</Text>
       </View>
 
-      {/* Live Metrics Overview Card */}
-      <AnimatedCard style={styles.mapCard} delay={100}>
-        <Text style={styles.mapTitle}>Mess Efficiency — Live Metrics</Text>
-        <Text style={styles.mapSubtitle}>Calculated from today's reservations and attendance records</Text>
+      <SectionErrorBoundary sectionName="Waste Analytics Metrics">
+        {/* Live Metrics Overview Card */}
+        <AnimatedCard style={styles.mapCard} delay={100}>
+          <Text style={styles.mapTitle}>Mess Efficiency — Live Metrics</Text>
+          <Text style={styles.mapSubtitle}>Calculated from today's reservations and attendance records</Text>
 
-        {renderBar('Attendance Accuracy', accuracy, '#2dd4bf', `${actualAttendance} of ${reservedCount} reserved students attended`)}
-        {renderBar('Food Waste Estimate', wastePct, wastePct > 20 ? '#ef4444' : wastePct > 10 ? '#f59e0b' : '#2dd4bf', `${missedMeals} missed meals out of ${reservedCount} reserved`)}
-      </AnimatedCard>
+          {renderBar('Attendance Accuracy', accuracy, '#2dd4bf', `${actualAttendance} of ${reservedCount} reserved students attended`)}
+          {renderBar('Food Waste Estimate', wastePct, wastePct > 20 ? '#ef4444' : wastePct > 10 ? '#f59e0b' : '#2dd4bf', `${missedMeals} missed meals out of ${reservedCount} reserved`)}
+        </AnimatedCard>
 
-      {/* Primary KPI Card */}
-      <AnimatedCard style={[styles.card, styles.kpiCard]} delay={150}>
-        <Text style={styles.kpiLabel}>Food Waste Percentage</Text>
-        <Text style={styles.kpiVal}>{wastePct}%</Text>
-        <View style={styles.formulaBox}>
-          <Text style={styles.formulaText}>
-            Formula: ((Reserved [{reservedCount}] - Actual [{actualAttendance}]) / Reserved [{reservedCount}]) × 100
+        {/* Primary KPI Card */}
+        <AnimatedCard style={[styles.card, styles.kpiCard]} delay={150}>
+          <Text style={styles.kpiLabel}>Food Waste Percentage</Text>
+          <Text style={styles.kpiVal}>{wastePct}%</Text>
+          <View style={styles.formulaBox}>
+            <Text style={styles.formulaText}>
+              Formula: ((Reserved [{reservedCount}] - Actual [{actualAttendance}]) / Reserved [{reservedCount}]) × 100
+            </Text>
+          </View>
+        </AnimatedCard>
+
+        {/* Activity Log vertical list */}
+        <Text style={styles.sectionTitle}>Today's Summary</Text>
+
+        <AnimatedCard style={styles.activityItem} delay={200}>
+          <View style={styles.activityLeft}>
+            <Text style={styles.activityTime}>Breakfast</Text>
+            <View style={styles.activityIndicator} />
+          </View>
+          <View style={styles.activityContent}>
+            <Text style={styles.activityTitle}>Breakfast Audit</Text>
+            <Text style={styles.activityDesc}>Reserved but absent count: {missedMeals}</Text>
+          </View>
+          <View style={[styles.badge, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
+            <Text style={[styles.badgeText, { color: '#38bdf8' }]}>Accuracy: {accuracy}%</Text>
+          </View>
+        </AnimatedCard>
+
+        <AnimatedCard style={styles.activityItem} delay={250}>
+          <View style={styles.activityLeft}>
+            <Text style={styles.activityTime}>Reserved</Text>
+            <View style={styles.activityIndicator} />
+          </View>
+          <View style={styles.activityContent}>
+            <Text style={styles.activityTitle}>Total Reserved</Text>
+            <Text style={styles.activityDesc}>{reservedCount} meals reserved today</Text>
+          </View>
+          <View style={[styles.badge, { backgroundColor: 'rgba(45, 212, 191, 0.15)' }]}>
+            <Text style={[styles.badgeText, { color: '#2dd4bf' }]}>{reservedCount} meals</Text>
+          </View>
+        </AnimatedCard>
+
+        <AnimatedCard style={styles.activityItem} delay={300}>
+          <View style={styles.activityLeft}>
+            <Text style={styles.activityTime}>Attended</Text>
+            <View style={styles.activityIndicator} />
+          </View>
+          <View style={styles.activityContent}>
+            <Text style={styles.activityTitle}>Actual Attendance</Text>
+            <Text style={styles.activityDesc}>{actualAttendance} students scanned into mess today</Text>
+          </View>
+          <View style={[styles.badge, { backgroundColor: 'rgba(237, 249, 107, 0.15)' }]}>
+            <Text style={[styles.badgeText, { color: '#edf96b' }]}>{actualAttendance} scans</Text>
+          </View>
+        </AnimatedCard>
+
+        {/* Advisor section */}
+        <AnimatedCard style={styles.advisoryCard} delay={350}>
+          <Text style={styles.advisoryTitle}>💡 Waste Optimization Tips</Text>
+          <Text style={styles.advisoryText}>
+            - Use the AI demand forecasting tool to seed predictions based on historical weekday trends.{"\n"}
+            - Consider reducing breakfast production margin if waste exceeds 15% consistently.{"\n"}
+            - Students with high no-show ratios can be alerted automatically via notifications.
           </Text>
-        </View>
-      </AnimatedCard>
-
-      {/* Activity Log vertical list */}
-      <Text style={styles.sectionTitle}>Today's Summary</Text>
-
-      <AnimatedCard style={styles.activityItem} delay={200}>
-        <View style={styles.activityLeft}>
-          <Text style={styles.activityTime}>Breakfast</Text>
-          <View style={styles.activityIndicator} />
-        </View>
-        <View style={styles.activityContent}>
-          <Text style={styles.activityTitle}>Breakfast Audit</Text>
-          <Text style={styles.activityDesc}>Reserved but absent count: {missedMeals}</Text>
-        </View>
-        <View style={[styles.badge, { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
-          <Text style={[styles.badgeText, { color: '#38bdf8' }]}>Accuracy: {accuracy}%</Text>
-        </View>
-      </AnimatedCard>
-
-      <AnimatedCard style={styles.activityItem} delay={250}>
-        <View style={styles.activityLeft}>
-          <Text style={styles.activityTime}>Reserved</Text>
-          <View style={styles.activityIndicator} />
-        </View>
-        <View style={styles.activityContent}>
-          <Text style={styles.activityTitle}>Total Reserved</Text>
-          <Text style={styles.activityDesc}>{reservedCount} meals reserved today</Text>
-        </View>
-        <View style={[styles.badge, { backgroundColor: 'rgba(45, 212, 191, 0.15)' }]}>
-          <Text style={[styles.badgeText, { color: '#2dd4bf' }]}>{reservedCount} meals</Text>
-        </View>
-      </AnimatedCard>
-
-      <AnimatedCard style={styles.activityItem} delay={300}>
-        <View style={styles.activityLeft}>
-          <Text style={styles.activityTime}>Attended</Text>
-          <View style={styles.activityIndicator} />
-        </View>
-        <View style={styles.activityContent}>
-          <Text style={styles.activityTitle}>Actual Attendance</Text>
-          <Text style={styles.activityDesc}>{actualAttendance} students scanned into mess today</Text>
-        </View>
-        <View style={[styles.badge, { backgroundColor: 'rgba(237, 249, 107, 0.15)' }]}>
-          <Text style={[styles.badgeText, { color: '#edf96b' }]}>{actualAttendance} scans</Text>
-        </View>
-      </AnimatedCard>
-
-      {/* Advisor section */}
-      <AnimatedCard style={styles.advisoryCard} delay={350}>
-        <Text style={styles.advisoryTitle}>💡 Waste Optimization Tips</Text>
-        <Text style={styles.advisoryText}>
-          - Use the AI demand forecasting tool to seed predictions based on historical weekday trends.{"\n"}
-          - Consider reducing breakfast production margin if waste exceeds 15% consistently.{"\n"}
-          - Students with high no-show ratios can be alerted automatically via notifications.
-        </Text>
-      </AnimatedCard>
+        </AnimatedCard>
+      </SectionErrorBoundary>
       
     </ScrollView>
   );

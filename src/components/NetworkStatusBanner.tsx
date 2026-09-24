@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator, Animated } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
 import { networkService, NetworkState } from '../services/networkService';
 import { offlineSyncService, SyncState } from '../services/offlineSyncService';
 
@@ -52,6 +52,7 @@ export const NetworkStatusBanner: React.FC<Props> = ({ onManualSync }) => {
   // Determine banner mode & details
   const isOffline = networkState === NetworkState.OFFLINE;
   const isServerUnavailable = networkState === NetworkState.SERVER_UNAVAILABLE;
+  const showServerUnavailableBanner = isServerUnavailable && Platform.OS !== 'web';
   const isLocalNetwork = networkState === NetworkState.LOCAL_NETWORK;
   const isSyncing = syncState.status === 'SYNCING' || isRetrying;
   const isPending = syncState.pendingCount > 0;
@@ -89,7 +90,7 @@ export const NetworkStatusBanner: React.FC<Props> = ({ onManualSync }) => {
   }
 
   // 3. Server Unavailable
-  if (isServerUnavailable) {
+  if (showServerUnavailableBanner) {
     return (
       <View style={[styles.banner, styles.serverUnavailBanner]}>
         <View style={styles.row}>
@@ -103,7 +104,7 @@ export const NetworkStatusBanner: React.FC<Props> = ({ onManualSync }) => {
   }
 
   // 4. Sync Error / Failed
-  if (isError && !isOffline && !isServerUnavailable) {
+  if (isError && !isOffline && !showServerUnavailableBanner) {
     return (
       <View style={[styles.banner, styles.errorBanner]}>
         <View style={styles.rowBetween}>

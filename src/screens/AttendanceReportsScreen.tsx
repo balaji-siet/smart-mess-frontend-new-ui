@@ -2,12 +2,17 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, ScrollView, ActivityIndicator, TouchableOpacity, Linking, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
+import DemoBadge from '../components/DemoBadge';
+import { SectionErrorBoundary } from '../components/ErrorBoundary';
+import { getDisplayData } from '../config/demoConfig';
+import { DEMO_REPORTS_DAILY, DEMO_REPORTS_TREND } from '../data/demoData';
 
 const AttendanceReportsScreen: React.FC = () => {
   const { apiUrl } = useAuth();
   const [loading, setLoading] = useState(true);
   const [reportMode, setReportMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [stats, setStats] = useState<any>(null);
+  const [isDemoData, setIsDemoData] = useState<boolean>(false);
 
   const fetchReports = async () => {
     try {
@@ -15,9 +20,34 @@ const AttendanceReportsScreen: React.FC = () => {
       const res = await axios.get(`${apiUrl}/nfc/reports`, {
         params: { mode: reportMode }
       });
-      setStats(res.data);
+      if (reportMode === 'daily') {
+        const display = getDisplayData(
+          res.data,
+          DEMO_REPORTS_DAILY,
+          (d) => !!(d && (d.total_students || d.present_students))
+        );
+        setStats(display.data);
+        setIsDemoData(display.isDemo);
+      } else {
+        const display = getDisplayData(
+          res.data,
+          DEMO_REPORTS_TREND,
+          (list) => Array.isArray(list) && list.length > 0
+        );
+        setStats(display.data);
+        setIsDemoData(display.isDemo);
+      }
     } catch (err) {
-      console.error('Error fetching reports:', err);
+      console.warn('Error fetching reports, using demo data:', err);
+      if (reportMode === 'daily') {
+        const display = getDisplayData(null, DEMO_REPORTS_DAILY);
+        setStats(display.data);
+        setIsDemoData(display.isDemo);
+      } else {
+        const display = getDisplayData(null, DEMO_REPORTS_TREND);
+        setStats(display.data);
+        setIsDemoData(display.isDemo);
+      }
     } finally {
       setLoading(false);
     }
@@ -36,11 +66,16 @@ const AttendanceReportsScreen: React.FC = () => {
     }
   };
 
+  const safeNumber = (value: any, fallback = 0) => {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : fallback;
+  };
+
   // Custom visual representation for trends
   const renderTrendChart = () => {
     if (!stats || !Array.isArray(stats) || stats.length === 0) return null;
     
-    const maxCount = Math.max(...stats.map((s: any) => s.present_count), 5);
+    const maxCount = Math.max(...stats.map((s: any) => safeNumber(s.present_count)), 5);
     const scale = 120 / maxCount;
 
     return (
@@ -48,14 +83,16 @@ const AttendanceReportsScreen: React.FC = () => {
         <Text style={styles.chartTitle}>Historical Trend (Total Scanned Student Attendance)</Text>
         <View style={styles.barsContainer}>
           {stats.slice().reverse().map((item: any, idx: number) => {
-            const height = Math.max(5, item.present_count * scale);
-            const dateParts = item.date.split('-');
-            const dateLabel = `${dateParts[1]}/${dateParts[2]}`; // MM/DD
+            const count = safeNumber(item.present_count);
+            const height = Math.max(5, Math.min(120, count * scale));
+            const dateStr = typeof item.date === 'string' ? item.date : (item.date ? String(item.date) : '2026-09-14');
+            const dateParts = dateStr.split('-');
+            const dateLabel = dateParts.length >= 3 ? `${dateParts[1]}/${dateParts[2]}` : dateStr;
             return (
-              <View key={idx} style={styles.barGroup}>
+              <View key={item.date || idx} style={styles.barGroup}>
                 <View style={[styles.bar, { height }]} />
                 <Text style={styles.barLabel}>{dateLabel}</Text>
-                <Text style={styles.barVal}>{item.present_count}</Text>
+                <Text style={styles.barVal}>{count}</Text>
               </View>
             );
           })}
@@ -67,7 +104,10 @@ const AttendanceReportsScreen: React.FC = () => {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <View style={styles.header}>
-        <Text style={styles.title}>Mess Attendance & Entry Reports</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+          <Text style={styles.title}>Mess Attendance & Entry Reports</Text>
+          {isDemoData && <DemoBadge text="DEMO" />}
+        </View>
         <Text style={styles.subtitle}>View historical trends and export daily/weekly attendance sheets.</Text>
       </View>
 
@@ -86,45 +126,47 @@ const AttendanceReportsScreen: React.FC = () => {
         ))}
       </View>
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#0ea5e9" style={{ marginVertical: 40 }} />
-      ) : (
-        <>
-          {reportMode === 'daily' ? (
-            <View style={styles.grid}>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>TOTAL STUDENTS</Text>
-                <Text style={styles.metricVal}>{stats?.total_students || 0}</Text>
+      <SectionErrorBoundary sectionName="Attendance Reports">
+        {loading ? (
+          <ActivityIndicator size="large" color="#0ea5e9" style={{ marginVertical: 40 }} />
+        ) : (
+          <>
+            {reportMode === 'daily' ? (
+              <View style={styles.grid}>
+                <View style={styles.metricCard}>
+                  <Text style={styles.metricLabel}>TOTAL STUDENTS</Text>
+                  <Text style={styles.metricVal}>{safeNumber(stats?.total_students)}</Text>
+                </View>
+                <View style={[styles.metricCard, { borderLeftColor: '#10b981' }]}>
+                  <Text style={styles.metricLabel}>PRESENT TODAY</Text>
+                  <Text style={[styles.metricVal, { color: '#10b981' }]}>{safeNumber(stats?.present_students)}</Text>
+                </View>
+                <View style={[styles.metricCard, { borderLeftColor: '#ef4444' }]}>
+                  <Text style={styles.metricLabel}>ABSENT TODAY</Text>
+                  <Text style={[styles.metricVal, { color: '#ef4444' }]}>{safeNumber(stats?.absent_students)}</Text>
+                </View>
+                <View style={[styles.metricCard, { borderLeftColor: '#f59e0b' }]}>
+                  <Text style={styles.metricLabel}>ATTENDANCE PERCENTAGE</Text>
+                  <Text style={[styles.metricVal, { color: '#f59e0b' }]}>{Math.max(0, Math.min(100, safeNumber(stats?.attendance_percentage)))}%</Text>
+                </View>
               </View>
-              <View style={[styles.metricCard, { borderLeftColor: '#10b981' }]}>
-                <Text style={styles.metricLabel}>PRESENT TODAY</Text>
-                <Text style={[styles.metricVal, { color: '#10b981' }]}>{stats?.present_students || 0}</Text>
-              </View>
-              <View style={[styles.metricCard, { borderLeftColor: '#ef4444' }]}>
-                <Text style={styles.metricLabel}>ABSENT TODAY</Text>
-                <Text style={[styles.metricVal, { color: '#ef4444' }]}>{stats?.absent_students || 0}</Text>
-              </View>
-              <View style={[styles.metricCard, { borderLeftColor: '#f59e0b' }]}>
-                <Text style={styles.metricLabel}>ATTENDANCE PERCENTAGE</Text>
-                <Text style={[styles.metricVal, { color: '#f59e0b' }]}>{stats?.attendance_percentage || 0}%</Text>
-              </View>
-            </View>
-          ) : (
-            renderTrendChart()
-          )}
+            ) : (
+              renderTrendChart()
+            )}
 
-          {/* Export Action Card */}
-          <View style={styles.exportCard}>
-            <View style={styles.exportInfo}>
-              <Text style={styles.exportTitle}>Download Consolidated Report</Text>
-              <Text style={styles.exportSubtitle}>Generates CSV file including dates, names, roll numbers, and entry times.</Text>
+            {/* Export Action Card */}
+            <View style={styles.exportCard}>
+              <View style={styles.exportInfo}>
+                <Text style={styles.exportTitle}>Download Consolidated Report</Text>
+                <Text style={styles.exportSubtitle}>Generates CSV file including dates, names, roll numbers, and entry times.</Text>
+              </View>
+              <TouchableOpacity style={styles.exportBtn} onPress={handleExport}>
+                <Text style={styles.exportBtnText}>Export CSV</Text>
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity style={styles.exportBtn} onPress={handleExport}>
-              <Text style={styles.exportBtnText}>Export CSV</Text>
-            </TouchableOpacity>
-          </View>
-        </>
-      )}
+          </>
+        )}
+      </SectionErrorBoundary>
     </ScrollView>
   );
 };

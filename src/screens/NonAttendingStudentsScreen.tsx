@@ -1,19 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, ScrollView, ActivityIndicator, TouchableOpacity, Platform } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { StyleSheet, Text, View, FlatList, ActivityIndicator, TouchableOpacity, Platform, ListRenderItemInfo } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 
 import { getTodayDateString } from '../utils/dateUtils';
 import DatePickerField from '../components/DatePickerField';
+import DemoBadge from '../components/DemoBadge';
+import { SectionErrorBoundary } from '../components/ErrorBoundary';
+import { getDisplayData } from '../config/demoConfig';
+import { DEMO_NON_ATTENDING_STUDENTS } from '../data/demoData';
+import { perfLogger } from '../services/performanceLogger';
 
 const NonAttendingStudentsScreen: React.FC = () => {
   const { apiUrl } = useAuth();
   const [loading, setLoading] = useState(true);
   const [students, setStudents] = useState<any[]>([]);
+  const [isDemoData, setIsDemoData] = useState<boolean>(false);
   const [mealType, setMealType] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
   const [simulatedDate, setSimulatedDate] = useState(getTodayDateString());
 
   const fetchNonAttending = async () => {
+    perfLogger.start('NonAttending_fetch');
     try {
       setLoading(true);
       const res = await axios.get(`${apiUrl}/nfc/non-attending`, {
@@ -22,9 +29,23 @@ const NonAttendingStudentsScreen: React.FC = () => {
           date: simulatedDate || undefined
         }
       });
-      setStudents(res.data);
+      const display = getDisplayData(
+        res.data,
+        DEMO_NON_ATTENDING_STUDENTS.map(s => ({ ...s, meal_type: mealType })),
+        (list) => Array.isArray(list) && list.length > 0
+      );
+      setStudents(display.data);
+      setIsDemoData(display.isDemo);
+      perfLogger.end('NonAttending_fetch', { count: display.data.length, isDemo: display.isDemo });
     } catch (err) {
-      console.error('Error fetching non-attending students:', err);
+      console.warn('Error fetching non-attending students, using demo data:', err);
+      const display = getDisplayData(
+        null,
+        DEMO_NON_ATTENDING_STUDENTS.map(s => ({ ...s, meal_type: mealType }))
+      );
+      setStudents(display.data);
+      setIsDemoData(display.isDemo);
+      perfLogger.end('NonAttending_fetch', { mode: 'fallback' });
     } finally {
       setLoading(false);
     }
@@ -36,10 +57,13 @@ const NonAttendingStudentsScreen: React.FC = () => {
     }
   }, [mealType, simulatedDate]);
 
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+  const renderHeader = useCallback(() => (
+    <View>
       <View style={styles.header}>
-        <Text style={styles.title}>No-Show Tracking (Missed Meals)</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+          <Text style={styles.title}>No-Show Tracking (Missed Meals)</Text>
+          {isDemoData && <DemoBadge text="DEMO" />}
+        </View>
         <Text style={styles.subtitle}>List of students who reserved a meal but did not scan entering the mess.</Text>
       </View>
 
@@ -68,41 +92,70 @@ const NonAttendingStudentsScreen: React.FC = () => {
         />
       </View>
 
-      {/* Student List */}
-      {loading ? (
-        <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
-      ) : (
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Absentees with Reservations</Text>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{students.length} Students</Text>
-            </View>
-          </View>
-
-          {students.length === 0 ? (
-            <Text style={styles.emptyText}>Awesome! No no-shows detected for this meal.</Text>
-          ) : (
-            students.map((student, idx) => (
-              <View key={idx} style={styles.studentRow}>
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>{student.student_name[0]}</Text>
-                </View>
-                <View style={styles.studentInfo}>
-                  <Text style={styles.studentName}>{student.student_name}</Text>
-                  <Text style={styles.studentMeta}>
-                    Roll: {student.roll_number} | Dept: {student.department}
-                  </Text>
-                </View>
-                <View style={styles.hostelBadge}>
-                  <Text style={styles.hostelText}>{student.hostel_block || 'Hostel'}</Text>
-                </View>
-              </View>
-            ))
-          )}
+      <View style={[styles.cardHeader, { marginTop: 12, marginBottom: 8 }]}>
+        <Text style={styles.cardTitle}>Absentees with Reservations</Text>
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{students.length} Students</Text>
         </View>
-      )}
-    </ScrollView>
+      </View>
+    </View>
+  ), [isDemoData, mealType, simulatedDate, students.length]);
+
+  const renderItem = useCallback(({ item, index }: ListRenderItemInfo<any>) => {
+    const name = item.student_name || item.name || 'Student';
+    const initial = (name.trim() || 'S')[0]?.toUpperCase() || 'S';
+    const roll = item.roll_number || item.roll || 'N/A';
+    const dept = item.department || 'General';
+    const hostel = item.hostel_block || item.block || 'Hostel';
+
+    return (
+      <View key={item.roll_number || `absent-${index}`} style={styles.studentRow}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{initial}</Text>
+        </View>
+        <View style={styles.studentInfo}>
+          <Text style={styles.studentName}>{name}</Text>
+          <Text style={styles.studentMeta}>
+            Roll: {roll} | Dept: {dept}
+          </Text>
+        </View>
+        <View style={styles.hostelBadge}>
+          <Text style={styles.hostelText}>{hostel}</Text>
+        </View>
+      </View>
+    );
+  }, []);
+
+  const renderEmpty = useCallback(() => {
+    if (loading) return null;
+    return (
+      <Text style={[styles.emptyText, { marginVertical: 20 }]}>
+        Awesome! No no-shows detected for this meal.
+      </Text>
+    );
+  }, [loading]);
+
+  return (
+    <View style={styles.container}>
+      <SectionErrorBoundary sectionName="Non-Attending Students List">
+        {loading && students.length === 0 ? (
+          <ActivityIndicator size="large" color="#edf96b" style={{ marginVertical: 40 }} />
+        ) : (
+          <FlatList
+            data={students}
+            keyExtractor={(item, idx) => item.roll_number || `absent-${idx}`}
+            renderItem={renderItem}
+            ListHeaderComponent={renderHeader}
+            ListEmptyComponent={renderEmpty}
+            contentContainerStyle={styles.contentContainer}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
+          />
+        )}
+      </SectionErrorBoundary>
+    </View>
   );
 };
 

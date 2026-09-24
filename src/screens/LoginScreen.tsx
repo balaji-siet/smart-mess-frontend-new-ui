@@ -17,6 +17,9 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import AnimatedCard from '../components/AnimatedCard';
 import AnimatedButton from '../components/AnimatedButton';
+import ChangePasswordModal from '../components/ChangePasswordModal';
+import DevicePinModal from '../components/DevicePinModal';
+import { checkDeviceCapability } from '../services/deviceSecurityService';
 import { 
   saveRememberedStudent,
   getRememberedStudent,
@@ -32,6 +35,7 @@ import {
 import { normalizeRole } from '../utils/roleUtils';
 import { networkService, NetworkState } from '../services/networkService';
 import { authenticateWithBiometric, checkBiometricAvailability, BiometricStatus } from '../services/biometricAuth';
+import { useFingerprintAuth } from '../hooks/useFingerprintAuth';
 
 type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Login'>;
 
@@ -52,31 +56,25 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [savedSupervisor, setSavedSupervisor] = useState<RememberedAccount | null>(null);
   const [savedLoggingIn, setSavedLoggingIn] = useState(false);
   const [biometricLoggingIn, setBiometricLoggingIn] = useState(false);
-  const [studentFingerprintEnabled, setStudentFingerprintEnabled] = useState(false);
-  const [supervisorFingerprintEnabled, setSupervisorFingerprintEnabled] = useState(false);
   const [enableFingerprint, setEnableFingerprint] = useState(false);
   const [biometricStatus, setBiometricStatus] = useState<BiometricStatus | null>(null);
 
   const selectedRole: RememberedRole = activeTab === 'Student' ? 'student' : 'supervisor';
   const selectedSavedAccount = activeTab === 'Student' ? savedStudent : savedSupervisor;
-  const selectedFingerprintEnabled = activeTab === 'Student' ? studentFingerprintEnabled : supervisorFingerprintEnabled;
   const biometricReady = Boolean(biometricStatus?.available);
+
+  // ─── Centralized Fingerprint Visibility Hook ───
+  const fingerprint = useFingerprintAuth(selectedRole);
 
   const loadSavedAccounts = async () => {
     try {
       const student = await getRememberedStudent();
       const supervisor = await getRememberedSupervisor();
-      const [studentFp, supervisorFp, bioStatus] = await Promise.all([
-        isFingerprintEnabled('student'),
-        isFingerprintEnabled('supervisor'),
-        checkBiometricAvailability(),
-      ]);
+      const bioStatus = await checkBiometricAvailability();
       setSavedStudent(student);
       setSavedSupervisor(supervisor);
-      setStudentFingerprintEnabled(Boolean(student && studentFp));
-      setSupervisorFingerprintEnabled(Boolean(supervisor && supervisorFp));
       setBiometricStatus(bioStatus);
-      setEnableFingerprint(activeTab === 'Student' ? Boolean(student && studentFp) : Boolean(supervisor && supervisorFp));
+      setEnableFingerprint(fingerprint.isEnabled);
     } catch (e) {
       console.error('Failed to load remembered accounts', e);
     }
@@ -84,6 +82,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
   React.useEffect(() => {
     loadSavedAccounts();
+    fingerprint.refresh();
   }, [activeTab]);
   
   // Settings/Server configuration state
@@ -95,6 +94,12 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   // Forgot Password flow state
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [recoveryRoll, setRecoveryRoll] = useState('');
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+
+  // Device PIN fallback state for non-biometric devices
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [pinModalTitle, setPinModalTitle] = useState('Authorize Action');
+  const [pinPendingAction, setPinPendingAction] = useState<(() => void) | null>(null);
 
   const toggleSettings = () => {
     if (showSettings) {
@@ -215,6 +220,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
         }
         await setFingerprintEnabled(expectedRole, enableFingerprint && biometricReady);
         await loadSavedAccounts();
+        await fingerprint.refresh();
       }
     } catch (err: any) {
       Alert.alert('Login Failed', err.message || 'Login failed. Please check your credentials.');
@@ -229,6 +235,22 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
       return;
     }
     await submitLogin(rollNumber, password, activeTab);
+  };
+
+  const executeSavedLogin = async (account: RememberedAccount) => {
+    clearError();
+    setSavedLoggingIn(true);
+    try {
+      const authenticatedUser = await login(account.identifier, account.securePassword);
+      await ensureExpectedRole(authenticatedUser.role, selectedRole);
+    } catch (err: any) {
+      Alert.alert(
+        'Login Failed',
+        err.message || 'Saved account login failed. Please enter credentials manually or forget this account.'
+      );
+    } finally {
+      setSavedLoggingIn(false);
+    }
   };
 
   const handleSavedLogin = async () => {
@@ -249,47 +271,86 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
     if (savedLoggingIn || loading) return;
 
-    clearError();
-    setSavedLoggingIn(true);
-    try {
-      const authenticatedUser = await login(account.identifier, account.securePassword);
-      await ensureExpectedRole(authenticatedUser.role, selectedRole);
-    } catch (err: any) {
+    // Device-Aware Authentication Policy:
+    // CASE A: Biometric hardware supported & enrolled -> Fingerprint ONLY
+    // CASE B: Supported but not enrolled -> Blocked with enrollment requirement
+    // CASE C: Unsupported hardware -> SMART MESS 4-digit PIN
+    const deviceCapability = await checkDeviceCapability();
+    if (deviceCapability === 'biometric_ready') {
+      const biometricOk = await authenticateWithBiometric('Authorize One-Tap Login');
+      if (!biometricOk) {
+        // Biometric cancelled or failed -> stay on Login screen with zero sessions created
+        return;
+      }
+      await executeSavedLogin(account);
+    } else if (deviceCapability === 'biometric_not_enrolled') {
       Alert.alert(
-        'Login Failed',
-        err.message || 'Saved account login failed. Please enter credentials manually or forget this account.'
+        'Fingerprint Required',
+        'Fingerprint authentication is required on this device. Please enroll a fingerprint in your phone settings and try again.'
       );
-    } finally {
-      setSavedLoggingIn(false);
+      return;
+    } else {
+      // CASE C: Non-biometric device -> prompt for SMART MESS 4-digit PIN
+      setPinPendingAction(() => () => executeSavedLogin(account));
+      setPinModalTitle('Enter PIN for One-Tap Login');
+      setShowPinModal(true);
     }
   };
 
-  const handleFingerprintLogin = async () => {
-    if (biometricLoggingIn || savedLoggingIn || loading) return;
-
-    if (!selectedSavedAccount || !selectedFingerprintEnabled || !biometricReady) {
-      Alert.alert('Fingerprint Unavailable', biometricStatus?.reason || 'Fingerprint login is not available for this account.');
-      return;
-    }
-
+  const handleCreateAccountPress = async () => {
     clearError();
-    setBiometricLoggingIn(true);
-    try {
-      const biometricOk = await authenticateWithBiometric();
-      if (!biometricOk) {
-        Alert.alert('Fingerprint Login Cancelled', 'Manual login is still available.');
-        return;
-      }
-
-      const authenticatedUser = await login(selectedSavedAccount.identifier, selectedSavedAccount.securePassword);
-      await ensureExpectedRole(authenticatedUser.role, selectedRole);
-    } catch (err: any) {
+    const deviceCapability = await checkDeviceCapability();
+    if (deviceCapability === 'biometric_ready') {
+      const biometricOk = await authenticateWithBiometric('Authorize Account Creation');
+      if (!biometricOk) return;
+      navigation.navigate('Register');
+    } else if (deviceCapability === 'biometric_not_enrolled') {
       Alert.alert(
-        'Fingerprint Login Failed',
-        err.message || 'Connection to SMART MESS server is required to complete fingerprint login.'
+        'Fingerprint Required',
+        'Fingerprint authentication is required on this device. Please enroll a fingerprint in your phone settings and try again.'
       );
-    } finally {
-      setBiometricLoggingIn(false);
+    } else {
+      setPinPendingAction(() => () => navigation.navigate('Register'));
+      setPinModalTitle('Enter PIN to Create Account');
+      setShowPinModal(true);
+    }
+  };
+
+  const handleForgotPasswordPress = async () => {
+    clearError();
+    const deviceCapability = await checkDeviceCapability();
+    if (deviceCapability === 'biometric_ready') {
+      const biometricOk = await authenticateWithBiometric('Authorize Password Recovery');
+      if (!biometricOk) return;
+      setIsForgotPassword(true);
+    } else if (deviceCapability === 'biometric_not_enrolled') {
+      Alert.alert(
+        'Fingerprint Required',
+        'Fingerprint authentication is required on this device. Please enroll a fingerprint in your phone settings and try again.'
+      );
+    } else {
+      setPinPendingAction(() => () => setIsForgotPassword(true));
+      setPinModalTitle('Enter PIN for Password Recovery');
+      setShowPinModal(true);
+    }
+  };
+
+  const handleChangePasswordPress = async () => {
+    clearError();
+    const deviceCapability = await checkDeviceCapability();
+    if (deviceCapability === 'biometric_ready') {
+      const biometricOk = await authenticateWithBiometric('Authorize Password Change');
+      if (!biometricOk) return;
+      setShowChangePasswordModal(true);
+    } else if (deviceCapability === 'biometric_not_enrolled') {
+      Alert.alert(
+        'Fingerprint Required',
+        'Fingerprint authentication is required on this device. Please enroll a fingerprint in your phone settings and try again.'
+      );
+    } else {
+      setPinPendingAction(() => () => setShowChangePasswordModal(true));
+      setPinModalTitle('Enter PIN for Password Change');
+      setShowPinModal(true);
     }
   };
 
@@ -298,13 +359,12 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     if (activeTab === 'Student') {
       await removeRememberedStudent();
       setSavedStudent(null);
-      setStudentFingerprintEnabled(false);
     } else {
       await removeRememberedSupervisor();
       setSavedSupervisor(null);
-      setSupervisorFingerprintEnabled(false);
     }
     setEnableFingerprint(false);
+    await fingerprint.refresh();
   };
 
   const handleForgotPasswordSubmit = () => {
@@ -579,20 +639,6 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                       </Text>
                     )}
                   </AnimatedButton>
-                  {selectedSavedAccount && selectedFingerprintEnabled && biometricReady && (
-                    <AnimatedButton
-                      style={[styles.fingerprintLoginBtn, biometricLoggingIn ? styles.loginBtnDisabled : {}]}
-                      onPress={handleFingerprintLogin}
-                    >
-                      {biometricLoggingIn ? (
-                        <ActivityIndicator color="#edf96b" />
-                      ) : (
-                        <Text style={styles.fingerprintLoginBtnText}>
-                          🔒 Login with Fingerprint
-                        </Text>
-                      )}
-                    </AnimatedButton>
-                  )}
                 </View>
               )}
 
@@ -652,16 +698,39 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.rememberToggleLabel}>Remember this account securely</Text>
               </AnimatedButton>
 
-              {rememberAccount && biometricReady && (
-                <AnimatedButton
+              {/* Fingerprint Enable Toggle — only when biometric hardware enrolled & remember is on */}
+              {rememberAccount && fingerprint.isSupported && fingerprint.isEnrolled && (
+                <AnimatedButton 
                   style={styles.rememberToggleRow}
-                  onPress={() => setEnableFingerprint(!enableFingerprint)}
+                  onPress={() => {
+                    const next = !enableFingerprint;
+                    setEnableFingerprint(next);
+                    fingerprint.setEnabled(next);
+                  }}
                 >
                   <View style={[styles.checkboxBox, enableFingerprint && styles.checkboxBoxChecked]}>
                     {enableFingerprint && <Text style={styles.checkboxCheckmark}>✓</Text>}
                   </View>
-                  <Text style={styles.rememberToggleLabel}>Enable fingerprint login</Text>
+                  <Text style={styles.rememberToggleLabel}>🔒 Enable Fingerprint Login</Text>
                 </AnimatedButton>
+              )}
+
+              {/* Fingerprint settings status when hardware is present but not enrolled */}
+              {rememberAccount && fingerprint.isSupported && !fingerprint.isEnrolled && (
+                <View style={styles.fingerprintSettingsHint}>
+                  <Text style={styles.fingerprintSettingsHintText}>
+                    🔒 Add a fingerprint in your phone settings to enable fingerprint login.
+                  </Text>
+                </View>
+              )}
+
+              {/* Fingerprint settings status when hardware is not supported */}
+              {rememberAccount && !fingerprint.isSupported && fingerprint.shouldShowSettingsFingerprint && (
+                <View style={styles.fingerprintSettingsHint}>
+                  <Text style={styles.fingerprintSettingsHintText}>
+                    🔒 Fingerprint authentication is not supported on this device.
+                  </Text>
+                </View>
               )}
 
               <AnimatedButton 
@@ -675,24 +744,53 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 )}
               </AnimatedButton>
 
-              {/* Recovery and Sign-Up links */}
+              {/* Vertically Stacked Full-Width Action Buttons */}
               <View style={styles.linksContainer}>
-                <AnimatedButton onPress={() => {
-                  clearError();
-                  setIsForgotPassword(true);
-                }}>
-                  <Text style={styles.actionLinkText}>Forgot Password?</Text>
+                <AnimatedButton 
+                  style={styles.fullWidthActionBtn}
+                  onPress={handleForgotPasswordPress}
+                >
+                  <Text style={styles.actionLinkText}>Forgot Password</Text>
                 </AnimatedButton>
 
-                <AnimatedButton onPress={() => {
-                  clearError();
-                  navigation.navigate('Register');
-                }}>
+                <AnimatedButton 
+                  style={styles.fullWidthActionBtn}
+                  onPress={handleChangePasswordPress}
+                >
+                  <Text style={styles.actionLinkText}>Change Password</Text>
+                </AnimatedButton>
+
+                <AnimatedButton 
+                  style={styles.fullWidthActionBtn}
+                  onPress={handleCreateAccountPress}
+                >
                   <Text style={styles.actionLinkText}>Create Account</Text>
                 </AnimatedButton>
               </View>
             </View>
           )}
+
+          <ChangePasswordModal
+            visible={showChangePasswordModal}
+            onClose={() => setShowChangePasswordModal(false)}
+            defaultIdentifier={rollNumber || (activeTab === 'Student' ? savedStudent?.identifier : savedSupervisor?.identifier) || ''}
+          />
+
+          <DevicePinModal
+            visible={showPinModal}
+            actionTitle={pinModalTitle}
+            accountIdentifier={rollNumber || (activeTab === 'Student' ? savedStudent?.identifier : savedSupervisor?.identifier) || 'global'}
+            onSuccess={() => {
+              if (pinPendingAction) {
+                pinPendingAction();
+                setPinPendingAction(null);
+              }
+            }}
+            onClose={() => {
+              setShowPinModal(false);
+              setPinPendingAction(null);
+            }}
+          />
 
 
 
@@ -1027,19 +1125,63 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
   },
+  // ─── Fingerprint Visibility Styles ───
   fingerprintLoginBtn: {
-    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    backgroundColor: 'rgba(56, 189, 248, 0.15)',
     borderRadius: 14,
     paddingVertical: 12,
+    paddingHorizontal: 16,
     alignItems: 'center',
-    marginTop: 10,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#edf96b',
+    borderColor: 'rgba(56, 189, 248, 0.3)',
+  },
+  fingerprintBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fingerprintIcon: {
+    fontSize: 16,
   },
   fingerprintLoginBtnText: {
-    color: '#edf96b',
+    color: '#38bdf8',
     fontSize: 13,
     fontWeight: '800',
+  },
+  fingerprintStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    marginBottom: 8,
+    gap: 6,
+  },
+  fingerprintStatusIcon: {
+    fontSize: 14,
+    opacity: 0.5,
+  },
+  fingerprintStatusText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '600',
+    flex: 1,
+  },
+  fingerprintDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 6,
+  },
+  fingerprintSettingsHint: {
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    marginBottom: 4,
+  },
+  fingerprintSettingsHintText: {
+    color: '#64748b',
+    fontSize: 11,
+    fontWeight: '600',
+    lineHeight: 15,
   },
   orDividerContainer: {
     flexDirection: 'row',
@@ -1138,15 +1280,25 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   linksContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 18,
-    paddingHorizontal: 4,
+    width: '100%',
+    marginTop: 14,
+    gap: 10,
+  },
+  fullWidthActionBtn: {
+    width: '100%',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.25)',
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actionLinkText: {
     color: '#38bdf8',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '800',
+    letterSpacing: 0.3,
   },
   featuresTitle: {
     fontSize: 12,

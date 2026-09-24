@@ -23,6 +23,10 @@ import { saveReservationCache, getReservationCache } from '../repositories/reser
 import { saveMealSettingsCache, getMealSettingsCacheByDate } from '../repositories/mealSettingsCacheRepository';
 import { formatDisplayTime, formatSyncTimestamp, getTodayDateString, getTomorrowDateString, formatDisplayDate } from '../utils/dateUtils';
 import { ensureReservationDeviceToken, getDeviceTokenHeader, getReservationAuthRequirement, getReservationBindingErrorMessage, MEAL_PASSWORD_HEADER, verifyFingerprintForReservation } from '../services/reservationDeviceBinding';
+import { perfLogger } from '../services/performanceLogger';
+import { notificationService } from '../services/notificationService';
+import { RouteProp, useRoute } from '@react-navigation/native';
+import { RootStackParamList } from '../navigation/AppNavigator';
 
 type MealStatus = 'CONFIRMED' | 'NOT_RESERVED' | 'PENDING_SYNC' | 'CANCELLATION_PENDING' | 'SYNC_FAILED';
 type Meal = 'breakfast' | 'lunch' | 'dinner';
@@ -49,9 +53,13 @@ interface WindowDetail {
 
 const ReservationScreen: React.FC = () => {
   const { apiUrl, user } = useAuth();
+  const route = useRoute<RouteProp<RootStackParamList, 'Reservation'>>();
   
-  const [activeTab, setActiveTab] = useState<'today' | 'tomorrow'>('today');
+  const initialTab = (route.params?.targetDate && route.params.targetDate === getTomorrowDateString()) ? 'tomorrow' : 'today';
+  const [activeTab, setActiveTab] = useState<'today' | 'tomorrow'>(initialTab);
+  const [highlightMeal, setHighlightMeal] = useState<string | null>(route.params?.targetMeal || null);
   const [loading, setLoading] = useState(false);
+  const [refreshingServer, setRefreshingServer] = useState(false);
   const [saving, setSaving] = useState(false);
   const [serverTime, setServerTime] = useState<string>('');
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
@@ -119,26 +127,35 @@ const ReservationScreen: React.FC = () => {
     resolver?.(password);
   };
 
-  // Fetch reservations for the selected date
+  // Fetch reservations for the selected date with Cache-First + Stale-While-Revalidate
   const fetchReservations = async () => {
-    setLoading(true);
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+
+    // 1. Cache-First: Always render cached SQLite reservation & window state immediately (<20ms)
+    const cacheStart = Date.now();
+    await loadCachedReservations();
+    perfLogger.record('PERF_RESERVATION_LOAD', Date.now() - cacheStart, { phase: 'cache_render' });
 
     if (isOffline) {
       setIsOfflineMode(true);
-      await loadCachedReservations();
       setLoading(false);
       return;
     }
 
+    // 2. Background Revalidation: Fetch fresh data without blanking the screen
+    setRefreshingServer(true);
+    const netStart = Date.now();
     try {
       const response = await axios.get(`${apiUrl}/reservations/today`, {
         params: {
           date: targetDate,
           bypass: devBypass ? 'true' : 'false'
-        }
+        },
+        timeout: 8000
       });
       
+      perfLogger.record('PERF_RESERVATION_LOAD', Date.now() - netStart, { phase: 'server_revalidate' });
+
       const res = response.data.reservations;
       setReservations(res);
       setWindows(response.data.windows);
@@ -156,7 +173,7 @@ const ReservationScreen: React.FC = () => {
         dinner: res.dinner ? 'CONFIRMED' : 'NOT_RESERVED',
       });
 
-      // Save to SQLite Cache
+      // Save fresh data to SQLite Cache
       if (user?.roll_number) {
         saveReservationCache({
           id: `res_${user.roll_number}_${targetDate}`,
@@ -172,14 +189,21 @@ const ReservationScreen: React.FC = () => {
             settings_date: targetDate,
             payload: { schedule: response.data.settings, windowDetails: response.data.windowDetails },
           }).catch(() => {});
+
+          // Refresh student native meal reminders for this date
+          notificationService.scheduleStudentMealReminders(
+            { date: targetDate, ...response.data.settings },
+            res,
+            30
+          ).catch((e) => console.warn('[Reservation] Reminder scheduling error:', e));
         }
       }
     } catch (err: any) {
-      console.warn('Network fetch reservations failed, reading SQLite cache:', err?.message || err);
+      console.warn('Network fetch reservations failed, retained SQLite cache:', err?.message || err);
       setIsOfflineMode(true);
-      await loadCachedReservations();
     } finally {
       setLoading(false);
+      setRefreshingServer(false);
     }
   };
 
@@ -430,6 +454,7 @@ if (isOffline) {
       return;
     }
 
+    const actionStart = Date.now();
     try {
       const deviceToken = await ensureReservationDeviceToken(apiUrl, user?.roll_number);
       const headers: Record<string, string> = { 'X-SmartMess-Device-Token': deviceToken };
@@ -441,11 +466,51 @@ if (isOffline) {
         breakfast: reservations.breakfast,
         lunch: reservations.lunch,
         dinner: reservations.dinner
-      }, { headers });
+      }, { headers, timeout: 10000 });
 
-      setCounts(response.data.attendance);
+      perfLogger.record(anyReservedForAction ? 'PERF_RESERVE_ACTION' : 'PERF_CANCEL_ACTION', Date.now() - actionStart);
+
+      const savedRes = response.data.reservation || {
+        breakfast: reservations.breakfast,
+        lunch: reservations.lunch,
+        dinner: reservations.dinner
+      };
+      setReservations({
+        breakfast: Boolean(savedRes.breakfast),
+        lunch: Boolean(savedRes.lunch),
+        dinner: Boolean(savedRes.dinner)
+      });
+      setMealStatuses({
+        breakfast: savedRes.breakfast ? 'CONFIRMED' : 'NOT_RESERVED',
+        lunch: savedRes.lunch ? 'CONFIRMED' : 'NOT_RESERVED',
+        dinner: savedRes.dinner ? 'CONFIRMED' : 'NOT_RESERVED',
+      });
+
+      if (user?.roll_number) {
+        saveReservationCache({
+          id: `res_${user.roll_number}_${targetDate}`,
+          roll_number: user.roll_number,
+          reservation_date: targetDate,
+          meal_type: 'all',
+          status: 'CONFIRMED',
+          payload: { reservations: savedRes, windows, settings: scheduleData, windowDetails },
+        }).catch(() => {});
+      }
+
+      // CRITICAL RULE: For each meal:
+      // If reserved -> cancel reminder immediately
+      // If cancelled -> re-schedule if cutoff is in future
+      const mealsToCheck: Array<'breakfast' | 'lunch' | 'dinner'> = ['breakfast', 'lunch', 'dinner'];
+      for (const m of mealsToCheck) {
+        if (savedRes[m]) {
+          notificationService.onMealReserved(targetDate, m).catch(() => {});
+        } else if (scheduleData) {
+          notificationService.onMealReservationCancelled(targetDate, m, { ...scheduleData, date: targetDate }).catch(() => {});
+        }
+      }
+
+      setCounts(response.data.attendance || null);
       Alert.alert('Success', 'Your reservations have been saved.');
-      fetchReservations();
     } catch (err: any) {
       const errorMsg = getReservationBindingErrorMessage(err) || 'Failed to submit reservations.';
       Alert.alert('Reservation Denied', errorMsg);
