@@ -6,10 +6,10 @@ import {
   ScrollView, 
   TouchableOpacity, 
   Alert,
-  ActivityIndicator,
   Platform,
   RefreshControl
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
@@ -23,6 +23,7 @@ import { networkService, NetworkState } from '../services/networkService';
 import { offlineSyncService } from '../services/offlineSyncService';
 import { formatSyncTimestamp } from '../utils/dateUtils';
 import { normalizeRole } from '../utils/roleUtils';
+import { formatCutoffDisplay, MealWindowInfo } from '../utils/scheduleUtils';
 import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
 import { PillButton } from '../components/ui/PillButton';
 import { StatusPill, StatusPillType } from '../components/ui/StatusPill';
@@ -51,6 +52,18 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     breakfast: false,
     lunch: false,
     dinner: false,
+  });
+
+  const [windows, setWindows] = useState<Record<MealType, boolean>>({
+    breakfast: false,
+    lunch: false,
+    dinner: false,
+  });
+
+  const [windowDetails, setWindowDetails] = useState<Record<MealType, MealWindowInfo>>({
+    breakfast: {},
+    lunch: {},
+    dinner: {},
   });
 
   const [mealStatuses, setMealStatuses] = useState<Record<MealType, 'CONFIRMED' | 'NOT_RESERVED' | 'PENDING_SYNC' | 'CANCELLATION_PENDING' | 'SYNCING' | 'SYNC_FAILED'>>({
@@ -94,19 +107,31 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
         setLastSyncTime(cachedProf.updated_at || null);
       }
 
-      // 2. Reservations
+      // 2. Reservations & Windows
       const cachedRes = await getReservationCache(user.roll_number, todayStr);
       const pending = await getPendingOperations();
       const currentRes = { breakfast: false, lunch: false, dinner: false };
       const currentStatuses = { ...mealStatuses };
 
       if (cachedRes?.payload_json) {
-        currentRes.breakfast = Boolean(cachedRes.payload_json.breakfast);
-        currentRes.lunch = Boolean(cachedRes.payload_json.lunch);
-        currentRes.dinner = Boolean(cachedRes.payload_json.dinner);
-        currentStatuses.breakfast = currentRes.breakfast ? 'CONFIRMED' : 'NOT_RESERVED';
-        currentStatuses.lunch = currentRes.lunch ? 'CONFIRMED' : 'NOT_RESERVED';
-        currentStatuses.dinner = currentRes.dinner ? 'CONFIRMED' : 'NOT_RESERVED';
+        const payload = cachedRes.payload_json;
+        const resData = payload.reservations || (payload.breakfast !== undefined ? payload : null);
+        if (resData) {
+          currentRes.breakfast = Boolean(resData.breakfast);
+          currentRes.lunch = Boolean(resData.lunch);
+          currentRes.dinner = Boolean(resData.dinner);
+          currentStatuses.breakfast = currentRes.breakfast ? 'CONFIRMED' : 'NOT_RESERVED';
+          currentStatuses.lunch = currentRes.lunch ? 'CONFIRMED' : 'NOT_RESERVED';
+          currentStatuses.dinner = currentRes.dinner ? 'CONFIRMED' : 'NOT_RESERVED';
+        }
+        if (payload.windows) {
+          setWindows(payload.windows);
+        }
+        if (payload.windowDetails) {
+          setWindowDetails(payload.windowDetails);
+        } else if (payload.settings) {
+          setWindowDetails(payload.settings);
+        }
       }
 
       // Overlay pending operations
@@ -173,7 +198,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
         }
       }
 
-      // 2. Fetch Today's Reservations
+      // 2. Fetch Today's Reservations & Authoritative Window Details
       const resResponse = await axios.get(`${apiUrl}/reservations/today`, {
         params: { date: todayStr }
       });
@@ -192,6 +217,16 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           lunch: newRes.lunch ? 'CONFIRMED' : 'NOT_RESERVED',
           dinner: newRes.dinner ? 'CONFIRMED' : 'NOT_RESERVED',
         };
+
+        if (resResponse.data?.windows) {
+          setWindows(resResponse.data.windows);
+        }
+
+        if (resResponse.data?.windowDetails) {
+          setWindowDetails(resResponse.data.windowDetails);
+        } else if (resResponse.data?.settings) {
+          setWindowDetails(resResponse.data.settings);
+        }
 
         // Overlay any local pending operations
         const pending = await getPendingOperations();
@@ -218,7 +253,12 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             reservation_date: todayStr,
             meal_type: 'all',
             status: 'CONFIRMED',
-            payload: newRes,
+            payload: {
+              reservations: newRes,
+              windows: resResponse.data.windows || windows,
+              windowDetails: resResponse.data.windowDetails,
+              settings: resResponse.data.settings,
+            },
           }).catch(() => {});
         }
       }
@@ -265,11 +305,22 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchDashboardData();
+    }, [apiUrl, user?.roll_number])
+  );
+
   useEffect(() => {
     fetchDashboardData();
+    const interval = setInterval(() => {
+      fetchDashboardData();
+    }, 30000); // 30s auto-refresh for dynamic window flip
+
     const unsubscribeNet = networkService.on('change', () => fetchDashboardData());
     const unsubscribeSync = offlineSyncService.on('stateChange', () => fetchDashboardData());
     return () => {
+      clearInterval(interval);
       networkService.off('change', fetchDashboardData);
       offlineSyncService.off('stateChange', fetchDashboardData);
     };
@@ -285,6 +336,15 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     const isReserved = reservations[selectedMeal];
     const newReserved = !isReserved;
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+
+    // Guard: If trying to reserve when window is closed
+    if (newReserved && !windows[selectedMeal] && !isOffline) {
+      Alert.alert(
+        'Reservation Window Closed',
+        `The reservation window for ${selectedMeal.toUpperCase()} is currently closed according to the mess schedule.`
+      );
+      return;
+    }
 
     setActionLoading(true);
 
@@ -319,7 +379,11 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             reservation_date: todayStr,
             meal_type: selectedMeal,
             status: newReserved ? 'PENDING_SYNC' : 'CANCELLATION_PENDING',
-            payload: updatedRes,
+            payload: {
+              reservations: updatedRes,
+              windows,
+              windowDetails,
+            },
           });
         }
 
@@ -335,7 +399,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
       return;
     }
 
-    // Online mode: direct backend call
+    // Online mode: direct authoritative backend call
     try {
       const payload = {
         date: todayStr,
@@ -344,7 +408,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
         dinner: selectedMeal === 'dinner' ? newReserved : reservations.dinner,
       };
 
-      await axios.post(`${apiUrl}/reservations/today`, payload);
+      await axios.post(`${apiUrl}/reservations`, payload);
 
       const updatedRes = { ...reservations, [selectedMeal]: newReserved };
       setReservations(updatedRes);
@@ -357,6 +421,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
         'Success',
         `${selectedMeal.toUpperCase()} ${newReserved ? 'reserved successfully!' : 'cancelled successfully.'}`
       );
+      fetchDashboardData();
     } catch (err: any) {
       const errMsg = err.response?.data?.error || err.message || 'Failed to update reservation';
       Alert.alert('Reservation Notice', errMsg);
@@ -385,6 +450,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   const currentMealInfo = menuData[selectedMeal];
   const currentStatusInfo = getStatusPillInfo(mealStatuses[selectedMeal]);
+  const isSelectedMealOpen = windows[selectedMeal];
 
   return (
     <View style={styles.screenWrapper}>
@@ -456,25 +522,25 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           )}
 
-          {/* MEAL SELECTOR: THREE HORIZONTALLY ARRANGED PILLS */}
+          {/* MEAL SELECTOR: THREE HORIZONTALLY ARRANGED PILLS WITH DYNAMIC STATUS */}
           <View style={styles.mealSelectorRow}>
             <MealPill
               label="Breakfast"
-              status={reservations.breakfast ? 'Reserved' : 'Open'}
+              status={reservations.breakfast ? 'Reserved' : (windows.breakfast ? 'Open' : 'Closed')}
               isSelected={selectedMeal === 'breakfast'}
               onPress={() => setSelectedMeal('breakfast')}
               style={{ flex: 1, marginRight: spacing.xs }}
             />
             <MealPill
               label="Lunch"
-              status={reservations.lunch ? 'Reserved' : 'Open'}
+              status={reservations.lunch ? 'Reserved' : (windows.lunch ? 'Open' : 'Closed')}
               isSelected={selectedMeal === 'lunch'}
               onPress={() => setSelectedMeal('lunch')}
               style={{ flex: 1, marginRight: spacing.xs }}
             />
             <MealPill
               label="Dinner"
-              status={reservations.dinner ? 'Reserved' : 'Open'}
+              status={reservations.dinner ? 'Reserved' : (windows.dinner ? 'Open' : 'Closed')}
               isSelected={selectedMeal === 'dinner'}
               onPress={() => setSelectedMeal('dinner')}
               style={{ flex: 1 }}
@@ -531,7 +597,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             ))}
           </View>
 
-          {/* Timings Meta Box */}
+          {/* Timings Meta Box (Dynamic Cutoff from Supervisor Schedule) */}
           <View style={styles.timingsMetaBox}>
             <View style={styles.timingItem}>
               <Text style={styles.timingLabel}>Serving Time</Text>
@@ -540,7 +606,9 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.timingDivider} />
             <View style={styles.timingItem}>
               <Text style={styles.timingLabel}>Cutoff Time</Text>
-              <Text style={styles.timingValue}>{currentMealInfo.cutoffTime}</Text>
+              <Text style={styles.timingValue}>
+                {formatCutoffDisplay(windowDetails[selectedMeal], todayStr) || currentMealInfo.cutoffTime}
+              </Text>
             </View>
           </View>
 
@@ -555,7 +623,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 loading={actionLoading}
                 style={{ flex: 1 }}
               />
-            ) : (
+            ) : isSelectedMealOpen || isOfflineData ? (
               <PillButton
                 label={`Reserve ${selectedMeal.charAt(0).toUpperCase() + selectedMeal.slice(1)}`}
                 onPress={handleToggleMealReservation}
@@ -563,6 +631,17 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 size="lg"
                 loading={actionLoading}
                 style={{ flex: 1 }}
+              />
+            ) : (
+              <PillButton
+                label="Window Closed"
+                onPress={() => Alert.alert(
+                  'Cutoff Passed',
+                  `Reservation window for ${selectedMeal.toUpperCase()} is currently closed.`
+                )}
+                variant="dark"
+                size="lg"
+                style={{ flex: 1, opacity: 0.6 }}
               />
             )}
           </View>
@@ -595,7 +674,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 styles.bottomResValue, 
                 reservations[selectedMeal] ? styles.statusConfirmedText : styles.statusOpenText
               ]}>
-                {reservations[selectedMeal] ? 'Confirmed' : 'Not Reserved'}
+                {reservations[selectedMeal] ? 'Confirmed' : (isSelectedMealOpen ? 'Window Open' : 'Closed')}
               </Text>
             </View>
           </View>

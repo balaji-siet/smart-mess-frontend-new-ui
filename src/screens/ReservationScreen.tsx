@@ -8,8 +8,10 @@ import {
   ScrollView, 
   Alert,
   Platform,
-  TouchableOpacity
+  TouchableOpacity,
+  RefreshControl
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import { networkService, NetworkState } from '../services/networkService';
@@ -17,10 +19,10 @@ import { offlineSyncService } from '../services/offlineSyncService';
 import { addOperation, getPendingOperations } from '../services/offlineOperationRepository';
 import { saveReservationCache, getReservationCache } from '../repositories/reservationCacheRepository';
 import { formatSyncTimestamp } from '../utils/dateUtils';
+import { formatWindowSchedule, MealWindowInfo } from '../utils/scheduleUtils';
 import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
 import { PillButton } from '../components/ui/PillButton';
 import { StatusPill, StatusPillType } from '../components/ui/StatusPill';
-import { Icon } from '../components/ui/Icon';
 
 type MealStatus = 'CONFIRMED' | 'NOT_RESERVED' | 'PENDING_SYNC' | 'CANCELLATION_PENDING' | 'SYNC_FAILED';
 
@@ -29,6 +31,7 @@ export const ReservationScreen: React.FC = () => {
   
   const [activeTab, setActiveTab] = useState<'today' | 'tomorrow'>('today');
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [serverTime, setServerTime] = useState<string>('');
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
@@ -48,12 +51,16 @@ export const ReservationScreen: React.FC = () => {
     lunch: false,
     dinner: false
   });
+  const [windowDetails, setWindowDetails] = useState<Record<'breakfast' | 'lunch' | 'dinner', MealWindowInfo>>({
+    breakfast: {},
+    lunch: {},
+    dinner: {}
+  });
   const [mealStatuses, setMealStatuses] = useState<{ breakfast: MealStatus; lunch: MealStatus; dinner: MealStatus }>({
     breakfast: 'NOT_RESERVED',
     lunch: 'NOT_RESERVED',
     dinner: 'NOT_RESERVED'
   });
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   // Helper to format date strings for the backend
   const getDateString = (type: 'today' | 'tomorrow') => {
@@ -70,14 +77,14 @@ export const ReservationScreen: React.FC = () => {
 
   const targetDate = getDateString(activeTab);
 
-  const fetchReservations = async () => {
-    setLoading(true);
+  const fetchReservations = async (silent = false) => {
+    if (!silent) setLoading(true);
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
 
     if (isOffline) {
       setIsOfflineMode(true);
       await loadCachedReservations();
-      setLoading(false);
+      if (!silent) setLoading(false);
       return;
     }
 
@@ -91,7 +98,12 @@ export const ReservationScreen: React.FC = () => {
       
       const res = response.data.reservations;
       setReservations(res);
-      setWindows(response.data.windows);
+      setWindows(response.data.windows || { breakfast: false, lunch: false, dinner: false });
+      if (response.data.windowDetails) {
+        setWindowDetails(response.data.windowDetails);
+      } else if (response.data.settings) {
+        setWindowDetails(response.data.settings);
+      }
       setServerTime(response.data.serverTime);
       setIsOfflineMode(false);
       const now = new Date().toISOString();
@@ -103,7 +115,7 @@ export const ReservationScreen: React.FC = () => {
         dinner: res.dinner ? 'CONFIRMED' : 'NOT_RESERVED',
       });
 
-      // Save to SQLite Cache
+      // Save to SQLite Cache with full window & settings metadata
       if (user?.roll_number) {
         saveReservationCache({
           id: `res_${user.roll_number}_${targetDate}`,
@@ -111,7 +123,12 @@ export const ReservationScreen: React.FC = () => {
           reservation_date: targetDate,
           meal_type: 'all',
           status: 'CONFIRMED',
-          payload: { reservations: res, windows: response.data.windows },
+          payload: {
+            reservations: res,
+            windows: response.data.windows,
+            windowDetails: response.data.windowDetails,
+            settings: response.data.settings
+          },
         }).catch(() => {});
       }
     } catch (err: any) {
@@ -119,7 +136,7 @@ export const ReservationScreen: React.FC = () => {
       setIsOfflineMode(true);
       await loadCachedReservations();
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -129,14 +146,17 @@ export const ReservationScreen: React.FC = () => {
       const cached = await getReservationCache(user.roll_number, targetDate);
       if (cached && cached.payload_json) {
         const payload = cached.payload_json;
-        if (payload.reservations) setReservations(payload.reservations);
+        const resData = payload.reservations || (payload.breakfast !== undefined ? payload : null);
+        if (resData) setReservations(resData);
         if (payload.windows) setWindows(payload.windows);
+        if (payload.windowDetails) setWindowDetails(payload.windowDetails);
+        else if (payload.settings) setWindowDetails(payload.settings);
         setLastSyncTime(cached.updated_at || null);
 
         setMealStatuses({
-          breakfast: payload.reservations?.breakfast ? 'CONFIRMED' : 'NOT_RESERVED',
-          lunch: payload.reservations?.lunch ? 'CONFIRMED' : 'NOT_RESERVED',
-          dinner: payload.reservations?.dinner ? 'CONFIRMED' : 'NOT_RESERVED',
+          breakfast: resData?.breakfast ? 'CONFIRMED' : 'NOT_RESERVED',
+          lunch: resData?.lunch ? 'CONFIRMED' : 'NOT_RESERVED',
+          dinner: resData?.dinner ? 'CONFIRMED' : 'NOT_RESERVED',
         });
       }
 
@@ -173,15 +193,33 @@ export const ReservationScreen: React.FC = () => {
     }
   };
 
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchReservations(false);
+    }, [activeTab, devBypass, apiUrl])
+  );
+
   useEffect(() => {
-    fetchReservations();
-    const unsubscribeNet = networkService.on('change', () => fetchReservations());
-    const unsubscribeSync = offlineSyncService.on('stateChange', () => fetchReservations());
+    fetchReservations(true);
+    // Interval check every 30s to flip window status dynamically as time changes
+    const interval = setInterval(() => {
+      fetchReservations(true);
+    }, 30000);
+
+    const unsubscribeNet = networkService.on('change', () => fetchReservations(true));
+    const unsubscribeSync = offlineSyncService.on('stateChange', () => fetchReservations(true));
     return () => {
+      clearInterval(interval);
       networkService.off('change', fetchReservations);
       offlineSyncService.off('stateChange', fetchReservations);
     };
   }, [activeTab, devBypass]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchReservations(true);
+    setRefreshing(false);
+  };
 
   const handleToggle = (meal: 'breakfast' | 'lunch' | 'dinner') => {
     setReservations(prev => ({
@@ -192,7 +230,6 @@ export const ReservationScreen: React.FC = () => {
 
   const handleSaveReservations = async () => {
     setSaving(true);
-    setStatusMessage(null);
 
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
     const studentRoll = user?.roll_number || 'UNKNOWN';
@@ -271,7 +308,7 @@ export const ReservationScreen: React.FC = () => {
       }, { headers });
 
       Alert.alert('Success', 'Your reservations have been saved.');
-      fetchReservations();
+      fetchReservations(false);
     } catch (err: any) {
       const errorMsg = err.response?.data?.error || 'Failed to submit reservations.';
       Alert.alert('Reservation Denied', errorMsg);
@@ -360,6 +397,13 @@ export const ReservationScreen: React.FC = () => {
         style={styles.container}
         contentContainerStyle={styles.contentContainer}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accentYellow}
+          />
+        }
       >
         {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
         <View style={styles.topSection}>
@@ -412,9 +456,24 @@ export const ReservationScreen: React.FC = () => {
             </View>
           ) : (
             <>
-              {renderMealCard('breakfast', 'Breakfast', 'Opens previous day 6:00 PM – 10:00 PM', '🍳')}
-              {renderMealCard('lunch', 'Lunch', 'Opens same day 6:00 AM – 10:00 AM', '🍛')}
-              {renderMealCard('dinner', 'Dinner', 'Opens same day 12:00 PM – 4:00 PM', '🍲')}
+              {renderMealCard(
+                'breakfast',
+                'Breakfast',
+                formatWindowSchedule(windowDetails.breakfast, targetDate, 'breakfast'),
+                '🍳'
+              )}
+              {renderMealCard(
+                'lunch',
+                'Lunch',
+                formatWindowSchedule(windowDetails.lunch, targetDate, 'lunch'),
+                '🍛'
+              )}
+              {renderMealCard(
+                'dinner',
+                'Dinner',
+                formatWindowSchedule(windowDetails.dinner, targetDate, 'dinner'),
+                '🍲'
+              )}
             </>
           )}
         </View>
