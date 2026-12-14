@@ -15,7 +15,11 @@ import { useAuth } from '../context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassBackground } from '../components/GlassBackground';
 import { GlassCard } from '../components/GlassCard';
-import { LiquidSegmentedTabs } from '../components/liquid';
+import {
+  HoldToDeletePill,
+  LiquidSegmentedTabs,
+  VoiceNoteChamber,
+} from '../components/liquid';
 import { smartMessGlassTheme } from '../theme/smartMessGlassTheme';
 import { safeHaptics } from '../utils/haptics';
 import {
@@ -51,6 +55,9 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
   } | null>(null);
 
   const reqIdRef = useRef<number>(0);
+  const [voiceRecording, setVoiceRecording] = useState(false);
+  const [voiceDurationSec, setVoiceDurationSec] = useState(0);
+  const [hasVoiceDraft, setHasVoiceDraft] = useState(false);
 
   const fetchMyFeedback = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -81,6 +88,27 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
         setLoading(false);
         setRefreshing(false);
       }
+    }
+  };
+
+  useEffect(() => {
+    if (!voiceRecording) return;
+    const timer = setInterval(() => {
+      setVoiceDurationSec((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [voiceRecording]);
+
+  const handleToggleVoiceRecord = () => {
+    if (voiceRecording) {
+      setVoiceRecording(false);
+      setHasVoiceDraft(true);
+      safeHaptics.notificationSuccess();
+    } else {
+      setVoiceDurationSec(0);
+      setHasVoiceDraft(false);
+      setVoiceRecording(true);
+      safeHaptics.selection();
     }
   };
 
@@ -255,6 +283,29 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
           style={styles.filterScrollWrapper}
           accessibilityLabel="Filter complaints by status"
         />
+
+        {/* Voice Grievance Note Composer (VoiceNoteChamber + HoldToDeletePill) */}
+        <GlassCard style={{ marginBottom: 14, padding: 14, gap: 10 }}>
+          <VoiceNoteChamber
+            recording={voiceRecording}
+            durationSec={voiceDurationSec}
+            audioLevel={voiceRecording ? 0.72 : 0.2}
+            onToggleRecord={handleToggleVoiceRecord}
+            label="Voice Grievance Note"
+          />
+          {hasVoiceDraft && !voiceRecording && (
+            <HoldToDeletePill
+              label="Hold to Discard Draft"
+              holdingLabel="Keep Holding…"
+              confirmedLabel="Draft Discarded"
+              onDeleteConfirm={() => {
+                setHasVoiceDraft(false);
+                setVoiceDurationSec(0);
+                safeHaptics.notificationWarning();
+              }}
+            />
+          )}
+        </GlassCard>
 
         {/* List Content */}
         {loading && feedbackList.length === 0 ? (

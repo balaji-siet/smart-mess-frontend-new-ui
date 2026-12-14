@@ -2,6 +2,7 @@ import { GlassBackground } from "../components/GlassBackground";
 import { GlassCard } from "../components/GlassCard";
 import { GoldButton } from "../components/GoldButton";
 import { DemoBadge } from "../components/DemoBadge";
+import { ShareBloomMenu } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import React, { useState, useEffect, useLayoutEffect } from 'react';
 import {
@@ -10,6 +11,7 @@ import {
   View,
   ScrollView,
   RefreshControl,
+  Share,
   TouchableOpacity,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -149,6 +151,47 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
           >
             <Text style={styles.navRefreshText}>↻</Text>
           </TouchableOpacity>
+        </View>
+
+        <View style={{ alignItems: 'center', marginBottom: 14, zIndex: 20 }}>
+          <ShareBloomMenu
+            label="Share Rank / XP"
+            actions={[
+              {
+                id: 'rank',
+                label: 'Rank',
+                iconText: '🏆',
+                onPress: () => {
+                  safeHaptics.selection();
+                  Share.share({
+                    message: `SMART MESS Hostel XP Leaderboard: Check out our latest hostel sustainability rankings!`,
+                  }).catch(() => {});
+                },
+              },
+              {
+                id: 'xp',
+                label: 'XP',
+                iconText: '⚡',
+                onPress: () => {
+                  safeHaptics.selection();
+                  Share.share({
+                    message: `I'm earning Hostel XP on SMART MESS by reducing food waste!`,
+                  }).catch(() => {});
+                },
+              },
+              {
+                id: 'board',
+                label: 'Board',
+                iconText: '📋',
+                onPress: () => {
+                  safeHaptics.selection();
+                  Share.share({
+                    message: `SMART MESS XP Rankings — Join the zero-waste hostel challenge!`,
+                  }).catch(() => {});
+                },
+              },
+            ]}
+          />
         </View>
 
         <AnimatedCard style={styles.headerCard} delay={50}>

@@ -2,7 +2,7 @@ import { safeHaptics } from "../utils/haptics";
 import { GlassCard } from "../components/GlassCard";
 import { GlassBackground } from "../components/GlassBackground";
 import { GoldButton } from "../components/GoldButton";
-import { LiquidSegmentedTabs, HoldToDeletePill } from "../components/liquid";
+import { LiquidSegmentedTabs, HoldToDeletePill, MagneticSavePill, LiquidStepperPill } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import React, { useState, useEffect } from "react";
 import {
@@ -105,6 +105,8 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [hasCachedData, setHasCachedData] = useState<boolean>(true);
+  const [presetBookmarked, setPresetBookmarked] = useState<boolean>(false);
+  const [portionHeadcount, setPortionHeadcount] = useState<number>(250);
 
   // Load cached menu data from SQLite for instant offline-first UI rendering
   const loadCachedMenu = async () => {
@@ -668,6 +670,28 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
             variant="secondary"
             accessibilityLabel="Duplicate Yesterday"
             style={{ flex: 1, minHeight: 48, borderRadius: 9999 }}
+          />
+        </View>
+
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginTop: 12, marginBottom: 4 }}>
+          <LiquidStepperPill
+            value={portionHeadcount}
+            onChange={(next) => setPortionHeadcount(next)}
+            min={50}
+            max={1000}
+            step={25}
+            label="Portions"
+            accessibilityLabel="Adjust planned portion headcount"
+          />
+          <MagneticSavePill
+            saved={presetBookmarked}
+            onToggle={(next) => {
+              setPresetBookmarked(next);
+              safeHaptics.selection();
+            }}
+            label="Bookmark Preset"
+            savedLabel="Preset Saved"
+            collectionLabel={selectedDate}
           />
         </View>
 

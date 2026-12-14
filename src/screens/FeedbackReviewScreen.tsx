@@ -19,7 +19,11 @@ import { useAuth } from '../context/AuthContext';
 import { GlassBackground } from '../components/GlassBackground';
 import { GlassCard } from '../components/GlassCard';
 import { GoldButton } from '../components/GoldButton';
-import { LiquidSegmentedTabs } from '../components/liquid';
+import {
+  LiquidReactionDock,
+  LiquidSegmentedTabs,
+  LiquidStarRating,
+} from '../components/liquid';
 import { smartMessGlassTheme } from '../theme/smartMessGlassTheme';
 import { safeHaptics } from '../utils/haptics';
 import {
@@ -62,6 +66,8 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
   const [activeFilter, setActiveFilter] = useState<
     'all' | 'pending' | 'in_progress' | 'resolved' | 'rejected' | 'photos'
   >('all');
+  const [minStarFilter, setMinStarFilter] = useState<number>(0);
+  const [supervisorTriageSentiment, setSupervisorTriageSentiment] = useState<string | null>(null);
 
   // Photo viewer modal state
   const [selectedPhoto, setSelectedPhoto] = useState<{
@@ -147,6 +153,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const filteredList = feedbackList.filter((item) => {
+    if (minStarFilter > 0 && item.rating < minStarFilter) return false;
     if (activeFilter === 'pending') return item.status === 'PENDING';
     if (activeFilter === 'in_progress') return item.status === 'IN_PROGRESS';
     if (activeFilter === 'resolved') return item.status === 'RESOLVED';
@@ -427,6 +434,30 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             );
           })}
         </View>
+
+        {/* Supervisor Star Filter & Quick Sentiment Triage */}
+        <GlassCard style={{ marginBottom: 12, padding: 12, gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: smartMessGlassTheme.colors.textSecondary }}>
+              {minStarFilter > 0 ? `MIN RATING: ${minStarFilter}★+` : 'FILTER BY RATING'}
+            </Text>
+            <LiquidStarRating
+              value={minStarFilter}
+              onChange={(rating) => {
+                setMinStarFilter((prev) => (prev === rating ? 0 : rating));
+                safeHaptics.selection();
+              }}
+              accessibilityLabel="Filter feedback by minimum star rating"
+            />
+          </View>
+          <LiquidReactionDock
+            selectedId={supervisorTriageSentiment}
+            onSelect={(id) => {
+              setSupervisorTriageSentiment((prev) => (prev === id ? null : id));
+              safeHaptics.selection();
+            }}
+          />
+        </GlassCard>
 
         {/* List Content */}
         {loading && feedbackList.length === 0 ? (

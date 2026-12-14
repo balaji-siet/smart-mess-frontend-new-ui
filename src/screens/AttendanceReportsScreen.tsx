@@ -20,6 +20,7 @@ import { GoldButton } from "../components/GoldButton";
 import {
   LiquidSegmentedTabs,
   LiquidDownloadPill,
+  ShareBloomMenu,
   DownloadStatus,
 } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
@@ -568,15 +569,34 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                   </View>
                 </View>
 
-                <LiquidDownloadPill
-                  label={Platform.OS === "web" ? "Export CSV" : "Share Report"}
-                  savedLabel="✓ Saved"
-                  progress={downloadProgress}
-                  status={downloadStatus}
-                  onPress={handleExport}
-                  disabled={exporting}
-                  style={styles.downloadPill}
-                />
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+                  <LiquidDownloadPill
+                    label={Platform.OS === "web" ? "Export CSV" : "Share Report"}
+                    savedLabel="✓ Saved"
+                    progress={downloadProgress}
+                    status={downloadStatus}
+                    onPress={handleExport}
+                    disabled={exporting}
+                    style={styles.downloadPill}
+                  />
+                  <ShareBloomMenu
+                    label="Share Summary"
+                    actions={[
+                      {
+                        id: "share-text",
+                        label: "Summary",
+                        iconText: "📝",
+                        onPress: handleExport,
+                      },
+                      {
+                        id: "share-csv",
+                        label: "CSV",
+                        iconText: "📊",
+                        onPress: handleExport,
+                      },
+                    ]}
+                  />
+                </View>
               </GlassCard>
             </>
           )}

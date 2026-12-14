@@ -14,7 +14,7 @@ import CacheService from "../services/CacheService";
 import { GlassBackground } from "../components/GlassBackground";
 import { GlassCard } from "../components/GlassCard";
 import { GoldButton } from "../components/GoldButton";
-import { ElasticGlassSlider } from "../components/liquid";
+import { ElasticGlassSlider, LiquidStepperPill } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import { parseMealCount } from "../utils/countUtils";
 
@@ -107,6 +107,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [wasteThreshold, setWasteThreshold] = useState(0.15);
+  const [portionHeadcount, setPortionHeadcount] = useState(250);
 
   const fetchWasteStats = async (silent = false) => {
     try {
@@ -360,6 +361,18 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                     formatValue={(v) => `${Math.round(v * 100)}%`}
                     style={styles.elasticSlider}
                   />
+                  <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                    <Text style={styles.sliderSub}>Portion Headcount Buffer</Text>
+                    <LiquidStepperPill
+                      value={portionHeadcount}
+                      onChange={setPortionHeadcount}
+                      min={50}
+                      max={1000}
+                      step={25}
+                      label="Portions"
+                      accessibilityLabel="Adjust portion headcount buffer"
+                    />
+                  </View>
                 </View>
               </GlassCard>
 

@@ -1,7 +1,7 @@
 import { GlassCard } from "../components/GlassCard";
 import { GlassBackground } from "../components/GlassBackground";
 import { GoldButton } from "../components/GoldButton";
-import { LiquidCopyPill } from "../components/liquid";
+import { LiquidCopyPill, EclipseModeSwitch } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import React, { useState, useEffect } from "react";
 import {
@@ -27,6 +27,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const { apiUrl } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [highContrastPreview, setHighContrastPreview] = useState(false);
   const [diagnostics, setDiagnostics] = useState({
     serverUrl: apiUrl || CANONICAL_RENDER_API_URL,
     backendStatus: "Unknown",
@@ -256,6 +257,14 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
               label="Copy URL"
               copiedLabel="✓ Copied"
               onCopy={(val) => Alert.alert("Active Backend URL", val)}
+            />
+          </View>
+          <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(0,0,0,0.06)", flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <EclipseModeSwitch
+              value={highContrastPreview}
+              onValueChange={setHighContrastPreview}
+              label="High-Contrast Glass"
+              accessibilityLabel="Toggle high-contrast glass legibility preview"
             />
           </View>
         </GlassCard>

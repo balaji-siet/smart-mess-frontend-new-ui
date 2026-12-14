@@ -4,7 +4,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReducedMotion } from "react-native-reanimated";
 import { GlassBackground } from "../components/GlassBackground";
 import { GlassCard } from "../components/GlassCard";
-import { LiquidSegmentedTabs } from "../components/liquid";
+import {
+  LiquidSegmentedTabs,
+  MagneticSavePill,
+  SlideToConfirmPill,
+  SplitConfirmPill,
+} from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import { safeHaptics } from "../utils/haptics";
 import { SkeletonCard } from "../components/SkeletonCard";
@@ -85,6 +90,7 @@ const ReservationScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const isFetchingRef = React.useRef(false);
   const [saving, setSaving] = useState(false);
+  const [favoriteMeals, setFavoriteMeals] = useState<Record<string, boolean>>({});
   const [serverTime, setServerTime] = useState<string>("");
   const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
@@ -767,6 +773,34 @@ const ReservationScreen: React.FC = () => {
               accessibilityLabel={`${title} reservation toggle, currently ${isReserved ? "reserved" : "not reserved"}`}
             />
           </View>
+        </View>
+
+        <View style={{ marginTop: 12, gap: 10 }}>
+          <MagneticSavePill
+            saved={!!favoriteMeals[meal]}
+            onToggle={(next) => setFavoriteMeals(prev => ({ ...prev, [meal]: next }))}
+            label="Save Favorite"
+            savedLabel="Favorited"
+            collectionLabel={title}
+          />
+          {!isReserved && (isOpen || isOfflineMode) ? (
+            <SlideToConfirmPill
+              label={`Slide to Lock In ${title}`}
+              confirmedLabel="Locked In ✓"
+              onConfirm={() => handleToggle(meal)}
+              disabled={saving}
+              resetOnConfirm
+            />
+          ) : isReserved && (isOpen || isOfflineMode) ? (
+            <SplitConfirmPill
+              label={`Cancel ${title}`}
+              cancelLabel="Keep"
+              confirmLabel="Cancel"
+              confirmedLabel="Cancelled"
+              onConfirm={() => handleToggle(meal)}
+              disabled={saving}
+            />
+          ) : null}
         </View>
 
       </GlassCard>

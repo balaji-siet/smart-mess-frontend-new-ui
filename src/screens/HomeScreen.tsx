@@ -18,7 +18,8 @@ import { useAuth } from '../context/AuthContext';
 import AnimatedCard from '../components/AnimatedCard';
 import { GlassCard } from '../components/GlassCard';
 import { GoldButton } from '../components/GoldButton';
-import { LiquidStarRating, SplitConfirmPill } from '../components/liquid';
+import { LiquidReactionDock, LiquidStarRating, SplitConfirmPill } from '../components/liquid';
+import { EclipseModeSwitch } from '../components/liquid/EclipseModeSwitch';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import axios from 'axios';
@@ -88,6 +89,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const [isDemoLeaderboard, setIsDemoLeaderboard] = useState<boolean>(false);
 
   // Rate Today's Food state
+  const [selectedMood, setSelectedMood] = useState<string | null>(null);
+  const [highContrastGlass, setHighContrastGlass] = useState(false);
   const [ratings, setRatings] = useState<Record<string, number>>({
     breakfast: 0,
     lunch: 0,
@@ -748,6 +751,13 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.sectionSubtitle}>Slide across stars to rate today's meals and help the kitchen improve.</Text>
         </View>
 
+        <View style={{ marginBottom: 12 }}>
+          <LiquidReactionDock
+            selectedId={selectedMood}
+            onSelect={(id) => setSelectedMood(id)}
+          />
+        </View>
+
         <GlassCard
           style={styles.viewComplaintHistoryBtn}
           onPress={() => {
@@ -925,6 +935,20 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             thumbColor="#FFFFFF"
             accessibilityRole="switch"
             accessibilityLabel="Reservation reminders"
+          />
+        </View>
+
+        <View style={[styles.notifSettingRow, { marginTop: 8 }]}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={styles.notifSettingTitle}>High-Contrast Glass</Text>
+            <Text style={styles.notifSettingDesc}>
+              Boosts frosted surface legibility in bright environments.
+            </Text>
+          </View>
+          <EclipseModeSwitch
+            value={highContrastGlass}
+            onValueChange={setHighContrastGlass}
+            accessibilityLabel="Toggle high-contrast glass legibility"
           />
         </View>
 

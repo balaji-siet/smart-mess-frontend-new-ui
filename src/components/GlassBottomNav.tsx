@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { safeHaptics } from '../utils/haptics';
+import { ShareBloomMenu, type ShareBloomAction } from './liquid';
 
 interface GlassBottomNavProps {
   onHomePress: () => void;
@@ -27,6 +28,13 @@ export const GlassBottomNav: React.FC<GlassBottomNavProps> = ({
   const reducedMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
   const centerScale = useRef(new Animated.Value(1)).current;
+
+  const quickActions: ShareBloomAction[] = [
+    { id: 'reserve', label: 'Reserve', iconText: '🍽️', onPress: onCenterPress },
+    { id: 'stats', label: 'Stats', iconText: '🏆', onPress: onLeaderboardPress },
+    { id: 'search', label: 'Find', iconText: '🔍', onPress: onSearchPress },
+    { id: 'profile', label: 'Profile', iconText: '👤', onPress: onProfilePress },
+  ];
 
   const handleCenterIn = () => {
     if (reducedMotion) return;
@@ -204,6 +212,13 @@ export const GlassBottomNav: React.FC<GlassBottomNavProps> = ({
           )}
         </TouchableOpacity>
       </View>
+      <View
+        style={styles.bloomDockSlot}
+        accessibilityRole="button"
+        accessibilityLabel="Quick actions bloom menu"
+      >
+        <ShareBloomMenu actions={quickActions} label="⚡" />
+      </View>
     </View>
   );
 };
@@ -217,6 +232,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 100,
+  },
+  bloomDockSlot: {
+    position: 'absolute',
+    right: 16,
+    bottom: 76,
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dockContainer: {
     marginHorizontal: 16,

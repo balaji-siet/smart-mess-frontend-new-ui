@@ -1,4 +1,5 @@
 import { GlassCard } from "../components/GlassCard";
+import { LiquidCopyPill, SlideToConfirmPill } from "../components/liquid";
 import { GlassBackground } from "../components/GlassBackground";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -298,6 +299,22 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.studentInfoName}>{data.student_name}</Text>
                 <Text style={styles.studentInfoRoll}>Roll Number: {searchedRoll || data.roll_number}</Text>
               </View>
+            </View>
+            <View style={{ marginTop: 12, gap: 10 }}>
+              <LiquidCopyPill
+                valueToCopy={String(searchedRoll || data.roll_number || "")}
+                label="Copy Roll ID"
+                copiedLabel="✓ Roll ID Copied"
+              />
+              <SlideToConfirmPill
+                label="Slide for Dining Hall Check-In"
+                confirmedLabel="Checked In ✓"
+                onConfirm={() => {
+                  safeHaptics.notificationSuccess();
+                  Alert.alert("Check-In Confirmed", "Dining hall attendance check-in recorded.");
+                }}
+                resetOnConfirm
+              />
             </View>
           </GlassCard>
 

@@ -15,7 +15,7 @@ import CacheService from "../services/CacheService";
 import { GlassBackground } from "../components/GlassBackground";
 import { GlassCard } from "../components/GlassCard";
 import { GoldButton } from "../components/GoldButton";
-import { LiquidSearchBar, LiquidSegmentedTabs } from "../components/liquid";
+import { LiquidSearchBar, LiquidSegmentedTabs, LiquidCopyPill } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import { parseMealCount } from "../utils/countUtils";
 
@@ -259,6 +259,15 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
                         <Text style={styles.studentRoll} numberOfLines={1}>
                           {std.roll_number || "No Roll Number"}
                         </Text>
+                        {std.roll_number ? (
+                          <View style={{ marginTop: 6, alignSelf: "flex-start" }}>
+                            <LiquidCopyPill
+                              valueToCopy={std.roll_number}
+                              label="Copy ID"
+                              copiedLabel="✓ Copied"
+                            />
+                          </View>
+                        ) : null}
                       </View>
 
                       <View

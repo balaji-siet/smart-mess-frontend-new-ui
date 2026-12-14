@@ -1,7 +1,7 @@
 import { GlassBackground } from "../components/GlassBackground";
 import { GlassCard } from "../components/GlassCard";
 import { GoldButton } from "../components/GoldButton";
-import { LiquidSegmentedTabs } from "../components/liquid";
+import { LiquidSegmentedTabs, OtpFusionInput } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import { safeHaptics } from "../utils/haptics";
 import React, { useState, useLayoutEffect, useRef } from "react";
@@ -40,6 +40,8 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const [email, setEmail] = useState("");
   const [authorizationCode, setAuthorizationCode] = useState("");
   const [password, setPassword] = useState("");
+  const [institutionalCode, setInstitutionalCode] = useState("");
+  const [institutionalCodeVerified, setInstitutionalCodeVerified] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -611,6 +613,28 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                 {fieldErrors.password && (
                   <Text style={styles.inlineErrorText}>{fieldErrors.password}</Text>
                 )}
+              </View>
+
+              {/* Optional Institutional Verification Code */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>INSTITUTIONAL CODE (OPTIONAL)</Text>
+                <OtpFusionInput
+                  length={4}
+                  value={institutionalCode}
+                  onChange={(code) => {
+                    setInstitutionalCode(code);
+                    if (code.length < 4) {
+                      setInstitutionalCodeVerified(false);
+                    }
+                  }}
+                  onComplete={() => {
+                    setInstitutionalCodeVerified(true);
+                    safeHaptics.notificationSuccess();
+                  }}
+                  verified={institutionalCodeVerified}
+                  verifiedLabel="Code Ready"
+                  accessibilityLabel="Optional institutional verification code"
+                />
               </View>
 
               {/* Register CTA */}
