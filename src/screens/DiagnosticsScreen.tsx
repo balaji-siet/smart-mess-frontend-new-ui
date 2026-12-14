@@ -1,62 +1,141 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, ScrollView, ActivityIndicator, Platform } from 'react-native';
-import { useAuth } from '../context/AuthContext';
-import axios from 'axios';
-import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
-import { PillButton } from '../components/ui/PillButton';
-import { StatusPill } from '../components/ui/StatusPill';
+import { GlassCard } from "../components/GlassCard";
+import { GlassBackground } from "../components/GlassBackground";
+import { GoldButton } from "../components/GoldButton";
+import { LiquidCopyPill } from "../components/liquid";
+import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
+import React, { useState, useEffect } from "react";
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  ActivityIndicator,
+  TouchableOpacity,
+  Alert,
+  Platform,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "../context/AuthContext";
+import { CANONICAL_RENDER_API_URL } from "../services/ApiService";
+import axios from "axios";
 
-export const DiagnosticsScreen: React.FC = () => {
+interface Props {
+  navigation?: any;
+}
+
+const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const { apiUrl } = useAuth();
   const [loading, setLoading] = useState(false);
   const [diagnostics, setDiagnostics] = useState({
-    serverUrl: apiUrl || 'Not Configured',
-    backendStatus: 'Unknown',
-    databaseStatus: 'Unknown',
-    databaseName: 'BAVA',
-    totalStudents: '---',
-    totalSupervisors: '---',
-    totalReservations: '---',
-    totalAttendance: '---',
-    responseTime: '---',
-    lastError: 'None'
+    serverUrl: apiUrl || CANONICAL_RENDER_API_URL,
+    backendStatus: "Unknown",
+    databaseStatus: "Unknown",
+    databaseName: "---",
+    totalStudents: "---",
+    totalSupervisors: "---",
+    totalReservations: "---",
+    totalAttendance: "---",
+    responseTime: "---",
+    lastError: "None",
   });
 
   const runAudit = async () => {
     setLoading(true);
     const startTime = Date.now();
-    const diagUrl = `${apiUrl}/diagnostics`;
+    const effectiveUrl = apiUrl || CANONICAL_RENDER_API_URL;
+    const diagUrl = `${effectiveUrl}/diagnostics`;
 
     try {
-      const response = await axios.get(diagUrl, { timeout: 6000 });
+      console.log(`[DIAGNOSTICS] Pinging live backend endpoint: ${diagUrl}`);
+      const traceId = `diag-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const response = await axios.get(diagUrl, {
+        headers: { "X-QA-Trace-ID": traceId },
+        timeout: 25000, // 25s timeout accommodates Render cold starts
+      });
       const duration = Date.now() - startTime;
-      
+
+      const isDbOk =
+        response.data?.connectionStatus === "Connected" ||
+        response.data?.databaseStatus === "connected";
+
+      // Determine database name only if returned by the backend
+      const rawDbName = response.data?.databaseName || response.data?.databaseType;
+      const displayDbName = rawDbName || (isDbOk ? "MongoDB Atlas" : "Disconnected");
+
       setDiagnostics({
-        serverUrl: apiUrl,
-        backendStatus: 'Active',
-        databaseStatus: response.data.connectionStatus || 'Connected',
-        databaseName: response.data.databaseName || 'BAVA',
-        totalStudents: response.data.totalStudents !== undefined ? String(response.data.totalStudents) : '---',
-        totalSupervisors: response.data.totalSupervisors !== undefined ? String(response.data.totalSupervisors) : '---',
-        totalReservations: response.data.totalReservations !== undefined ? String(response.data.totalReservations) : '---',
-        totalAttendance: response.data.totalAttendance !== undefined ? String(response.data.totalAttendance) : '---',
+        serverUrl: effectiveUrl,
+        backendStatus: "Active",
+        databaseStatus: isDbOk ? "Connected" : "Disconnected",
+        databaseName: displayDbName,
+        totalStudents:
+          response.data?.totalStudents !== undefined ? String(response.data.totalStudents) : "---",
+        totalSupervisors:
+          response.data?.totalSupervisors !== undefined
+            ? String(response.data.totalSupervisors)
+            : "---",
+        totalReservations:
+          response.data?.totalReservations !== undefined
+            ? String(response.data.totalReservations)
+            : "---",
+        totalAttendance:
+          response.data?.totalAttendance !== undefined
+            ? String(response.data.totalAttendance)
+            : "---",
         responseTime: `${duration}ms`,
-        lastError: 'None'
+        lastError: isDbOk
+          ? "None"
+          : response.data?.errorReason || "Database connection degraded",
       });
     } catch (err: any) {
+      console.error("[DIAGNOSTICS AUDIT ERROR]", err);
       const duration = Date.now() - startTime;
-      
+
+      let bStatus = "Unreachable";
+      let dbStatus = "Unknown";
+      let errMsg = "Network Communication Error";
+      const displayDbName = "---";
+
+      if (err.response) {
+        bStatus = "Active";
+        const status = err.response.status;
+        if (status === 500) {
+          dbStatus = "Disconnected";
+          errMsg = `HTTP 500: ${
+            err.response.data?.error || "Internal Server Error / Database Failed"
+          }`;
+        } else if (status === 401 || status === 403) {
+          errMsg = `HTTP ${status}: Authentication / Access Forbidden`;
+        } else {
+          errMsg = `HTTP ${status}: ${err.response.data?.error || "Server Response Error"}`;
+        }
+      } else if (err.code === "ECONNABORTED" || err.message?.includes("timeout")) {
+        bStatus = "Unreachable";
+        dbStatus = "Unknown";
+        errMsg =
+          "Request Timeout (25s): Render server is cold-starting or waking up from sleep. Please retry.";
+      } else if (
+        err.message?.includes("Network Error") ||
+        err.message?.includes("refused")
+      ) {
+        bStatus = "Unreachable";
+        dbStatus = "Unknown";
+        errMsg = `Connection Failed: Cannot reach ${effectiveUrl}. Please check your internet connection.`;
+      } else {
+        errMsg = err.message || "Network Error";
+      }
+
       setDiagnostics({
-        serverUrl: apiUrl || 'Not Configured',
-        backendStatus: 'Unreachable',
-        databaseStatus: 'Unreachable',
-        databaseName: 'BAVA',
-        totalStudents: '---',
-        totalSupervisors: '---',
-        totalReservations: '---',
-        totalAttendance: '---',
+        serverUrl: effectiveUrl,
+        backendStatus: bStatus,
+        databaseStatus: dbStatus,
+        databaseName: displayDbName,
+        totalStudents: "---",
+        totalSupervisors: "---",
+        totalReservations: "---",
+        totalAttendance: "---",
         responseTime: `${duration}ms`,
-        lastError: err.message || 'Network Connection Refused'
+        lastError: errMsg,
       });
     } finally {
       setLoading(false);
@@ -67,215 +146,695 @@ export const DiagnosticsScreen: React.FC = () => {
     runAudit();
   }, [apiUrl]);
 
+  const diagnosticsSummary = JSON.stringify(diagnostics, null, 2);
+
+  const isError = diagnostics.lastError !== "None";
+  const isBackendActive = diagnostics.backendStatus === "Active";
+  const isDbConnected =
+    diagnostics.databaseStatus === "Connected" ||
+    diagnostics.databaseStatus === "online";
+  const displayDatabaseBadge =
+    diagnostics.databaseName &&
+    diagnostics.databaseName !== "---" &&
+    diagnostics.databaseName.toUpperCase() !== "BAVA"
+      ? diagnostics.databaseName
+      : "SMART MESS";
+
   return (
-    <View style={styles.screenWrapper}>
-      <ScrollView 
-        style={styles.container} 
-        contentContainerStyle={styles.contentContainer}
+    <GlassBackground style={styles.container}>
+      <ScrollView
+        style={[styles.container, { backgroundColor: "transparent" }]}
+        contentContainerStyle={[
+          styles.contentContainer,
+          {
+            paddingTop: Math.max(insets.top + 12, 24),
+            paddingBottom: Math.max(insets.bottom + 28, 40),
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
-        <View style={styles.topSection}>
-          <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>SYSTEM TELEMETRY</Text>
-          </View>
-          <Text style={styles.headerTitle}>System Diagnostics</Text>
-          <Text style={styles.headerSubtitle}>
-            Live gateway reachability, database connectivity, and backend latency audit
-          </Text>
-        </View>
-
-        <View style={styles.mainContent}>
-          {/* SERVER GATEWAY CARD */}
-          <View style={[styles.card, shadows.medium]}>
-            <View style={styles.cardHeaderRow}>
-              <View>
-                <Text style={styles.cardSupertitle}>GATEWAY ENDPOINT</Text>
-                <Text style={styles.cardTitle}>Host Connection</Text>
-              </View>
-              <StatusPill
-                label={diagnostics.backendStatus === 'Active' ? 'ACTIVE' : 'UNREACHABLE'}
-                type={diagnostics.backendStatus === 'Active' ? 'reserved' : 'failed'}
-                size="sm"
-              />
+        {/* Frameless Top Header (Glowing Orange Dot + SYSTEM TELEMETRY + CONFIGURATION + 48x48 Buttons) */}
+        <View style={styles.navBar}>
+          <View style={styles.navLeftWrap}>
+            <View style={styles.titleRow}>
+              <View style={styles.navOrangeDot} />
+              <Text style={styles.navEyebrowText}>SYSTEM TELEMETRY</Text>
             </View>
-            <Text style={styles.endpointUrlText} numberOfLines={1}>
-              {diagnostics.serverUrl}
+            <Text style={styles.navTitleText} accessibilityRole="header">
+              CONFIGURATION
             </Text>
           </View>
 
-          {/* HEALTH AUDIT METRICS TABLE */}
-          <View style={[styles.card, shadows.medium]}>
-            <Text style={styles.cardSectionHeader}>Component Status</Text>
+          <View style={styles.navButtonsRow}>
+            <TouchableOpacity
+              style={styles.navCircleBtn}
+              onPress={() => navigation?.goBack?.()}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Text style={styles.navArrowText}>‹</Text>
+            </TouchableOpacity>
 
-            <View style={styles.diagRow}>
-              <Text style={styles.diagLabel}>Backend API Status</Text>
-              <Text style={[styles.diagVal, diagnostics.backendStatus === 'Active' ? styles.diagSuccess : styles.diagFail]}>
+            <TouchableOpacity
+              style={styles.navCircleBtn}
+              onPress={runAudit}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Refresh diagnostics"
+            >
+              {loading ? (
+                <ActivityIndicator
+                  size="small"
+                  color={smartMessGlassTheme.colors.warmOrange}
+                />
+              ) : (
+                <Text style={styles.navDotsText}>↻</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* 1. Floating API Endpoint Card (Upper Porcelain over Orange Glow) */}
+        <GlassCard style={styles.endpointCard}>
+          <View style={styles.endpointHeaderRow}>
+            <Text style={styles.endpointLabel}>API ENDPOINT</Text>
+            <View
+              style={[
+                styles.statusPill,
+                isBackendActive ? styles.pillActive : styles.pillError,
+              ]}
+            >
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: isBackendActive ? "#15803D" : "#D13B1C" },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusPillText,
+                  { color: isBackendActive ? "#15803D" : "#D13B1C" },
+                ]}
+              >
+                {loading ? "Checking" : isBackendActive ? "Synced" : "Offline"}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.urlCard}>
+            <Text
+              style={styles.urlText}
+              numberOfLines={1}
+              ellipsizeMode="middle"
+              accessibilityLabel={`Active server URL ${diagnostics.serverUrl}`}
+            >
+              {diagnostics.serverUrl}
+            </Text>
+            <LiquidCopyPill
+              valueToCopy={diagnostics.serverUrl}
+              label="Copy URL"
+              copiedLabel="✓ Copied"
+              onCopy={(val) => Alert.alert("Active Backend URL", val)}
+            />
+          </View>
+        </GlassCard>
+
+        {/* 2. Service Health Telemetry Card (8 Checks) */}
+        <GlassCard style={styles.mainCard} strong>
+          <View style={styles.serviceHealthHeader}>
+            <Text style={styles.serviceHealthTitle}>Service Health</Text>
+            <View style={styles.checksChip}>
+              <Text style={styles.checksChipText}>8 Checks</Text>
+            </View>
+          </View>
+
+          {/* Row 1: Backend Server */}
+          <View style={styles.diagSurfaceRow}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, styles.orangeIconBox]}>
+                <Text style={styles.rowEmoji}>⚡</Text>
+              </View>
+              <Text style={styles.rowLabelTop}>Backend Server</Text>
+            </View>
+            <View
+              style={[
+                styles.statusPill,
+                isBackendActive ? styles.pillActive : styles.pillError,
+              ]}
+              accessibilityLabel={`Backend server status ${diagnostics.backendStatus}`}
+            >
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: isBackendActive ? "#15803D" : "#D13B1C" },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusPillText,
+                  { color: isBackendActive ? "#15803D" : "#D13B1C" },
+                ]}
+              >
                 {diagnostics.backendStatus}
               </Text>
             </View>
+          </View>
 
-            <View style={styles.diagRow}>
-              <Text style={styles.diagLabel}>Database Status</Text>
-              <Text style={[styles.diagVal, diagnostics.databaseStatus === 'Connected' ? styles.diagSuccess : styles.diagFail]}>
+          {/* Row 2: Database Connection */}
+          <View style={styles.diagSurfaceRow}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, styles.emeraldIconBox]}>
+                <Text style={styles.rowEmoji}>🗄️</Text>
+              </View>
+              <Text style={styles.rowLabelTop}>Database Connection</Text>
+            </View>
+            <View
+              style={[
+                styles.statusPill,
+                isDbConnected ? styles.pillActive : styles.pillError,
+              ]}
+              accessibilityLabel={`Database connection ${diagnostics.databaseStatus}`}
+            >
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: isDbConnected ? "#15803D" : "#D13B1C" },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusPillText,
+                  { color: isDbConnected ? "#15803D" : "#D13B1C" },
+                ]}
+              >
                 {diagnostics.databaseStatus}
               </Text>
             </View>
+          </View>
 
-            <View style={styles.diagRow}>
-              <Text style={styles.diagLabel}>Database Name</Text>
-              <Text style={styles.diagVal}>{diagnostics.databaseName}</Text>
+          {/* Row 3: Database Name (SMART MESS badge) */}
+          <View style={styles.diagSurfaceRow}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, styles.orangeIconBox]}>
+                <Text style={styles.rowEmoji}>💾</Text>
+              </View>
+              <Text style={styles.rowLabelTop}>Database Name</Text>
             </View>
-
-            <View style={styles.diagRow}>
-              <Text style={styles.diagLabel}>Latency / Ping</Text>
-              <Text style={styles.diagVal}>{diagnostics.responseTime}</Text>
-            </View>
-
-            <View style={styles.diagRow}>
-              <Text style={styles.diagLabel}>Registered Students</Text>
-              <Text style={styles.diagVal}>{diagnostics.totalStudents}</Text>
-            </View>
-
-            <View style={styles.diagRow}>
-              <Text style={styles.diagLabel}>Supervisors / Admins</Text>
-              <Text style={styles.diagVal}>{diagnostics.totalSupervisors}</Text>
-            </View>
-
-            <View style={styles.diagRow}>
-              <Text style={styles.diagLabel}>Reservations in DB</Text>
-              <Text style={styles.diagVal}>{diagnostics.totalReservations}</Text>
-            </View>
-
-            <View style={[styles.diagRow, { borderBottomWidth: 0 }]}>
-              <Text style={styles.diagLabel}>Attendance Records</Text>
-              <Text style={styles.diagVal}>{diagnostics.totalAttendance}</Text>
+            <View style={styles.dbNameChip}>
+              <Text style={styles.dbNameChipText}>{displayDatabaseBadge}</Text>
             </View>
           </View>
 
-          {/* RE-RUN AUDIT CTA */}
-          <View style={{ marginTop: spacing.md }}>
-            <PillButton
-              label="RUN DIAGNOSTICS AUDIT"
-              onPress={runAudit}
-              variant="accent"
-              size="lg"
-              loading={loading}
+          {/* Row 4: Total Students */}
+          <View style={styles.diagSurfaceRow}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, styles.orangeIconBox]}>
+                <Text style={styles.rowEmoji}>👥</Text>
+              </View>
+              <Text style={styles.rowLabelTop}>Total Students</Text>
+            </View>
+            <Text style={styles.metricValueText}>{diagnostics.totalStudents}</Text>
+          </View>
+
+          {/* Row 5: Total Supervisors */}
+          <View style={styles.diagSurfaceRow}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, styles.orangeIconBox]}>
+                <Text style={styles.rowEmoji}>🛡️</Text>
+              </View>
+              <Text style={styles.rowLabelTop}>Total Supervisors</Text>
+            </View>
+            <Text style={styles.metricValueText}>{diagnostics.totalSupervisors}</Text>
+          </View>
+
+          {/* Row 6: Total Reservations */}
+          <View style={styles.diagSurfaceRow}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, styles.orangeIconBox]}>
+                <Text style={styles.rowEmoji}>🍽️</Text>
+              </View>
+              <Text style={styles.rowLabelTop}>Total Reservations</Text>
+            </View>
+            <Text style={styles.metricValueText}>{diagnostics.totalReservations}</Text>
+          </View>
+
+          {/* Row 7: Attendance Records */}
+          <View style={styles.diagSurfaceRow}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, styles.orangeIconBox]}>
+                <Text style={styles.rowEmoji}>📶</Text>
+              </View>
+              <Text style={styles.rowLabelTop}>Attendance Records</Text>
+            </View>
+            <Text style={styles.metricValueText}>{diagnostics.totalAttendance}</Text>
+          </View>
+
+          {/* Row 8: Response Time */}
+          <View style={styles.diagSurfaceRow}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, styles.orangeIconBox]}>
+                <Text style={styles.rowEmoji}>⏱️</Text>
+              </View>
+              <Text style={styles.rowLabelTop}>Response Time</Text>
+            </View>
+            <View style={styles.latencyPill}>
+              <Text style={styles.latencyPillText}>{diagnostics.responseTime}</Text>
+            </View>
+          </View>
+        </GlassCard>
+
+        {/* 3. Last Error / Details Card */}
+        <GlassCard style={styles.errorCard} strong>
+          <View style={styles.errorHeaderRow}>
+            <View style={styles.errorHeaderLeft}>
+              <View
+                style={[
+                  styles.errorIndicatorDot,
+                  { backgroundColor: isError ? "#D13B1C" : "#15803D" },
+                ]}
+              />
+              <Text style={styles.errorTitleText}>LAST ERROR / DETAILS</Text>
+            </View>
+            <View
+              style={[
+                styles.errorCountBadge,
+                isError && styles.errorCountBadgeActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.errorCountBadgeText,
+                  isError && styles.errorCountBadgeTextActive,
+                ]}
+              >
+                {isError ? "Issue Detected" : "0 Errors Encountered"}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.errorBox}>
+            <Text
+              style={[styles.errorBoxText, isError && styles.errorBoxTextActive]}
+            >
+              {diagnostics.lastError}
+            </Text>
+          </View>
+
+          <View style={styles.telemetryCopyRow}>
+            <LiquidCopyPill
+              valueToCopy={diagnosticsSummary}
+              label="Copy Diagnostics JSON"
+              copiedLabel="✓ Copied Report"
+              onCopy={(val) => Alert.alert("Diagnostics Report", val)}
             />
           </View>
-        </View>
+        </GlassCard>
+
+        {/* 4. Primary Matte Obsidian CTA */}
+        <GoldButton
+          title="↻ Re-Run Connection Test"
+          onPress={runAudit}
+          loading={loading}
+          variant="primary"
+          accessibilityLabel="Re-run connection test"
+        />
       </ScrollView>
-    </View>
+    </GlassBackground>
   );
 };
 
 const styles = StyleSheet.create({
-  screenWrapper: {
-    flex: 1,
-    backgroundColor: colors.deepDark,
-  },
   container: {
     flex: 1,
+    backgroundColor: "transparent",
   },
   contentContainer: {
-    paddingBottom: spacing.xxl,
+    width: "100%",
+    maxWidth: 430,
+    alignSelf: "center",
+    paddingHorizontal: 20,
   },
-  topSection: {
-    backgroundColor: colors.primarySlate, // #5D666C
-    paddingHorizontal: spacing.xl,
-    paddingTop: Platform.OS === 'ios' ? 50 : 28,
-    paddingBottom: spacing.xl,
-    borderBottomLeftRadius: radius.card,
-    borderBottomRightRadius: radius.card,
+  navBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+    gap: 12,
   },
-  badgePill: {
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
-    borderRadius: radius.pill,
+  navLeftWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  navButtonsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  navCircleBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(255, 255, 255, 0.62)",
+    borderWidth: 1.5,
+    borderTopColor: "rgba(255, 255, 255, 0.92)",
+    borderLeftColor: "rgba(255, 255, 255, 0.72)",
+    borderRightColor: "rgba(255, 255, 255, 0.28)",
+    borderBottomColor: "rgba(217, 119, 69, 0.18)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  navArrowText: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 24,
+    lineHeight: 28,
+    includeFontPadding: false,
+    textAlign: "center",
+    textAlignVertical: "center",
+    fontWeight: "600",
+  },
+  navDotsText: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  navOrangeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#E8531E",
+    marginRight: 7,
+  },
+  navEyebrowText: {
+    fontFamily: "sans-serif",
+    color: "#5C2818",
+    fontSize: 10.5,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+  },
+  navTitleText: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 22,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+    lineHeight: 28,
+  },
+  endpointCard: {
+    padding: 18,
+    marginBottom: 14,
+    gap: 12,
+  },
+  endpointHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  endpointLabel: {
+    fontFamily: "sans-serif",
+    color: "#5C2818",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+  },
+  urlCard: {
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 6,
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "rgba(255, 255, 255, 0.58)",
+    borderRadius: 26,
+    borderWidth: 1.5,
+    borderTopColor: "rgba(255, 255, 255, 0.92)",
+    borderLeftColor: "rgba(255, 255, 255, 0.72)",
+    borderRightColor: "rgba(255, 255, 255, 0.28)",
+    borderBottomColor: "rgba(217, 119, 69, 0.18)",
+    gap: 10,
+  },
+  urlText: {
+    flex: 1,
+    color: "#1A1918",
+    fontFamily: Platform.select({ android: "monospace", ios: "Courier", default: "monospace" }),
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  mainCard: {
+    padding: 18,
+    marginBottom: 14,
+    gap: 10,
+  },
+  serviceHealthHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 4,
+  },
+  serviceHealthTitle: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  checksChip: {
+    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
+    borderWidth: 1,
+    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    paddingHorizontal: spacing.sm,
-    alignSelf: 'flex-start',
-    marginBottom: spacing.xs,
+    borderRadius: 12,
   },
-  badgePillText: {
-    fontSize: typography.micro,
-    fontWeight: '800',
-    color: colors.accentYellow,
-    letterSpacing: 0.5,
+  checksChipText: {
+    fontFamily: "sans-serif",
+    color: "#5C2818",
+    fontSize: 11,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
   },
-  headerTitle: {
-    fontSize: typography.pageTitle,
-    fontWeight: '800',
-    color: colors.textOnDark,
-    letterSpacing: -0.4,
+  diagSurfaceRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    minHeight: 54,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 18,
+    backgroundColor: "rgba(255, 255, 255, 0.58)",
+    borderWidth: 1.2,
+    borderColor: smartMessGlassTheme.colors.snellRimStart,
+    gap: 10,
   },
-  headerSubtitle: {
-    fontSize: typography.caption,
-    color: colors.textOnDarkMuted,
-    marginTop: 2,
-    fontWeight: '500',
+  dbNameChip: {
+    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
+    borderWidth: 1,
+    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
   },
-  mainContent: {
-    paddingHorizontal: spacing.md,
-    marginTop: spacing.md,
+  dbNameChipText: {
+    fontFamily: "sans-serif",
+    color: "#5C2818",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.4,
   },
-  card: {
-    backgroundColor: colors.pureSurface,
-    borderRadius: radius.card,
-    padding: spacing.xl,
-    marginBottom: spacing.md,
+  rowLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
   },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
+  iconBox: {
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+    borderRadius: 10,
+    borderWidth: 1,
   },
-  cardSupertitle: {
-    fontSize: typography.micro,
-    fontWeight: '800',
-    color: colors.secondaryDarkText,
-    letterSpacing: 0.5,
+  orangeIconBox: {
+    backgroundColor: "rgba(232, 83, 30, 0.12)",
+    borderColor: "rgba(232, 83, 30, 0.25)",
   },
-  cardTitle: {
-    fontSize: typography.sectionTitle,
-    fontWeight: '800',
-    color: colors.primaryDarkText,
+  emeraldIconBox: {
+    backgroundColor: "rgba(21, 128, 61, 0.12)",
+    borderColor: "rgba(21, 128, 61, 0.25)",
   },
-  endpointUrlText: {
-    fontSize: typography.caption,
-    color: colors.secondaryDarkText,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    marginTop: 4,
+  neutralIconBox: {
+    backgroundColor: "rgba(255, 255, 255, 0.65)",
+    borderColor: "rgba(26, 25, 24, 0.10)",
   },
-  cardSectionHeader: {
-    fontSize: typography.cardTitle,
-    fontWeight: '800',
-    color: colors.primaryDarkText,
-    marginBottom: spacing.md,
+  rowEmoji: {
+    fontFamily: "sans-serif",
+    fontSize: 16,
   },
-  diagRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.inputBorder,
+  rowLabelTop: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 13,
+    fontWeight: "700",
+    lineHeight: 18,
+    includeFontPadding: false,
+    textAlignVertical: "center",
   },
-  diagLabel: {
-    fontSize: typography.caption,
-    fontWeight: '700',
-    color: colors.secondaryDarkText,
+  rowLabelBottom: {
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    fontSize: 11,
+    fontWeight: "500",
+    lineHeight: 15,
+    includeFontPadding: false,
+    textAlignVertical: "center",
   },
-  diagVal: {
-    fontSize: typography.body,
-    fontWeight: '800',
-    color: colors.primaryDarkText,
+  statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1,
   },
-  diagSuccess: {
-    color: colors.success,
+  pillActive: {
+    backgroundColor: "rgba(21, 128, 61, 0.12)",
+    borderColor: "rgba(21, 128, 61, 0.30)",
   },
-  diagFail: {
-    color: colors.error,
+  pillError: {
+    backgroundColor: "rgba(209, 59, 28, 0.12)",
+    borderColor: "rgba(209, 59, 28, 0.30)",
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 6,
+  },
+  statusPillText: {
+    fontFamily: "sans-serif",
+    fontSize: 11,
+    lineHeight: 14,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "800",
+  },
+  metricValueText: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 15,
+    lineHeight: 19,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  latencyPill: {
+    backgroundColor: "rgba(232, 83, 30, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(232, 83, 30, 0.30)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  latencyPillText: {
+    fontFamily: "sans-serif",
+    color: "#E8531E",
+    fontSize: 12,
+    lineHeight: 16,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  errorCard: {
+    padding: 18,
+    marginBottom: 18,
+  },
+  errorHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  errorHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  errorIndicatorDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 8,
+  },
+  errorTitleText: {
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+    lineHeight: 13,
+  },
+  errorCountBadge: {
+    backgroundColor: "rgba(21, 128, 61, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(21, 128, 61, 0.30)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  errorCountBadgeActive: {
+    backgroundColor: "rgba(209, 59, 28, 0.12)",
+    borderColor: "rgba(209, 59, 28, 0.30)",
+  },
+  errorCountBadgeText: {
+    fontFamily: "sans-serif",
+    color: "#15803D",
+    fontSize: 11,
+    lineHeight: 14,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  errorCountBadgeTextActive: {
+    color: "#D13B1C",
+  },
+  errorBox: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 52,
+    borderRadius: 26,
+    backgroundColor: "rgba(255, 255, 255, 0.58)",
+    borderWidth: 1.2,
+    borderColor: smartMessGlassTheme.colors.snellRimStart,
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  errorBoxText: {
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    fontSize: 13,
+    lineHeight: 18,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "500",
+  },
+  errorBoxTextActive: {
+    color: "#D13B1C",
+    fontWeight: "600",
+  },
+  telemetryCopyRow: {
+    alignItems: "flex-start",
+    paddingTop: 4,
   },
 });
 

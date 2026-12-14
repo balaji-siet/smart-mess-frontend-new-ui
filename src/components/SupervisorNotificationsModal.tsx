@@ -1,0 +1,820 @@
+import { MotiView } from "moti";
+import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
+import { useReducedMotion } from "react-native-reanimated";
+import React, { useState, useEffect } from "react";
+import {
+  Modal,
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  Platform,
+  KeyboardAvoidingView,
+} from "react-native";
+import axios from "axios";
+import { useAuth } from "../context/AuthContext";
+import { formatSyncTimestamp } from "../utils/dateUtils";
+import { GoldButton } from "./GoldButton";
+import { LiquidSegmentedTabs } from "./liquid";
+import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
+import { safeHaptics } from "../utils/haptics";
+
+interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  target_audience?: string;
+  created_at?: string;
+}
+
+interface Props {
+  visible: boolean;
+  onClose: () => void;
+  onNotificationCountChange?: (count: number) => void;
+}
+
+export const SupervisorNotificationsModal: React.FC<Props> = ({
+  visible,
+  onClose,
+  onNotificationCountChange,
+}) => {
+  const reducedMotion = useReducedMotion();
+  const { apiUrl, token } = useAuth();
+  const [activeTab, setActiveTab] = useState<"feed" | "broadcast">("broadcast");
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [audience, setAudience] = useState<"supervisors" | "all" | "students">("supervisors");
+  const [dispatchStatusText, setDispatchStatusText] = useState<string | null>(null);
+
+  const fetchNotifications = async () => {
+    setLoading(true);
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const res = await axios.get(`${apiUrl}/notifications`, { headers, timeout: 8000 });
+      if (Array.isArray(res.data)) {
+        setNotifications(res.data);
+        if (onNotificationCountChange) {
+          onNotificationCountChange(res.data.length);
+        }
+      }
+    } catch (err: any) {
+      console.warn("Failed to fetch supervisor notifications:", err?.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (visible) {
+      fetchNotifications();
+    }
+  }, [visible]);
+
+  const handleSendNotice = async () => {
+    if (!title.trim()) {
+      Alert.alert("Validation Error", "Please enter a title for the notice.");
+      return;
+    }
+    if (!message.trim()) {
+      Alert.alert("Validation Error", "Please enter a message description.");
+      return;
+    }
+
+    setSending(true);
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      await axios.post(
+        `${apiUrl}/notifications/create`,
+        {
+          title: title.trim(),
+          message: message.trim(),
+          target_audience: audience,
+        },
+        { headers, timeout: 8000 }
+      );
+
+      setDispatchStatusText(`Notice dispatched to ${audience.toUpperCase()}.`);
+      Alert.alert("Notice Dispatched", "Your operational notice was posted successfully.");
+      setTitle("");
+      setMessage("");
+      setActiveTab("feed");
+      fetchNotifications();
+    } catch (err: any) {
+      const msg = err.response?.data?.error || err.message || "Failed to dispatch notice.";
+      Alert.alert("Dispatch Error", msg);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={styles.modalOverlay}
+      >
+        <BlurView
+          intensity={Platform.OS === "android" ? 40 : 50}
+          tint="light"
+          style={StyleSheet.absoluteFill}
+        />
+        <MotiView
+          from={
+            reducedMotion
+              ? { opacity: 1, scale: 1, translateY: 0 }
+              : { opacity: 0, scale: 0.94, translateY: 10 }
+          }
+          animate={{ opacity: 1, scale: 1, translateY: 0 }}
+          transition={{ type: "timing", duration: reducedMotion ? 0 : 240 }}
+          style={styles.modalContent}
+        >
+          <BlurView
+            intensity={Platform.OS === "android" ? 50 : 60}
+            tint="light"
+            style={StyleSheet.absoluteFill}
+          />
+          <LinearGradient
+            colors={[
+              "rgba(255, 255, 255, 0.65)",
+              "rgba(255, 255, 255, 0.15)",
+              "rgba(217, 119, 69, 0.14)",
+            ]}
+            start={{ x: 0.2, y: 0 }}
+            end={{ x: 0.8, y: 1 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+
+          {/* Header */}
+          <View style={styles.modalHeader}>
+            <View style={styles.headerLeft}>
+              <View style={styles.headerGlowDot} />
+              <Text style={styles.headerTitle} numberOfLines={1}>
+                Supervisor Notifications
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.closeCircleBtn}
+              onPress={onClose}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Close notifications"
+            >
+              <Text style={styles.closeIcon}>✕</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Floating Hero Broadcast Card */}
+          <View style={styles.heroBroadcastCard}>
+            <View style={styles.iconBox}>
+              <Text style={styles.megaphoneEmoji}>📣</Text>
+            </View>
+            <View style={styles.headerTextWrap}>
+              <Text style={styles.heroTitle}>Operational Broadcasts</Text>
+              <Text style={styles.headerSubtitle}>
+                Operational broadcasts & mess alert logs
+              </Text>
+            </View>
+          </View>
+
+          {/* Segmented Mode Switcher */}
+          <LiquidSegmentedTabs
+            tabs={[
+              { key: "feed", label: `Active Notices (${notifications.length})` },
+              { key: "broadcast", label: "+ New Notice" },
+            ]}
+            activeKey={activeTab}
+            onChange={(key) => {
+              safeHaptics.selection();
+              setActiveTab(key as "feed" | "broadcast");
+            }}
+            accessibilityLabel="Notification views"
+            style={{ marginBottom: 14 }}
+          />
+
+          {/* Body Section */}
+          {activeTab === "feed" ? (
+            <View style={styles.feedContainer}>
+              <View style={styles.feedControls}>
+                <View style={styles.feedTitleWrap}>
+                  <Text style={styles.feedPanelTitle}>Dispatched Alert Logs</Text>
+                  <View style={styles.syncedPill}>
+                    <View style={styles.syncedDot} />
+                    <Text style={styles.syncedText}>Synced</Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.refreshBtn}
+                  onPress={fetchNotifications}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh Feed"
+                >
+                  <Text style={styles.refreshBtnText}>↻ Refresh</Text>
+                </TouchableOpacity>
+              </View>
+
+              {loading ? (
+                <View style={styles.centerContainer}>
+                  <ActivityIndicator size="large" color={smartMessGlassTheme.colors.warmOrange} />
+                  <Text style={styles.loadingText}>Fetching active broadcasts...</Text>
+                </View>
+              ) : notifications.length === 0 ? (
+                <View style={styles.emptyContainer}>
+                  <View style={styles.emptyIconCircle}>
+                    <Text style={styles.emptyEmoji}>📭</Text>
+                  </View>
+                  <Text style={styles.emptyTitle}>No Active Notices</Text>
+                  <Text style={styles.emptySubtitle}>
+                    Create a new notice to broadcast operational updates to staff or students.
+                  </Text>
+                </View>
+              ) : (
+                <ScrollView style={styles.listScroll} showsVerticalScrollIndicator={false}>
+                  {notifications.map((item) => (
+                    <View key={item.id} style={styles.noticeCard}>
+                      <View style={styles.noticeCardHeader}>
+                        <Text style={styles.noticeTitle} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                        <View style={styles.audienceBadge}>
+                          <Text style={styles.audienceBadgeText}>
+                            {(item.target_audience || "all").toUpperCase()}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.noticeMessage}>{item.message}</Text>
+                      {item.created_at && (
+                        <Text style={styles.noticeDate}>
+                          🕒 {formatSyncTimestamp(item.created_at)}
+                        </Text>
+                      )}
+                    </View>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+          ) : (
+            <ScrollView
+              style={styles.broadcastForm}
+              contentContainerStyle={{ paddingBottom: 10 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={styles.formIntro}>
+                Broadcast an operational announcement to staff, students, or all mess members.
+              </Text>
+
+              {/* Notice Title Field */}
+              <Text style={styles.inputLabel}>NOTICE TITLE</Text>
+              <View style={styles.titleInputWrap}>
+                <TextInput
+                  style={styles.titleInput}
+                  value={title}
+                  onChangeText={(txt) => {
+                    setTitle(txt);
+                    if (dispatchStatusText) setDispatchStatusText(null);
+                  }}
+                  placeholder="e.g. Lunch Cutoff Extended 15 Mins"
+                  placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+                  accessibilityLabel="Notice Title"
+                />
+                <Text style={styles.inputTrailingIcon}>🔔</Text>
+              </View>
+
+              {/* Target Audience Segmented Pill Selector */}
+              <Text style={[styles.inputLabel, { marginTop: 14 }]}>TARGET AUDIENCE</Text>
+              <View style={styles.audienceRow} accessibilityRole="radiogroup" accessibilityLabel="Target Audience">
+                {(["supervisors", "all", "students"] as const).map((aud) => {
+                  const isSelected = audience === aud;
+                  return (
+                    <TouchableOpacity
+                      key={aud}
+                      style={[styles.audienceOptionBtn, isSelected && styles.audienceOptionBtnActive]}
+                      onPress={() => {
+                        safeHaptics.selection();
+                        setAudience(aud);
+                      }}
+                      activeOpacity={0.8}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`Audience ${aud}`}
+                      accessibilityState={{ checked: isSelected }}
+                    >
+                      <Text
+                        style={[
+                          styles.audienceOptionText,
+                          isSelected && styles.audienceOptionTextActive,
+                        ]}
+                      >
+                        {aud.toUpperCase()}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Message Details Field */}
+              <Text style={[styles.inputLabel, { marginTop: 14 }]}>MESSAGE DETAILS</Text>
+              <TextInput
+                style={styles.textAreaInput}
+                value={message}
+                onChangeText={(txt) => {
+                  setMessage(txt);
+                  if (dispatchStatusText) setDispatchStatusText(null);
+                }}
+                placeholder="Enter details of the operational notice..."
+                placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+                multiline
+                numberOfLines={4}
+                accessibilityLabel="Message Details"
+              />
+
+              {dispatchStatusText ? (
+                <View style={styles.dispatchStatusChip} accessibilityLiveRegion="polite">
+                  <Text style={styles.dispatchStatusIcon}>✓</Text>
+                  <Text style={styles.dispatchStatusText}>{dispatchStatusText}</Text>
+                </View>
+              ) : null}
+
+              {/* Dispatch Notice Button */}
+              <GoldButton
+                title="🚀  Dispatch Notice"
+                onPress={handleSendNotice}
+                loading={sending}
+                disabled={sending}
+                variant="primary"
+                accessibilityLabel="Dispatch Notice"
+                style={styles.dispatchGoldBtn}
+              />
+            </ScrollView>
+          )}
+
+          {/* Footer Close Button */}
+          <GoldButton
+            title="Close"
+            onPress={onClose}
+            variant="secondary"
+            accessibilityLabel="Close"
+            style={styles.footerCloseGoldBtn}
+          />
+        </MotiView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(26, 25, 24, 0.30)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 16,
+  },
+  modalContent: {
+    width: "100%",
+    maxWidth: 440,
+    maxHeight: "90%",
+    backgroundColor: "rgba(255, 255, 255, 0.84)",
+    borderWidth: 1.5,
+    borderTopColor: "rgba(255, 255, 255, 0.92)",
+    borderLeftColor: "rgba(255, 255, 255, 0.72)",
+    borderRightColor: "rgba(255, 255, 255, 0.28)",
+    borderBottomColor: "rgba(217, 119, 69, 0.18)",
+    borderRadius: 32,
+    padding: 20,
+    overflow: "hidden",
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.16,
+    shadowRadius: 28,
+    elevation: 12,
+    zIndex: 10,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  headerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+    marginRight: 10,
+    gap: 10,
+  },
+  headerGlowDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#E8531E",
+    shadowColor: "#E8531E",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.55,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  heroBroadcastCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.52)",
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderTopColor: "rgba(255, 255, 255, 0.96)",
+    borderLeftColor: "rgba(255, 255, 255, 0.72)",
+    borderRightColor: "rgba(255, 255, 255, 0.36)",
+    borderBottomColor: "rgba(217, 119, 69, 0.18)",
+    padding: 14,
+    marginBottom: 14,
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 4,
+  },
+  iconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: "rgba(252, 213, 190, 0.52)",
+    borderWidth: 1,
+    borderColor: "rgba(232, 83, 30, 0.24)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  megaphoneEmoji: {
+    fontFamily: "sans-serif",
+    fontSize: 20,
+  },
+  headerTextWrap: {
+    flex: 1,
+  },
+  headerTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#1A1918",
+    letterSpacing: -0.3,
+    flexShrink: 1,
+  },
+  heroTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#1A1918",
+    letterSpacing: -0.1,
+  },
+  headerSubtitle: {
+    fontFamily: "sans-serif",
+    fontSize: 13,
+    color: "#5C2818",
+    marginTop: 2,
+    lineHeight: 18,
+  },
+  closeCircleBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.92)",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  closeIcon: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  feedContainer: {
+    minHeight: 220,
+    maxHeight: 380,
+  },
+  feedControls: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+    gap: 8,
+  },
+  feedTitleWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flex: 1,
+  },
+  feedPanelTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#1A1918",
+  },
+  syncedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 9999,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.9)",
+  },
+  syncedDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#15803D",
+  },
+  syncedText: {
+    fontFamily: "sans-serif",
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#15803D",
+  },
+  refreshBtn: {
+    paddingHorizontal: 14,
+    minHeight: 48,
+    borderRadius: 9999,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1.2,
+    borderColor: "rgba(26, 25, 24, 0.10)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  refreshBtnText: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  centerContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 40,
+  },
+  loadingText: {
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    fontSize: 12,
+    marginTop: 10,
+  },
+  emptyContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 28,
+    paddingHorizontal: 20,
+    backgroundColor: "rgba(255, 255, 255, 0.56)",
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.88)",
+  },
+  emptyIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(252, 213, 190, 0.64)",
+    borderWidth: 1,
+    borderColor: "rgba(232, 83, 30, 0.24)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  emptyEmoji: {
+    fontFamily: "sans-serif",
+    fontSize: 22,
+  },
+  emptyTitle: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  emptySubtitle: {
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    fontSize: 13,
+    textAlign: "center",
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  listScroll: {
+    maxHeight: 320,
+  },
+  noticeCard: {
+    padding: 14,
+    marginBottom: 8,
+    borderRadius: 20,
+    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.90)",
+  },
+  noticeCardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    minHeight: 24,
+    marginBottom: 6,
+  },
+  noticeTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 15,
+    lineHeight: 20,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "700",
+    color: "#1A1918",
+    flex: 1,
+    marginRight: 8,
+  },
+  audienceBadge: {
+    backgroundColor: "rgba(252, 213, 190, 0.64)",
+    borderWidth: 1,
+    borderColor: "rgba(232, 83, 30, 0.28)",
+    paddingHorizontal: 10,
+    height: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 9999,
+  },
+  audienceBadgeText: {
+    fontFamily: "sans-serif",
+    fontSize: 11,
+    lineHeight: 14,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "700",
+    color: "#5C2818",
+  },
+  noticeMessage: {
+    fontFamily: "sans-serif",
+    fontSize: 13,
+    color: "#524E4B",
+    lineHeight: 18,
+    marginBottom: 8,
+  },
+  noticeDate: {
+    fontFamily: "sans-serif",
+    fontSize: 11,
+    color: "#6A6663",
+    fontVariant: ["tabular-nums"],
+  },
+  broadcastForm: {
+    maxHeight: 400,
+  },
+  formIntro: {
+    fontFamily: "sans-serif",
+    fontSize: 13.5,
+    color: "#524E4B",
+    marginBottom: 14,
+    lineHeight: 19,
+  },
+  inputLabel: {
+    fontFamily: "sans-serif",
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#6A6663",
+    letterSpacing: 0.8,
+    marginBottom: 6,
+    paddingLeft: 8,
+  },
+  titleInputWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderRadius: 9999,
+    minHeight: 52,
+    paddingHorizontal: 16,
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  titleInput: {
+    fontFamily: "sans-serif",
+    flex: 1,
+    color: "#1A1918",
+    fontSize: 14,
+    lineHeight: 20,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "500",
+    paddingVertical: 10,
+  },
+  inputTrailingIcon: {
+    fontSize: 16,
+    marginLeft: 8,
+  },
+  audienceRow: {
+    flexDirection: "row",
+    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    borderRadius: 9999,
+    padding: 4,
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.92)",
+    gap: 4,
+  },
+  audienceOptionBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 9999,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  audienceOptionBtnActive: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.96)",
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.10,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  audienceOptionText: {
+    fontFamily: "sans-serif",
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#5C2818",
+    letterSpacing: 0.6,
+  },
+  audienceOptionTextActive: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontWeight: "700",
+  },
+  textAreaInput: {
+    fontFamily: "sans-serif",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    color: "#1A1918",
+    fontSize: 14,
+    minHeight: 112,
+    textAlignVertical: "top",
+  },
+  dispatchStatusChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: "rgba(252, 213, 190, 0.64)",
+    borderWidth: 1,
+    borderColor: "rgba(232, 83, 30, 0.24)",
+  },
+  dispatchStatusIcon: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#15803D",
+  },
+  dispatchStatusText: {
+    fontFamily: "sans-serif",
+    fontSize: 13,
+    color: "#1A1918",
+    fontWeight: "600",
+    flex: 1,
+  },
+  dispatchGoldBtn: {
+    minHeight: 54,
+    borderRadius: 9999,
+    marginTop: 16,
+    marginBottom: 6,
+  },
+  footerCloseGoldBtn: {
+    minHeight: 52,
+    borderRadius: 9999,
+    marginTop: 8,
+  },
+});
+
+export default SupervisorNotificationsModal;

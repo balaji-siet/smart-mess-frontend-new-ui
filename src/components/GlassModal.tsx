@@ -1,0 +1,108 @@
+import React from 'react';
+import {
+  Modal,
+  View,
+  StyleSheet,
+  TouchableWithoutFeedback,
+  StyleProp,
+  ViewStyle,
+  Platform,
+} from 'react-native';
+import { MotiView } from 'moti';
+import { BlurView } from 'expo-blur';
+import { useReducedMotion } from 'react-native-reanimated';
+import { GlassCard } from './GlassCard';
+import { safeHaptics } from '../utils/haptics';
+
+interface GlassModalProps {
+  visible: boolean;
+  onClose?: () => void;
+  children: React.ReactNode;
+  contentStyle?: StyleProp<ViewStyle>;
+  dismissable?: boolean;
+}
+
+export const GlassModal: React.FC<GlassModalProps> = ({
+  visible,
+  onClose,
+  children,
+  contentStyle,
+  dismissable = true,
+}) => {
+  const reducedMotion = useReducedMotion();
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View style={styles.backdrop}>
+        {/* 1. Light Backdrop Blur */}
+        <BlurView
+          intensity={Platform.OS === 'android' ? 40 : 50}
+          tint="light"
+          style={StyleSheet.absoluteFill}
+        />
+        {/* 2. Warm Stone Dim Overlay */}
+        <View style={styles.dimLayer} />
+
+        <TouchableWithoutFeedback
+          onPress={() => {
+            if (dismissable && onClose) {
+              safeHaptics.impactLight();
+              onClose();
+            }
+          }}
+        >
+          <View style={styles.dismissOverlay} />
+        </TouchableWithoutFeedback>
+
+        {/* 3. Modal Card Container */}
+        <MotiView
+          from={
+            reducedMotion
+              ? { opacity: 1, scale: 1, translateY: 0 }
+              : { opacity: 0, scale: 0.94, translateY: 10 }
+          }
+          animate={{ opacity: 1, scale: 1, translateY: 0 }}
+          transition={{ type: 'timing', duration: reducedMotion ? 0 : 240 }}
+          style={[styles.modalCard, contentStyle]}
+        >
+          <GlassCard strong={true} style={styles.innerCard}>
+            {children}
+          </GlassCard>
+        </MotiView>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+    position: 'relative',
+  },
+  dimLayer: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(26, 25, 24, 0.30)',
+  },
+  dismissOverlay: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    zIndex: 10,
+    elevation: 20,
+  },
+  innerCard: {
+    width: '100%',
+  },
+});
+
+export default GlassModal;

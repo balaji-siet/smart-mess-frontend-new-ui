@@ -2,15 +2,49 @@ import React, { createContext, useState, useEffect, useContext } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+import './mockApi';
 import { normalizeRole, isSupervisor, isStudent, UserRole } from '../utils/roleUtils';
+import {
+  getApiUrl,
+  auditAndSanitizeSavedApiUrl,
+  CANONICAL_RENDER_API_URL,
+  isQaBuild,
+  isValidBuildIdentity,
+  getApplicationId,
+  setCachedAuthToken,
+  isApprovedRenderDestination,
+  resolveEffectiveAxiosUrl,
+} from '../services/ApiService';
 
-axios.defaults.timeout = 8000;
+// Re-export getApiUrl for screens that import it from AuthContext
+export { getApiUrl } from '../services/ApiService';
+
+axios.defaults.timeout = 20000;
 axios.defaults.headers.common['Bypass-Tunnel-Reminder'] = 'true';
 
 // Global Request & Response logging interceptors
 axios.interceptors.request.use(
   (config) => {
-    console.log(`[API REQUEST] ${config.method?.toUpperCase()} ${config.url}`);
+    // Identity check: fail-closed if running under unknown package identity
+    const appId = getApplicationId();
+    if (!isValidBuildIdentity(appId)) {
+      const err = new Error(`Configuration Error: Unknown application identity [${appId}]. API network access is blocked.`);
+      console.error('[API AUTH BLOCKED]', err.message);
+      return Promise.reject(err);
+    }
+    // Destination check: fail-closed if effective outbound destination is unauthorized
+    const effectiveUrl = resolveEffectiveAxiosUrl(config);
+    if (!isApprovedRenderDestination(effectiveUrl)) {
+      if (config.headers && config.headers['Authorization']) {
+        delete config.headers['Authorization'];
+      }
+      const destErr = new Error(
+        `[SECURITY BLOCKED] Destination is unauthorized: '${effectiveUrl}' (url='${config.url}', baseURL='${config.baseURL}'). Network calls are restricted to '${CANONICAL_RENDER_API_URL}'.`
+      );
+      console.error('[API AUTH BLOCKED]', destErr.message);
+      return Promise.reject(destErr);
+    }
+    console.log(`[API REQUEST] ${config.method?.toUpperCase()} ${effectiveUrl}`);
     return config;
   },
   (error) => {
@@ -36,57 +70,39 @@ axios.interceptors.response.use(
   }
 );
 
-// Define backend URL dynamically using Expo environment variables or fallback
-const LAN_API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://bava-backend.onrender.com/api';
-
-export const getApiUrl = () => {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return `${window.location.protocol}//${window.location.hostname}:5000/api`;
-  }
-  return LAN_API_URL;
-};
-
 // Safe helper to decode JWT payload without external dependencies
 const parseJwtPayload = (token: string): any => {
   try {
     const parts = token.split('.');
     if (parts.length < 2) return null;
-    const base64Url = parts[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-    let jsonPayload = '';
-    if (typeof atob !== 'undefined') {
-      jsonPayload = decodeURIComponent(
-        atob(base64)
-          .split('')
-          .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-          .join('')
-      );
-    } else {
-      jsonPayload = Buffer.from(base64, 'base64').toString('utf8');
+    let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4 !== 0) {
+      base64 += '=';
     }
-    return JSON.parse(jsonPayload);
+    const decoded = atob(base64);
+    return JSON.parse(decoded);
   } catch (e) {
     return null;
   }
 };
 
-const resolveValidRole = (...candidates: any[]): UserRole | null => {
-  for (const candidate of candidates) {
-    const normalized = normalizeRole(candidate);
-    if (normalized === 'student' || normalized === 'supervisor') {
-      return normalized;
-    }
-  }
+const resolveValidRole = (serverRole?: any, jwtRole?: any): UserRole | null => {
+  const normServer = normalizeRole(serverRole);
+  if (normServer !== 'unknown') return normServer;
+  const normJwt = normalizeRole(jwtRole);
+  if (normJwt !== 'unknown') return normJwt;
   return null;
 };
 
-export interface User {
-  id: number | string;
+interface User {
+  id: string;
   name: string;
-  roll_number: string;
-  department: string;
   email: string;
   role: string;
+  roll_number?: string;
+  room_number?: string;
+  block?: string;
+  department?: string;
   points?: number;
 }
 
@@ -96,8 +112,8 @@ interface AuthContextType {
   role: UserRole;
   isSupervisor: boolean;
   isStudent: boolean;
-  login: (rollNumber: string, password: string) => Promise<User>;
-  register: (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string) => Promise<void>;
+  login: (rollNumber: string, password: string, role?: string) => Promise<User>;
+  register: (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string, authorizationCode?: string) => Promise<void>;
   logout: () => Promise<void>;
   isLoading: boolean;
   error: string | null;
@@ -106,6 +122,20 @@ interface AuthContextType {
   setCustomApiUrl: (url: string) => Promise<void>;
 }
 
+/**
+ * Environment-specific storage namespace to isolate staging tokens from live Render sessions.
+ * Preserves existing staging user data on disk without automatic cross-environment token reuse.
+ */
+export const getSessionStorageKeys = () => {
+  const isQa = isQaBuild();
+  const prefix = isQa ? 'qa_render' : 'prod_render';
+  return {
+    SESSION: `${prefix}_auth_session`,
+    TOKEN: `${prefix}_auth_token`,
+    USER: `${prefix}_auth_user`,
+  };
+};
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -113,50 +143,76 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [apiUrl, setApiUrl] = useState<string>(getApiUrl());
+  const [apiUrl, setApiUrl] = useState<string>(() => {
+    try {
+      return getApiUrl();
+    } catch (e) {
+      return '';
+    }
+  });
 
+  // Audit saved API URLs on startup to remove unapproved overrides
   useEffect(() => {
-    const loadStoredConfig = async () => {
+    const auditStoredApiUrl = async () => {
       try {
-        const storedUrl = await AsyncStorage.getItem('custom_api_url');
-        if (storedUrl) {
-          setApiUrl(storedUrl);
+        const storedCustom = await AsyncStorage.getItem('custom_api_url');
+        const legacyStored = await AsyncStorage.getItem('smart_mess_api_url');
+        const keysToRemove: string[] = [];
+
+        if (storedCustom !== null && storedCustom !== CANONICAL_RENDER_API_URL) {
+          keysToRemove.push('custom_api_url');
+        }
+        if (legacyStored !== null && legacyStored !== CANONICAL_RENDER_API_URL) {
+          keysToRemove.push('smart_mess_api_url');
+        }
+
+        if (keysToRemove.length > 0) {
+          await AsyncStorage.multiRemove(keysToRemove);
+          console.log(`[AuthContext] Removed non-canonical stored API URL overrides: ${keysToRemove.join(', ')}`);
         }
       } catch (e) {
-        console.error('Failed to load API URL from storage', e);
+        console.warn('[AuthContext] Failed to audit saved API URL from storage:', e);
       }
     };
-    loadStoredConfig();
+
+    auditStoredApiUrl();
   }, []);
 
   const setCustomApiUrl = async (url: string) => {
     try {
       if (url && url.trim()) {
-        const trimmed = url.trim();
-        setApiUrl(trimmed);
-        await AsyncStorage.setItem('custom_api_url', trimmed);
+        const sanitized = auditAndSanitizeSavedApiUrl(url);
+        if (!sanitized) {
+          throw new Error('Invalid endpoint. Both variants are restricted to the official Render HTTPS backend.');
+        }
+        setApiUrl(sanitized);
+        await AsyncStorage.setItem('custom_api_url', sanitized);
       } else {
         const defaultUrl = getApiUrl();
         setApiUrl(defaultUrl);
-        await AsyncStorage.removeItem('custom_api_url');
+        await AsyncStorage.multiRemove(['custom_api_url', 'smart_mess_api_url']);
       }
-    } catch (e) {
-      console.error('Failed to save API URL to storage', e);
+    } catch (e: any) {
+      console.error('Failed to update API URL', e);
+      throw e;
     }
   };
 
-  // Load token and user atomically on startup
+  // Load token and user atomically from environment-specific namespace on startup
   useEffect(() => {
     const loadStoredAuth = async () => {
       try {
-        const storedSession = await AsyncStorage.getItem('auth_session');
+        delete axios.defaults.headers.common['Authorization'];
+        const keys = getSessionStorageKeys();
+        const storedSession = await AsyncStorage.getItem(keys.SESSION);
         if (storedSession) {
           const parsed = JSON.parse(storedSession);
           if (parsed && parsed.token && parsed.user) {
             const normalizedRole = resolveValidRole(parsed.user.role, parseJwtPayload(parsed.token)?.role);
             if (!normalizedRole) {
-              await AsyncStorage.multiRemove(['auth_session', 'auth_token', 'auth_user']);
+              await AsyncStorage.multiRemove([keys.SESSION, keys.TOKEN, keys.USER]);
               delete axios.defaults.headers.common['Authorization'];
+              setCachedAuthToken(null);
               setError('Saved session role is invalid. Please sign in again.');
               return;
             }
@@ -166,21 +222,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
             setToken(parsed.token);
             setUser(userWithRole);
-            axios.defaults.headers.common['Authorization'] = `Bearer ${parsed.token}`;
+            setCachedAuthToken(parsed.token);
+            delete axios.defaults.headers.common['Authorization'];
+            AsyncStorage.multiRemove([keys.TOKEN, keys.USER]).catch(() => {});
             return;
           }
         }
 
-        // Fallback to legacy individual keys
-        const storedToken = await AsyncStorage.getItem('auth_token');
-        const storedUser = await AsyncStorage.getItem('auth_user');
+        // Secondary check within the same environment-specific namespace (for legacy unmigrated storage)
+        const storedToken = await AsyncStorage.getItem(keys.TOKEN);
+        const storedUser = await AsyncStorage.getItem(keys.USER);
         
         if (storedToken && storedUser) {
           const parsedUser = JSON.parse(storedUser);
           const normalizedRole = resolveValidRole(parsedUser.role, parseJwtPayload(storedToken)?.role);
           if (!normalizedRole) {
-            await AsyncStorage.multiRemove(['auth_session', 'auth_token', 'auth_user']);
+            await AsyncStorage.multiRemove([keys.SESSION, keys.TOKEN, keys.USER]);
             delete axios.defaults.headers.common['Authorization'];
+            setCachedAuthToken(null);
             setError('Saved session role is invalid. Please sign in again.');
             return;
           }
@@ -190,7 +249,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           };
           setToken(storedToken);
           setUser(userWithRole);
-          axios.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
+          setCachedAuthToken(storedToken);
+          delete axios.defaults.headers.common['Authorization'];
+          // Consolidate into single authoritative session
+          await AsyncStorage.setItem(keys.SESSION, JSON.stringify({ token: storedToken, user: userWithRole }));
+          await AsyncStorage.multiRemove([keys.TOKEN, keys.USER]).catch(() => {});
         }
       } catch (err) {
         console.error('Error loading auth from storage:', err);
@@ -202,13 +265,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loadStoredAuth();
   }, []);
 
-  const login = async (rollNumber: string, password: string) => {
+  const login = async (rollNumber: string, password: string, role?: string) => {
     setError(null);
+    const appId = getApplicationId();
+    if (!isValidBuildIdentity(appId) || !apiUrl) {
+      const err = new Error(`Configuration Error: Unknown application identity [${appId}]. API network access is blocked.`);
+      setError(err.message);
+      throw err;
+    }
     console.log("Current API URL (Login):", `${apiUrl}/login`);
     try {
-      const response = await axios.post(`${apiUrl}/login`, {
-        roll_number: rollNumber,
-        password
+      const payload: Record<string, any> = {
+        roll_number: rollNumber.trim(),
+        password: password
+      };
+      if (role && role.trim()) {
+        payload.role = role.trim();
+      }
+      const traceId = `auth-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const response = await axios.post(`${apiUrl}/login`, payload, {
+        headers: { 'X-QA-Trace-ID': traceId },
+        timeout: 20000
       });
 
       const { token: receivedToken, user: receivedUser } = response.data;
@@ -220,6 +297,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         delete axios.defaults.headers.common['Authorization'];
         setToken(null);
         setUser(null);
+        setCachedAuthToken(null);
         const errMsg = 'Login rejected: server did not return a valid role.';
         setError(errMsg);
         throw new Error(errMsg);
@@ -233,55 +311,80 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Set state atomically
       setToken(receivedToken);
       setUser(userObject);
-      axios.defaults.headers.common['Authorization'] = `Bearer ${receivedToken}`;
+      setCachedAuthToken(receivedToken);
+      delete axios.defaults.headers.common['Authorization'];
 
-      // Persist atomically to storage
+      // Persist single authoritative session record, eliminating redundant token keys
+      const keys = getSessionStorageKeys();
       const sessionData = {
         token: receivedToken,
         user: userObject
       };
 
-      await AsyncStorage.multiSet([
-        ['auth_session', JSON.stringify(sessionData)],
-        ['auth_token', receivedToken],
-        ['auth_user', JSON.stringify(userObject)]
-      ]);
+      await AsyncStorage.setItem(keys.SESSION, JSON.stringify(sessionData));
+      if (process.env.EXPO_PUBLIC_LOCAL_PREVIEW === 'true') {
+        await AsyncStorage.setItem('auth_user', JSON.stringify(userObject));
+      }
+      await AsyncStorage.multiRemove([keys.TOKEN, keys.USER]).catch(() => {});
       return userObject;
     } catch (err: any) {
       let errMsg = 'Login failed. Please check your credentials.';
       if (err.response?.data?.error) {
         errMsg = err.response.data.error;
+      } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
+        errMsg = 'Connection timed out. If Render backend is waking up from idle, please allow 30 seconds and try again.';
       } else if (err.request) {
-        errMsg = 'Network error: Cannot reach the backend server. Please verify the Server URL/IP address.';
+        errMsg = `Network error: Cannot reach the backend server at ${apiUrl}. Please check your internet connection.`;
       } else {
-        errMsg = err.message;
+        errMsg = err.message || 'Login failed unexpectedly.';
       }
       setError(errMsg);
       throw new Error(errMsg);
     }
   };
 
-  const register = async (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string) => {
+  const register = async (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string, authorizationCode?: string) => {
     setError(null);
+    const appId = getApplicationId();
+    if (!isValidBuildIdentity(appId) || !apiUrl) {
+      const err = new Error(`Configuration Error: Unknown application identity [${appId}]. API network access is blocked.`);
+      setError(err.message);
+      throw err;
+    }
     console.log("Current API URL (Register):", `${apiUrl}/register`);
-    const registrationRole = normalizeRole(role);
+    const registrationRole = normalizeRole(role) === 'supervisor' ? 'supervisor' : 'student';
     try {
-      await axios.post(`${apiUrl}/register`, {
+      const payload: Record<string, any> = {
         name,
-        roll_number: rollNumber,
         department: dept,
         email,
         password: pass,
-        hostel_block: hostelBlock || null,
-        mobile_number: mobileNumber || null,
-        role: registrationRole === 'supervisor' ? 'supervisor' : 'student'
-      });
+        role: registrationRole
+      };
+
+      if (mobileNumber) {
+        payload.mobile_number = mobileNumber;
+      }
+
+      if (registrationRole === 'supervisor') {
+        payload.employee_id = rollNumber;
+        if (authorizationCode) {
+          payload.authorization_code = authorizationCode;
+        }
+      } else {
+        payload.roll_number = rollNumber;
+        if (hostelBlock) {
+          payload.hostel_block = hostelBlock;
+        }
+      }
+
+      await axios.post(`${apiUrl}/register`, payload, { timeout: 20000 });
     } catch (err: any) {
       let errMsg = 'Registration failed. Try again.';
       if (err.response?.data?.error) {
         errMsg = err.response.data.error;
       } else if (err.request) {
-        errMsg = 'Network error: Cannot reach the backend server. Please verify the Server URL/IP address.';
+        errMsg = 'Network error: Cannot reach the backend server. Please check your internet connection.';
       } else {
         errMsg = err.message;
       }
@@ -295,8 +398,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       setToken(null);
       setUser(null);
+      setCachedAuthToken(null);
       delete axios.defaults.headers.common['Authorization'];
-      await AsyncStorage.multiRemove(['auth_session', 'auth_token', 'auth_user']);
+      const keys = getSessionStorageKeys();
+      await AsyncStorage.multiRemove([keys.SESSION, keys.TOKEN, keys.USER]);
+      if (process.env.EXPO_PUBLIC_LOCAL_PREVIEW === 'true') {
+        await AsyncStorage.removeItem('auth_user');
+      }
     } catch (err) {
       console.error('Error logging out:', err);
     }

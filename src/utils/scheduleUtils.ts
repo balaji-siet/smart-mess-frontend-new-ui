@@ -42,7 +42,7 @@ export const formatTime12Hour = (time24?: string | null): string => {
 export const formatWindowSchedule = (
   window?: MealWindowInfo | null,
   targetDate?: string,
-  mealType?: 'breakfast' | 'lunch' | 'dinner'
+  mealType?: 'breakfast' | 'lunch' | 'snacks' | 'dinner'
 ): string => {
   const openTime = window?.openTime || window?.open_time;
   const closeTime = window?.closeTime || window?.close_time;
@@ -51,6 +51,7 @@ export const formatWindowSchedule = (
   if (!openTime || !closeTime) {
     if (mealType === 'breakfast') return 'Opens previous day 6:00 PM – 10:00 PM';
     if (mealType === 'lunch') return 'Opens same day 10:30 AM – 1:00 PM';
+    if (mealType === 'snacks') return 'Opens same day 1:00 PM – 3:00 PM';
     if (mealType === 'dinner') return 'Opens same day 5:00 PM – 8:00 PM';
     return 'Schedule not set';
   }

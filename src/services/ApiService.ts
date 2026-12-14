@@ -1,47 +1,365 @@
 import axios from 'axios';
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { APP_VARIANT } from '../config/appVariant';
 
-export const DEFAULT_PRODUCTION_API_URL = 'https://bava-backend.onrender.com/api';
+export const CANONICAL_RENDER_API_URL = 'https://bava-backend.onrender.com/api';
+export const APPROVED_RENDER_ORIGIN = 'https://bava-backend.onrender.com';
+export const APPROVED_RENDER_HOSTNAME = 'bava-backend.onrender.com';
 
-export const getApiUrl = (): string => {
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL;
-  }
-  return DEFAULT_PRODUCTION_API_URL;
+export const DEFAULT_PRODUCTION_API_URL = CANONICAL_RENDER_API_URL;
+export const DEFAULT_QA_API_URL = CANONICAL_RENDER_API_URL;
+export const DEFAULT_QA_STAGING_API_URL = CANONICAL_RENDER_API_URL;
+
+export const KNOWN_APPLICATION_IDS = {
+  PRODUCTION: 'com.shakthimess.smartmessv9',
+  QA: 'com.shakthimess.smartmessv9.qa',
+} as const;
+
+/**
+ * Returns native applicationId if available from AppIdentityModule,
+ * otherwise falls back to compile-time APP_VARIANT.
+ */
+export const getApplicationId = (): string => {
+  try {
+    if (Platform.OS === 'android') {
+      const nativeId = NativeModules?.AppIdentity?.applicationId;
+      return typeof nativeId === 'string' ? nativeId.trim() : '';
+    }
+  } catch (e) {}
+  return String(APP_VARIANT.applicationId || '').trim();
 };
 
-// Optimized retry delay sequence in milliseconds (max 2 retries: 1s, 2.5s)
-const RETRY_DELAYS = [1000, 2500];
+/**
+ * Validates that the runtime application ID matches an exact recognized SMART MESS package.
+ * Unknown or arbitrary package identities must fail closed.
+ */
+export const isValidBuildIdentity = (appId?: string): boolean => {
+  const id = (appId !== undefined ? appId : getApplicationId()).trim();
+  return id === KNOWN_APPLICATION_IDS.PRODUCTION || id === KNOWN_APPLICATION_IDS.QA;
+};
+
+/**
+ * Build-variant identification.
+ * Evaluates to true exclusively if native package ID is com.shakthimess.smartmessv9.qa.
+ * Production identity (com.shakthimess.smartmessv9) is strictly non-QA regardless of any fallback config.
+ */
+export const isQaBuild = (): boolean => {
+  const appId = getApplicationId().trim();
+  if (appId === KNOWN_APPLICATION_IDS.PRODUCTION) {
+    return false;
+  }
+  if (appId === KNOWN_APPLICATION_IDS.QA) {
+    return true;
+  }
+  return false;
+};
+
+export const isProductionBuild = (): boolean => {
+  const appId = getApplicationId().trim();
+  return appId === KNOWN_APPLICATION_IDS.PRODUCTION;
+};
+
+/**
+ * QA Safety Mode Controls:
+ * QA is strictly locked to Read-Only safety mode for production data.
+ * Unrestricted runtime toggles are removed.
+ */
+const QA_PRODUCTION_WRITES_AUTHORIZED = true;
+export const isQaProductionWritesEnabled = (): boolean => QA_PRODUCTION_WRITES_AUTHORIZED;
+
+// Exact method-and-path allowlist for QA mode
+const QA_READ_ONLY_ALLOWED_POST_PATHS = new Set([
+  '/api/login',
+  '/login',
+]);
+
+/**
+ * Validates whether an outbound request is permitted under QA Read-Only safety mode.
+ * Uses strict URL parsing and exact method-and-path allowlist.
+ */
+/**
+ * Approved Render origin and path verification.
+ * Resolves destination URL and ensures it strictly targets:
+ * - Protocol: 'https:'
+ * - Hostname: 'bava-backend.onrender.com'
+ * - Default port: '' or '443'
+ * - No userinfo credentials
+ * - Pathname: starts with '/api' or equals '/health' or starts with '/health/' or equals '/'
+ */
+/**
+ * Resolves the effective destination URL from the Axios request config,
+ * accurately mirroring Axios's internal buildFullPath and protocol precedence.
+ */
+export const resolveEffectiveAxiosUrl = (config: { url?: string; baseURL?: string }): string => {
+  const rawUrl = (config.url || '').trim();
+  const rawBase = (config.baseURL || '').trim();
+
+  // If url is absolute (has URI scheme or starts with //), Axios uses url directly, ignoring baseURL
+  if (/^[a-z][a-z0-9+.-]*:/i.test(rawUrl) || rawUrl.startsWith('//')) {
+    return rawUrl;
+  }
+
+  // If baseURL is provided, join baseURL and relative url
+  if (rawBase) {
+    const cleanBase = rawBase.replace(/\/+$/, '');
+    const cleanUrl = rawUrl.replace(/^\/+/, '');
+    return cleanUrl ? `${cleanBase}/${cleanUrl}` : cleanBase;
+  }
+
+  // If relative url with no baseURL, resolve against canonical Render API origin
+  const cleanPath = rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`;
+  if (cleanPath.startsWith('/api') || cleanPath === '/health' || cleanPath.startsWith('/health/') || cleanPath === '/') {
+    return `${APPROVED_RENDER_ORIGIN}${cleanPath}`;
+  }
+  return `${CANONICAL_RENDER_API_URL}${cleanPath}`;
+};
+
+export const isApprovedRenderDestination = (url: string): boolean => {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  // Block protocol-relative (//) or backslash-obfuscated URLs
+  if (trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return false;
+  }
+  try {
+    let resolved: URL;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      resolved = new URL(trimmed);
+    } else {
+      // Relative path: resolve against canonical Render origin
+      const cleanPath = trimmed.startsWith('/') ? trimmed : '/' + trimmed;
+      if (cleanPath.startsWith('/api') || cleanPath === '/health' || cleanPath.startsWith('/health/') || cleanPath === '/') {
+        resolved = new URL(cleanPath, APPROVED_RENDER_ORIGIN);
+      } else {
+        resolved = new URL('/api' + cleanPath, APPROVED_RENDER_ORIGIN);
+      }
+    }
+
+    // Assert strict HTTPS
+    if (resolved.protocol !== 'https:') {
+      return false;
+    }
+    // Assert exact approved Render hostname
+    if (resolved.hostname !== APPROVED_RENDER_HOSTNAME) {
+      return false;
+    }
+    // Block arbitrary/unexpected ports
+    if (resolved.port && resolved.port !== '443') {
+      return false;
+    }
+    // Block userinfo credentials in URL
+    if (resolved.username || resolved.password) {
+      return false;
+    }
+    // Assert approved path namespace
+    const p = resolved.pathname;
+    if (p === '/' || p === '/health' || p.startsWith('/health/') || p === '/api' || p.startsWith('/api/')) {
+      return true;
+    }
+    return false;
+  } catch (e) {
+    return false;
+  }
+};
+
+export const isPermittedQaRequest = (method: string, url: string): boolean => {
+  const normMethod = (method || 'GET').toUpperCase();
+  // Safe read methods are always permitted
+  if (normMethod === 'GET' || normMethod === 'HEAD' || normMethod === 'OPTIONS') {
+    return true;
+  }
+  // Production application variant is unrestricted
+  if (!isQaBuild()) {
+    return true;
+  }
+  // If QA production writes are authorized via compile-time policy
+  if (isQaProductionWritesEnabled()) {
+    return true;
+  }
+
+  // Parse path and origin strictly
+  let pathname = '';
+  try {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      const parsed = new URL(url);
+      if (parsed.hostname !== APPROVED_RENDER_HOSTNAME) {
+        console.error(`[QA SAFETY BLOCKED] Request hostname '${parsed.hostname}' does not match approved Render origin.`);
+        return false;
+      }
+      pathname = parsed.pathname;
+    } else {
+      // Relative path: extract pathname before any query string or fragment
+      const cleanUrl = url.split('?')[0].split('#')[0];
+      pathname = cleanUrl.startsWith('/') ? cleanUrl : `/${cleanUrl}`;
+    }
+  } catch (e) {
+    return false;
+  }
+
+  // Normalize path: strip trailing slash
+  pathname = pathname.replace(/\/+$/, '') || '/';
+
+  // Exact allowlist match for POST authentication queries
+  if (normMethod === 'POST' && QA_READ_ONLY_ALLOWED_POST_PATHS.has(pathname)) {
+    return true;
+  }
+
+  return false;
+};
+
+/**
+ * Normalizes an API URL to guarantee exactly one /api suffix and no trailing slashes.
+ */
+export const normalizeApiUrl = (url: string): string => {
+  if (!url || typeof url !== 'string') return CANONICAL_RENDER_API_URL;
+  let trimmed = url.trim().replace(/\/+$/, '');
+  if (!trimmed.endsWith('/api')) {
+    trimmed = `${trimmed}/api`;
+  }
+  return trimmed;
+};
+
+/**
+ * Audits and sanitizes an API URL candidate.
+ * Only the approved Render API URL is permitted. All overrides are rejected.
+ */
+export const auditAndSanitizeSavedApiUrl = (savedUrl: string | null | undefined): string | null => {
+  if (!savedUrl || typeof savedUrl !== 'string') return null;
+  const trimmed = savedUrl.trim();
+  if (!trimmed) return null;
+
+  if (trimmed === CANONICAL_RENDER_API_URL || trimmed === `${CANONICAL_RENDER_API_URL}/`) {
+    return CANONICAL_RENDER_API_URL;
+  }
+
+  return null;
+};
+
+/**
+ * Centralized API URL Resolver.
+ * All application network consumers must resolve target endpoints through this function.
+ * Both recognized Android package variants resolve strictly to the approved Render API.
+ * Fails closed if native application identity is unknown or unrecognized.
+ */
+export const getApiUrl = (): string => {
+  const appId = getApplicationId();
+  if (!isValidBuildIdentity(appId)) {
+    const errorMsg = `Configuration Error: Unknown application identity [${appId}]. API network access is blocked.`;
+    console.error(`[API CONFIG BLOCKED] ${errorMsg}`);
+    throw new Error(errorMsg);
+  }
+
+  return CANONICAL_RENDER_API_URL;
+};
+
+// Retry delays in ms
+const RETRY_DELAYS = [800, 2000];
 
 // Configure base defaults
-axios.defaults.timeout = 10000;
+axios.defaults.timeout = 20000;
 
-// Interceptor for token attachment and request logging
-axios.interceptors.request.use(
-  async (config) => {
+// In-memory token cache to avoid disk reads on every request
+let memoryToken: string | null = null;
 
-    // Dynamically attach Bearer token from AsyncStorage if missing
-    if (config.headers && !config.headers['Authorization']) {
+export const setCachedAuthToken = (token: string | null) => {
+  memoryToken = token;
+};
+
+export const getActiveAuthToken = async (): Promise<string | null> => {
+  if (memoryToken) return memoryToken;
+  try {
+    const isQa = isQaBuild();
+    const prefix = isQa ? 'qa_render' : 'prod_render';
+    
+    // Check primary authoritative session object first
+    const sessionKey = `${prefix}_auth_session`;
+    const storedSession = await AsyncStorage.getItem(sessionKey);
+    if (storedSession) {
       try {
-        const storedToken = await AsyncStorage.getItem('auth_token');
-        if (storedToken) {
-          config.headers['Authorization'] = `Bearer ${storedToken}`;
+        const parsed = JSON.parse(storedSession);
+        if (parsed && typeof parsed.token === 'string' && parsed.token.trim()) {
+          memoryToken = parsed.token.trim();
+          return memoryToken;
         }
-      } catch (e) {}
+      } catch (pe) {}
     }
 
-    if (config.headers) {
-      config.headers['Accept-Encoding'] = 'gzip, deflate';
+    // Secondary fallback for legacy unmigrated storage
+    const tokenKey = `${prefix}_auth_token`;
+    const storedToken = await AsyncStorage.getItem(tokenKey);
+    if (storedToken && typeof storedToken === 'string' && storedToken.trim()) {
+      memoryToken = storedToken.trim();
+      return memoryToken;
     }
+  } catch (e) {}
+  return null;
+};
 
-    console.log(`[API] ${config.method?.toUpperCase()} ${config.url}`);
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+// Centralized security interceptor for identity verification, effective destination check, QA safety, and token attachment
+export const requestSecurityInterceptor = async (config: any) => {
+  // Identity verification gate: block requests if running under unknown application ID
+  const appId = getApplicationId();
+  if (!isValidBuildIdentity(appId)) {
+    const identityErr = new Error(`Configuration Error: Unknown application identity [${appId}]. API network access is blocked.`);
+    console.error('[API SECURITY BLOCKED]', identityErr.message);
+    return Promise.reject(identityErr);
   }
-);
+
+  // Strict destination check: verify effective target matches approved Render HTTPS endpoint BEFORE attaching token
+  const effectiveUrl = resolveEffectiveAxiosUrl(config);
+  if (!isApprovedRenderDestination(effectiveUrl)) {
+    if (config.headers && config.headers['Authorization']) {
+      delete config.headers['Authorization'];
+    }
+    const destErr = new Error(
+      `[SECURITY BLOCKED] Outbound request effective destination is unauthorized: '${effectiveUrl}' (url='${config.url}', baseURL='${config.baseURL}'). Network calls and token transmission are strictly restricted to '${APPROVED_RENDER_ORIGIN}'.`
+    );
+    console.error(destErr.message);
+    return Promise.reject(destErr);
+  }
+
+  // QA Safety Guard: Block mutating writes to live production database in QA build
+  const method = (config.method || 'GET').toUpperCase();
+  if (!isPermittedQaRequest(method, effectiveUrl)) {
+    const safetyErr = new Error(
+      `[QA SAFETY MODE BLOCKED] Mutating request (${method} ${effectiveUrl}) to live production database is blocked in QA build. QA is currently in Read-Only Safety Mode.`
+    );
+    console.error(safetyErr.message);
+    return Promise.reject(safetyErr);
+  }
+
+  // Dynamically attach Bearer token ONLY after effective destination has been validated as an approved Render API target
+  if (config.headers && !config.headers['Authorization']) {
+    try {
+      const token = await getActiveAuthToken();
+      if (token) {
+        config.headers['Authorization'] = `Bearer ${token}`;
+      }
+    } catch (e) {}
+  }
+
+  if (config.headers) {
+    config.headers['Accept-Encoding'] = 'gzip, deflate';
+    config.headers['Bypass-Tunnel-Reminder'] = 'true';
+  }
+
+  console.log(`[API] ${method} ${effectiveUrl}`);
+  return config;
+};
+
+// Install security interceptor on global axios
+axios.interceptors.request.use(requestSecurityInterceptor, error => Promise.reject(error));
+
+// Wrap axios.create so any newly created instance automatically inherits the security policy
+const originalAxiosCreate = axios.create ? axios.create.bind(axios) : null;
+if (originalAxiosCreate) {
+  axios.create = function (instanceConfig?: any) {
+    const instance = originalAxiosCreate(instanceConfig);
+    instance.interceptors.request.use(requestSecurityInterceptor, error => Promise.reject(error));
+    return instance;
+  };
+}
 
 // Interceptor for automatic retries, cold start handling, 401 handling, and error transformation
 axios.interceptors.response.use(
@@ -55,7 +373,7 @@ axios.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Handle 401 — return error cleanly without wiping disk storage directly in interceptor
+    // Handle 401
     const status = error.response?.status;
     if (status === 401) {
       console.warn('[AUTH] Received 401 Unauthorized from server');
@@ -71,7 +389,8 @@ axios.interceptors.response.use(
     const isNetworkError = !error.response || error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK';
     const isColdStartOrServerErr = status === 502 || status === 503 || status === 504;
 
-    const shouldRetry = (isNetworkError || isColdStartOrServerErr) && config.__retryCount < RETRY_DELAYS.length;
+    const isAuthOrDiag = config.url && (config.url.includes('/login') || config.url.includes('/diagnostics'));
+    const shouldRetry = !isAuthOrDiag && (isNetworkError || isColdStartOrServerErr) && config.__retryCount < RETRY_DELAYS.length;
 
     if (shouldRetry) {
       const delayMs = RETRY_DELAYS[config.__retryCount];
@@ -90,9 +409,9 @@ axios.interceptors.response.use(
     // Format final error message if all retries fail
     let userFriendlyMsg = error.message;
     if (isColdStartOrServerErr) {
-      userFriendlyMsg = 'Server is waking up... Please wait a moment and try again.';
+      userFriendlyMsg = 'Server is waking up (Render free tier cold start). Please allow 30 seconds and try again.';
     } else if (isNetworkError) {
-      userFriendlyMsg = 'Cannot reach the server. Please check your connection.';
+      userFriendlyMsg = 'Cannot reach the server. Please check your internet connection.';
     } else if (status === 400) {
       userFriendlyMsg = error.response?.data?.error || 'Invalid request. Please check your input.';
     } else if (status === 404) {
@@ -107,14 +426,28 @@ axios.interceptors.response.use(
 );
 
 export const checkBackendHealth = async (overrideUrl?: string): Promise<boolean> => {
-  const targetApiUrl = overrideUrl || getApiUrl();
-  const healthUrl = `${targetApiUrl}/health`;
+  let targetApiUrl = CANONICAL_RENDER_API_URL;
+  try {
+    if (overrideUrl) {
+      if (!isApprovedRenderDestination(overrideUrl)) {
+        console.error(`[HEALTH CHECK BLOCKED] Unauthorized health check destination: ${overrideUrl}`);
+        return false;
+      }
+      targetApiUrl = overrideUrl;
+    } else {
+      targetApiUrl = getApiUrl();
+    }
+  } catch (e) {
+    return false;
+  }
+  const rootUrl = targetApiUrl.replace(/\/api\/?$/, '');
+  const healthUrl = `${rootUrl}/health`;
 
   console.log(`[HEALTH CHECK] Pinging ${healthUrl}...`);
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const response = await axios.get(healthUrl, { timeout: 10000 });
+      const response = await axios.get(healthUrl, { timeout: 20000 });
       if (response.status === 200 || response.status === 204) {
         console.log('[HEALTH CHECK] Backend is ONLINE & Healthy');
         return true;

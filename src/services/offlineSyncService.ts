@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import axios, { getApiUrl } from './ApiService';
+import axios, { getApiUrl, isQaBuild, isQaProductionWritesEnabled } from './ApiService';
 import { networkService, NetworkState } from './networkService';
 import { initializeDatabase } from './localDatabase';
 import {
@@ -135,9 +135,19 @@ class OfflineSyncService extends EventEmitter {
    * Main synchronization entry point.
    * Protected by a single-sync lock (mutex).
    */
-  public async startSync(): Promise<boolean> {
+    public async startSync(): Promise<boolean> {
     if (this.syncInProgress) {
       console.log('[OfflineSync] Sync already in progress. Skipping duplicate request.');
+      return false;
+    }
+
+    // QA Safety Guard: In QA build, block automatic replay of staging/offline mutations into live production database
+    if (isQaBuild() && !isQaProductionWritesEnabled()) {
+      console.log('[OfflineSync] QA Safety Mode: Automatic replay of offline operations to live production database is disabled.');
+      this.updateState({
+        status: 'IDLE',
+        lastError: 'QA Read-Only Safeguard: Offline queue replay into live production database is disabled.',
+      });
       return false;
     }
 
@@ -261,6 +271,7 @@ class OfflineSyncService extends EventEmitter {
         date: targetDate,
         breakfast: payload.breakfast !== undefined ? Boolean(payload.breakfast) : false,
         lunch: payload.lunch !== undefined ? Boolean(payload.lunch) : false,
+        snacks: payload.snacks !== undefined ? Boolean(payload.snacks) : false,
         dinner: payload.dinner !== undefined ? Boolean(payload.dinner) : false,
         meal_type: payload.meal_type,
         roll_number: payload.roll_number || op.user_identifier,
@@ -463,6 +474,7 @@ class OfflineSyncService extends EventEmitter {
       // Check if desired meal is true
       if (payload.breakfast && !serverReservations.breakfast) return false;
       if (payload.lunch && !serverReservations.lunch) return false;
+      if (payload.snacks && !serverReservations.snacks) return false;
       if (payload.dinner && !serverReservations.dinner) return false;
 
       return true;

@@ -1,23 +1,55 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, ScrollView, ActivityIndicator, TouchableOpacity, Platform } from 'react-native';
-import { useAuth } from '../context/AuthContext';
-import axios from 'axios';
-import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
-import { MealPill } from '../components/ui/MealPill';
-import { StatusPill } from '../components/ui/StatusPill';
-import { EmptyStateCard } from '../components/ui/EmptyStateCard';
-import { Icon } from '../components/ui/Icon';
+import { GlassCard } from "../components/GlassCard";
+import { GlassBackground } from "../components/GlassBackground";
+import { LiquidSearchBar, LiquidSegmentedTabs } from "../components/liquid";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import React, { useState, useEffect, useMemo } from "react";
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  ActivityIndicator,
+  TouchableOpacity,
+  Platform
+} from "react-native";
+import { useAuth } from "../context/AuthContext";
+import axios from "axios";
+import CacheService from "../services/CacheService";
 
-export const NonAttendingStudentsScreen: React.FC = () => {
+interface Props {
+  navigation?: any;
+}
+
+// Success Radar Graphic for 0 Absentees
+const EmptyRadarGraphic = () => (
+  <View style={styles.radarEmptyOuter}>
+    <View style={styles.radarEmptyMid}>
+      <View style={styles.checkCircle}>
+        <Text style={styles.checkEmoji}>✓</Text>
+      </View>
+    </View>
+  </View>
+);
+
+const MEAL_GATE_HOURS: Record<"breakfast" | "lunch" | "snacks" | "dinner", string> = {
+  breakfast: "07:30 - 09:30",
+  lunch: "12:30 - 14:30",
+  snacks: "16:30 - 18:00",
+  dinner: "19:30 - 21:30",
+};
+
+const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [students, setStudents] = useState<any[]>([]);
-  const [mealType, setMealType] = useState<'breakfast' | 'lunch' | 'dinner'>('lunch');
-  const [simulatedDate, setSimulatedDate] = useState('');
+  const [mealType, setMealType] = useState<"breakfast" | "lunch" | "snacks" | "dinner">("breakfast");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [simulatedDate, setSimulatedDate] = useState(() => new Date().toISOString().split("T")[0]);
 
-  const fetchNonAttending = async () => {
+  const fetchNonAttending = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent && students.length === 0) setLoading(true);
       const res = await axios.get(`${apiUrl}/nfc/non-attending`, {
         params: {
           meal_type: mealType,
@@ -25,232 +57,634 @@ export const NonAttendingStudentsScreen: React.FC = () => {
         }
       });
       setStudents(res.data);
+      CacheService.set(`NON_ATTENDING_${mealType}_${simulatedDate}`, res.data).catch(() => {});
     } catch (err) {
-      console.error('Error fetching non-attending students:', err);
+      console.error("Error fetching non-attending students:", err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
-    setSimulatedDate(today);
-  }, []);
-
-  useEffect(() => {
-    if (simulatedDate) {
-      fetchNonAttending();
-    }
+    (async () => {
+      try {
+        const cached = await CacheService.get<any[]>(`NON_ATTENDING_${mealType}_${simulatedDate}`);
+        if (cached && Array.isArray(cached) && cached.length > 0) {
+          setStudents(cached);
+          setLoading(false);
+          fetchNonAttending(true);
+          return;
+        }
+      } catch (_) {}
+      fetchNonAttending(false);
+    })();
   }, [mealType, simulatedDate]);
 
-  return (
-    <View style={styles.screenWrapper}>
-      <ScrollView 
-        style={styles.container} 
-        contentContainerStyle={styles.contentContainer}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
-        <View style={styles.topSection}>
-          <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>WASTAGE MONITORING</Text>
-          </View>
-          <Text style={styles.headerTitle}>No-Show Tracking</Text>
-          <Text style={styles.headerSubtitle}>
-            Students who reserved meals but have not recorded check-in attendance
-          </Text>
+  const gateHours = MEAL_GATE_HOURS[mealType];
 
-          {/* MEAL SELECTOR ROW */}
-          <View style={styles.mealSelectorRow}>
-            <MealPill
-              label="Breakfast"
-              isSelected={mealType === 'breakfast'}
-              onPress={() => setMealType('breakfast')}
-              style={{ flex: 1, marginRight: spacing.xs }}
-            />
-            <MealPill
-              label="Lunch"
-              isSelected={mealType === 'lunch'}
-              onPress={() => setMealType('lunch')}
-              style={{ flex: 1, marginRight: spacing.xs }}
-            />
-            <MealPill
-              label="Dinner"
-              isSelected={mealType === 'dinner'}
-              onPress={() => setMealType('dinner')}
-              style={{ flex: 1 }}
-            />
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter(
+      (s) =>
+        (s.student_name && String(s.student_name).toLowerCase().includes(q)) ||
+        (s.roll_number && String(s.roll_number).toLowerCase().includes(q)) ||
+        (s.department && String(s.department).toLowerCase().includes(q))
+    );
+  }, [students, searchQuery]);
+
+  return (
+    <GlassBackground style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: "transparent" }]}
+      contentContainerStyle={[
+        styles.contentContainer,
+        { paddingBottom: Math.max(insets.bottom + 24, 40) },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Top Nav Bar */}
+      <View style={styles.navBar}>
+        <TouchableOpacity
+          style={styles.navCircleBtn}
+          onPress={() => navigation?.goBack?.()}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Back to Supervisor Dashboard"
+        >
+          <Text style={styles.navArrowText}>‹</Text>
+        </TouchableOpacity>
+
+        <View style={styles.navTitleRow}>
+          <View style={styles.navPinkDot} />
+          <Text style={styles.navTitleText} accessibilityRole="header">No-Show List</Text>
+        </View>
+
+        <TouchableOpacity
+          style={styles.navCircleBtn}
+          onPress={() => fetchNonAttending()}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh no-show list"
+        >
+          <Text style={styles.navDotsText}>↻</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* 1. Floating Hero Audit Card */}
+      <GlassCard strong style={styles.heroCard}>
+        <View style={styles.headerTagRow}>
+          <View style={styles.badgePill}>
+            <View style={styles.greenDutyDot} />
+            <Text style={styles.badgeText}>ATTENDANCE AUDIT</Text>
+          </View>
+          <View style={styles.gatePill}>
+            <Text style={styles.gateText}>Today • Gate #1</Text>
           </View>
         </View>
 
-        {loading ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="small" color={colors.accentYellow} />
-            <Text style={styles.loadingText}>Fetching no-show records...</Text>
-          </View>
-        ) : (
-          <View style={styles.mainContent}>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryTitle}>Unattended Reservations</Text>
-              <StatusPill
-                label={`${students.length} STUDENTS`}
-                type={students.length > 0 ? 'failed' : 'reserved'}
-                size="sm"
-              />
-            </View>
+        <Text style={styles.mainTitleWhite}>No-Show Tracking (Missed Meals)</Text>
+        <Text style={styles.mainSubTitle}>
+          List of students who reserved a meal but did not scan entering the mess.
+        </Text>
+      </GlassCard>
 
-            {students.length === 0 ? (
-              <EmptyStateCard
-                icon="shield"
-                title="Zero No-Shows Recorded"
-                description={`All students who reserved ${mealType} checked in successfully! Zero uncollected food.`}
-              />
-            ) : (
-              students.map((student, idx) => (
-                <View key={idx} style={[styles.studentCard, shadows.subtle]}>
-                  <View style={styles.avatarCircle}>
-                    <Text style={styles.avatarInitials}>
-                      {student.student_name ? student.student_name.slice(0, 2).toUpperCase() : 'ST'}
-                    </Text>
+      {/* 2. Floating Select Meal Period Card (All 4 Meal Windows) */}
+      <GlassCard style={styles.filterCard}>
+        <View style={styles.filterHeaderRow}>
+          <View style={styles.filterHeaderLeft}>
+            <Text style={styles.clockIcon}>🕐</Text>
+            <Text style={styles.filterLabel}>SELECT MEAL PERIOD</Text>
+          </View>
+          <View style={styles.currentShiftBadge}>
+            <Text style={styles.currentShiftText}>Current Shift</Text>
+          </View>
+        </View>
+
+        {/* 4-Meal Selector Pills (SDF LiquidSegmentedTabs) */}
+        <LiquidSegmentedTabs
+          tabs={[
+            { key: "breakfast", label: "Breakfast" },
+            { key: "lunch", label: "Lunch" },
+            { key: "snacks", label: "Snacks" },
+            { key: "dinner", label: "Dinner" },
+          ]}
+          activeKey={mealType}
+          onChange={(key) => setMealType(key as "breakfast" | "lunch" | "snacks" | "dinner")}
+          style={styles.mealSelector}
+          accessibilityLabel="Select meal period"
+        />
+
+        {/* Gate Hours Row */}
+        <View style={styles.gateHoursRow}>
+          <Text style={styles.gateHoursLabel}>
+            {mealType.charAt(0).toUpperCase() + mealType.slice(1)} Gate Hours: {gateHours}
+          </Text>
+          <View style={styles.gateStatusBadge}>
+            <Text style={styles.gateStatusClosed}>Closed</Text>
+          </View>
+        </View>
+      </GlassCard>
+
+      {/* Search Bar (SDF LiquidSearchBar) */}
+      <LiquidSearchBar
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        matchCount={filteredStudents.length}
+        placeholder="Search by name, roll no., or dept…"
+        style={styles.searchBarWrap}
+        accessibilityLabel="Filter non-attending students"
+      />
+
+      {/* Absentees with Reservations Card */}
+      {loading ? (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color="#E8531E" />
+          <Text style={styles.loadingText}>Fetching attendance scan log...</Text>
+        </View>
+      ) : (
+        <GlassCard style={styles.absenteesCard}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Absentees with Reservations</Text>
+            <View style={styles.countBadge}>
+              <View style={styles.pinkBadgeDot} />
+              <Text style={styles.countBadgeText}>{filteredStudents.length} Students</Text>
+            </View>
+          </View>
+
+          {filteredStudents.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <EmptyRadarGraphic />
+
+              <Text style={styles.emptyTitle}>
+                {searchQuery.trim()
+                  ? "No matching students found."
+                  : "Awesome! No no-shows detected for this meal."}
+              </Text>
+              <Text style={styles.emptySubText}>
+                {searchQuery.trim()
+                  ? "Try clearing or refining your search query."
+                  : `All students who reserved ${mealType} verified their presence through NFC terminals at the dining hall gate.`}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.studentsList}>
+              {filteredStudents.map((student, idx) => (
+                <View key={idx} style={styles.studentRow}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>{student.student_name ? student.student_name[0] : "S"}</Text>
                   </View>
-                  <View style={styles.studentInfoBox}>
-                    <Text style={styles.studentNameText}>{student.student_name}</Text>
-                    <Text style={styles.studentMetaText}>
+                  <View style={styles.studentInfo}>
+                    <Text style={styles.studentName}>{student.student_name}</Text>
+                    <Text style={styles.studentMeta}>
                       Roll: {student.roll_number} • Dept: {student.department}
                     </Text>
                   </View>
                   <View style={styles.hostelBadge}>
-                    <Text style={styles.hostelText}>{student.hostel_block || 'Hostel'}</Text>
+                    <Text style={styles.hostelText}>{student.hostel_block || "Hostel"}</Text>
                   </View>
                 </View>
-              ))
-            )}
-          </View>
-        )}
-      </ScrollView>
-    </View>
+              ))}
+            </View>
+          )}
+        </GlassCard>
+      )}
+
+      <View style={{ height: 40 }} />
+    </ScrollView>
+    </SafeAreaView>
+    </GlassBackground>
   );
 };
 
 const styles = StyleSheet.create({
-  screenWrapper: {
-    flex: 1,
-    backgroundColor: colors.deepDark,
-  },
   container: {
+    flex: 1,
+    backgroundColor: "transparent",
+  },
+  safeArea: {
     flex: 1,
   },
   contentContainer: {
-    paddingBottom: spacing.xxl,
-  },
-  topSection: {
-    backgroundColor: colors.primarySlate, // #5D666C
-    paddingHorizontal: spacing.xl,
-    paddingTop: Platform.OS === 'ios' ? 50 : 28,
-    paddingBottom: spacing.xl,
-    borderBottomLeftRadius: radius.card,
-    borderBottomRightRadius: radius.card,
-  },
-  badgePill: {
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
-    borderRadius: radius.pill,
-    paddingVertical: 4,
-    paddingHorizontal: spacing.sm,
-    alignSelf: 'flex-start',
-    marginBottom: spacing.xs,
-  },
-  badgePillText: {
-    fontSize: typography.micro,
-    fontWeight: '800',
-    color: colors.accentYellow,
-    letterSpacing: 0.5,
-  },
-  headerTitle: {
-    fontSize: typography.pageTitle,
-    fontWeight: '800',
-    color: colors.textOnDark,
-    letterSpacing: -0.4,
-  },
-  headerSubtitle: {
-    fontSize: typography.caption,
-    color: colors.textOnDarkMuted,
-    marginTop: 2,
-    fontWeight: '500',
-  },
-  mealSelectorRow: {
-    flexDirection: 'row',
-    marginTop: spacing.md,
+    width: "100%",
+    maxWidth: 430,
+    alignSelf: "center",
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    paddingBottom: 40,
   },
   loadingBox: {
-    padding: spacing.xxl,
-    alignItems: 'center',
+    paddingVertical: 50,
+    alignItems: "center",
   },
   loadingText: {
-    color: colors.textOnDarkMuted,
-    fontSize: typography.caption,
-    marginTop: spacing.sm,
-    fontWeight: '600',
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    marginTop: 12,
+    fontSize: 13,
   },
-  mainContent: {
-    paddingHorizontal: spacing.md,
-    marginTop: spacing.md,
+
+  // Nav Bar
+  navBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 20,
   },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.md,
+  navCircleBtn: {
+    minWidth: 48,
+    minHeight: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.90)",
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
   },
-  summaryTitle: {
-    fontSize: typography.cardTitle,
-    fontWeight: '800',
-    color: colors.textOnDark,
+  navArrowText: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 22,
+    lineHeight: 26,
+    includeFontPadding: false,
+    textAlign: "center",
+    textAlignVertical: "center",
+    fontWeight: "700",
   },
-  studentCard: {
-    backgroundColor: colors.pureSurface,
-    borderRadius: radius.smallCard,
-    padding: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
+  navDotsText: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 18,
+    fontWeight: "800",
   },
-  avatarCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.inputBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
+  navTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 1,
+    paddingHorizontal: 8,
   },
-  avatarInitials: {
-    fontSize: typography.caption,
-    fontWeight: '800',
-    color: colors.primaryDarkText,
+  navPinkDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: "#E8531E",
+    marginRight: 8,
   },
-  studentInfoBox: {
+  navTitleText: {
+    fontFamily: "sans-serif",
+    color: "#1A1918",
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.2,
+    flexShrink: 1,
+  },
+
+  // Hero Audit Card
+  heroCard: {
+    padding: 20,
+    marginBottom: 16,
+  },
+  headerTagRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+  badgePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255, 245, 238, 0.86)",
+    borderWidth: 1,
+    borderColor: "rgba(232, 83, 30, 0.24)",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  greenDutyDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: "#15803D",
+    marginRight: 6,
+  },
+  badgeText: {
+    fontFamily: "sans-serif",
+    color: "#5C2818",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.7,
+  },
+  gatePill: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.95)",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  gateText: {
+    fontFamily: "sans-serif",
+    color: "#524E4B",
+    fontSize: 11,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  mainTitleWhite: {
+    fontFamily: "sans-serif",
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#1A1918",
+    letterSpacing: -0.3,
+    marginBottom: 6,
+  },
+  mainSubTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 14,
+    color: "#5C2818",
+    lineHeight: 20,
+  },
+
+  // Select Meal Period Card
+  filterCard: {
+    padding: 18,
+    marginBottom: 14,
+  },
+  filterHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  filterHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  clockIcon: {
+    fontFamily: "sans-serif",
+    fontSize: 13,
+    marginRight: 6,
+  },
+  filterLabel: {
+    fontFamily: "sans-serif",
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#6A6663",
+    letterSpacing: 0.5,
+  },
+  currentShiftBadge: {
+    backgroundColor: "rgba(232, 83, 30, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(232, 83, 30, 0.28)",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  currentShiftText: {
+    fontFamily: "sans-serif",
+    color: "#E8531E",
+    fontSize: 10,
+    lineHeight: 14,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "700",
+  },
+  mealSelector: {
+    marginBottom: 14,
+  },
+  searchBarWrap: {
+    marginBottom: 16,
+  },
+  gateHoursRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingTop: 4,
+  },
+  gateHoursLabel: {
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    fontSize: 11,
+    fontWeight: "600",
+    lineHeight: 16,
     flex: 1,
-    marginHorizontal: spacing.sm,
+    fontVariant: ["tabular-nums"],
   },
-  studentNameText: {
-    fontSize: typography.body,
-    fontWeight: '800',
-    color: colors.primaryDarkText,
+  gateStatusBadge: {
+    backgroundColor: "rgba(255, 245, 238, 0.86)",
+    borderWidth: 1,
+    borderColor: "rgba(209, 59, 28, 0.25)",
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
-  studentMetaText: {
-    fontSize: typography.micro,
-    color: colors.secondaryDarkText,
+  gateStatusClosed: {
+    fontFamily: "sans-serif",
+    color: "#D13B1C",
+    fontSize: 11,
+    lineHeight: 16,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "800",
+  },
+
+  // Absentees Card
+  absenteesCard: {
+    padding: 18,
+    marginBottom: 20,
+  },
+  cardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  cardTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#1A1918",
+    lineHeight: 20,
+    flex: 1,
+    marginRight: 8,
+  },
+  countBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(209, 59, 28, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(209, 59, 28, 0.28)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+  },
+  pinkBadgeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#D13B1C",
+    marginRight: 6,
+  },
+  countBadgeText: {
+    fontFamily: "sans-serif",
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#D13B1C",
+    textAlign: "center",
+    lineHeight: 14,
+    fontVariant: ["tabular-nums"],
+  },
+
+  // Radar Empty State
+  emptyContainer: {
+    alignItems: "center",
+    paddingVertical: 16,
+  },
+  radarEmptyOuter: {
+    width: 124,
+    height: 124,
+    borderRadius: 62,
+    backgroundColor: "rgba(255, 255, 255, 0.56)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.90)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 2,
+  },
+  radarEmptyMid: {
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    backgroundColor: "rgba(255, 245, 238, 0.86)",
+    borderWidth: 1,
+    borderColor: "rgba(232, 83, 30, 0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkCircle: {
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.96)",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  checkEmoji: {
+    fontFamily: "sans-serif",
+    color: "#15803D",
+    fontSize: 22,
+    fontWeight: "900",
+  },
+  emptyTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#1A1918",
+    textAlign: "center",
+    marginBottom: 10,
+    paddingHorizontal: 8,
+  },
+  emptySubText: {
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    textAlign: "center",
+    fontSize: 12,
+    lineHeight: 18,
+    paddingHorizontal: 16,
+  },
+
+  // Students List
+  studentsList: {
+    gap: 8,
+  },
+  studentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    minHeight: 56,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(26, 25, 24, 0.08)",
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(232, 83, 30, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(232, 83, 30, 0.35)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
+  },
+  avatarText: {
+    fontFamily: "sans-serif",
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#E8531E",
+  },
+  studentInfo: {
+    flex: 1,
+  },
+  studentName: {
+    fontFamily: "sans-serif",
+    fontSize: 13,
+    lineHeight: 18,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "800",
+    color: "#1A1918",
+  },
+  studentMeta: {
+    fontFamily: "sans-serif",
+    fontSize: 11,
+    lineHeight: 15,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: "#6A6663",
     marginTop: 2,
+    fontVariant: ["tabular-nums"],
   },
   hostelBadge: {
-    backgroundColor: colors.inputBackground,
-    borderRadius: radius.pill,
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(26, 25, 24, 0.10)",
+    paddingHorizontal: 8,
     paddingVertical: 4,
-    paddingHorizontal: spacing.sm,
+    borderRadius: 8,
   },
   hostelText: {
-    fontSize: typography.micro,
-    fontWeight: '700',
-    color: colors.secondaryDarkText,
+    fontFamily: "sans-serif",
+    fontSize: 10,
+    lineHeight: 14,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "700",
+    color: "#1A1918",
   },
 });
 

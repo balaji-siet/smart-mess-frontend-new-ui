@@ -1,22 +1,32 @@
+import { GlassBackground } from "../components/GlassBackground";
+import { GlassCard } from "../components/GlassCard";
+import { GoldButton } from "../components/GoldButton";
+import { LiquidCopyPill } from "../components/liquid";
+import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Alert, ScrollView, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ScrollView, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth, getApiUrl } from '../context/AuthContext';
-import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
-import { PillButton } from '../components/ui/PillButton';
 
-export const ServerConfigScreen = ({ navigation }: any) => {
+const ServerConfigScreen = ({ navigation }: any) => {
+  const insets = useSafeAreaInsets();
   const { apiUrl, setCustomApiUrl } = useAuth();
   const [urlInput, setUrlInput] = useState(apiUrl);
+  const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
       await setCustomApiUrl(urlInput);
       Alert.alert('Success', 'Server URL updated successfully!');
-      if (navigation?.canGoBack && navigation.canGoBack()) {
+      if (navigation.canGoBack()) {
         navigation.goBack();
       }
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to update server URL');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -28,136 +38,218 @@ export const ServerConfigScreen = ({ navigation }: any) => {
   };
 
   return (
-    <View style={styles.screenWrapper}>
-      <ScrollView 
-        style={styles.container} 
-        contentContainerStyle={styles.contentContainer}
+    <GlassBackground style={styles.container}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: Math.max(insets.top + 16, 28),
+            paddingBottom: Math.max(insets.bottom + 28, 40),
+          },
+        ]}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
-        <View style={styles.topSection}>
-          <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>NETWORK ROUTING</Text>
+        <View style={styles.headerRow}>
+          {navigation?.canGoBack?.() ? (
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={() => navigation.goBack()}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Text style={styles.backIcon}>‹</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.backBtnPlaceholder} />
+          )}
+          <View style={styles.headerTitleWrap}>
+            <Text style={styles.eyebrow}>NETWORK GATEWAY</Text>
+            <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
+              Server Configuration
+            </Text>
           </View>
-          <Text style={styles.headerTitle}>Server Gateway</Text>
-          <Text style={styles.headerSubtitle}>
-            Configure the base API endpoint used for SMART MESS requests
-          </Text>
+          <View style={styles.backBtnPlaceholder} />
         </View>
 
-        <View style={styles.mainContent}>
-          <View style={[styles.card, shadows.medium]}>
-            <Text style={styles.inputLabel}>Backend API Gateway URL</Text>
-            <TextInput
-              style={styles.roundedInput}
-              value={urlInput}
-              onChangeText={setUrlInput}
-              placeholder="https://bava-backend.onrender.com/api"
-              placeholderTextColor="#9EA6AB"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <Text style={styles.hintText}>
+        <Text style={styles.description}>
+          Configure the Backend API base URL used for network requests throughout the SMART MESS application.
+        </Text>
+
+        <GlassCard style={styles.configCard} strong>
+          <Text style={styles.label}>BACKEND API BASE URL</Text>
+          <TextInput
+            style={styles.input}
+            value={urlInput}
+            onChangeText={setUrlInput}
+            placeholder="https://bava-backend.onrender.com/api"
+            placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+            autoCapitalize="none"
+            autoCorrect={false}
+            cursorColor={smartMessGlassTheme.colors.warmOrange}
+            selectionColor="rgba(232, 83, 30, 0.25)"
+            accessibilityLabel="Backend API Base URL input"
+          />
+
+          <View style={styles.defaultRow}>
+            <Text style={styles.hint} numberOfLines={2}>
               Default: {getApiUrl()}
             </Text>
-
-            <PillButton
-              label="SAVE CONFIGURATION"
-              onPress={handleSave}
-              variant="accent"
-              size="lg"
-              style={{ marginTop: spacing.md }}
-            />
-
-            <PillButton
-              label="Reset to Default"
-              onPress={handleReset}
-              variant="dark"
-              size="sm"
-              style={{ marginTop: spacing.sm }}
+            <LiquidCopyPill
+              valueToCopy={urlInput || getApiUrl()}
+              label="Copy URL"
+              copiedLabel="✓ Copied"
+              onCopy={(val) => setUrlInput(val)}
             />
           </View>
-        </View>
+
+          <GoldButton
+            title="Save Configuration"
+            onPress={handleSave}
+            loading={saving}
+            variant="primary"
+            style={styles.actionBtn}
+            accessibilityLabel="Save server configuration"
+          />
+
+          <GoldButton
+            title="Reset to Default"
+            onPress={handleReset}
+            variant="secondary"
+            style={styles.resetBtn}
+            accessibilityLabel="Reset server URL to default"
+          />
+        </GlassCard>
       </ScrollView>
-    </View>
+    </GlassBackground>
   );
 };
 
 const styles = StyleSheet.create({
-  screenWrapper: {
-    flex: 1,
-    backgroundColor: colors.deepDark,
-  },
   container: {
     flex: 1,
+    backgroundColor: 'transparent',
   },
-  contentContainer: {
-    paddingBottom: spacing.xxl,
+  scrollContent: {
+    width: '100%',
+    maxWidth: 430,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
   },
-  topSection: {
-    backgroundColor: colors.primarySlate, // #5D666C
-    paddingHorizontal: spacing.xl,
-    paddingTop: Platform.OS === 'ios' ? 50 : 28,
-    paddingBottom: spacing.xl,
-    borderBottomLeftRadius: radius.card,
-    borderBottomRightRadius: radius.card,
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
-  badgePill: {
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
-    borderRadius: radius.pill,
-    paddingVertical: 4,
-    paddingHorizontal: spacing.sm,
-    alignSelf: 'flex-start',
-    marginBottom: spacing.xs,
+  backBtn: {
+    width: 48,
+    height: 48,
+    minWidth: 48,
+    minHeight: 48,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.62)',
+    borderWidth: 1.5,
+    borderTopColor: 'rgba(255, 255, 255, 0.92)',
+    borderLeftColor: 'rgba(255, 255, 255, 0.72)',
+    borderRightColor: 'rgba(255, 255, 255, 0.28)',
+    borderBottomColor: 'rgba(217, 119, 69, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  badgePillText: {
-    fontSize: typography.micro,
-    fontWeight: '800',
-    color: colors.accentYellow,
-    letterSpacing: 0.5,
+  backBtnPlaceholder: {
+    width: 48,
+    height: 48,
   },
-  headerTitle: {
-    fontSize: typography.pageTitle,
-    fontWeight: '800',
-    color: colors.textOnDark,
-    letterSpacing: -0.4,
-  },
-  headerSubtitle: {
-    fontSize: typography.caption,
-    color: colors.textOnDarkMuted,
-    marginTop: 2,
+  backIcon: {
+    fontFamily: 'sans-serif',
+    fontSize: 26,
+    lineHeight: 28,
+    includeFontPadding: false,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    color: '#1A1918',
     fontWeight: '500',
   },
-  mainContent: {
-    paddingHorizontal: spacing.md,
-    marginTop: spacing.md,
+  headerTitleWrap: {
+    flex: 1,
+    flexShrink: 1,
+    alignItems: 'center',
+    paddingHorizontal: 8,
   },
-  card: {
-    backgroundColor: colors.pureSurface,
-    borderRadius: radius.card,
-    padding: spacing.xl,
+  eyebrow: {
+    fontFamily: 'sans-serif',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+    color: '#E8531E',
+    marginBottom: 2,
   },
-  inputLabel: {
-    fontSize: typography.caption,
-    fontWeight: '700',
-    color: colors.primaryDarkText,
-    marginBottom: spacing.xs,
+  title: {
+    fontFamily: 'sans-serif',
+    fontSize: 22,
+    lineHeight: 28,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    fontWeight: '800',
+    color: '#1A1918',
+    flexShrink: 1,
   },
-  roundedInput: {
-    backgroundColor: colors.inputBackground,
-    borderRadius: radius.input,
+  description: {
+    fontFamily: 'sans-serif',
+    fontSize: 14,
+    color: '#6A6663',
+    marginBottom: 20,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  configCard: {
+    padding: 20,
+    marginBottom: 20,
+  },
+  label: {
+    fontFamily: 'sans-serif',
+    fontSize: 11,
+    lineHeight: 15,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    color: '#6A6663',
+    marginBottom: 8,
+  },
+  input: {
+    ...smartMessGlassTheme.input,
+    paddingHorizontal: 14,
     minHeight: 50,
-    paddingHorizontal: spacing.md,
-    fontSize: typography.body,
-    color: colors.primaryDarkText,
-    borderWidth: 1,
-    borderColor: colors.inputBorder,
+    fontSize: 14,
+    lineHeight: 18,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    marginBottom: 12,
   },
-  hintText: {
-    fontSize: typography.micro,
-    color: colors.secondaryDarkText,
-    marginTop: 6,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  defaultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 20,
+  },
+  hint: {
+    flex: 1,
+    flexShrink: 1,
+    fontFamily: Platform.select({ android: 'monospace', ios: 'Courier', default: 'monospace' }),
+    fontSize: 11,
+    lineHeight: 16,
+    includeFontPadding: false,
+    color: '#6A6663',
+  },
+  actionBtn: {
+    marginBottom: 12,
+  },
+  resetBtn: {
+    marginBottom: 0,
   },
 });
 

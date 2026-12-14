@@ -1,0 +1,230 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  LayoutChangeEvent,
+  PanResponder,
+  StyleProp,
+  StyleSheet,
+  Text,
+  View,
+  ViewStyle,
+} from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
+import { safeHaptics } from '../../utils/haptics';
+import {
+  clampValue,
+  LIQUID_SPRING,
+  OpticalGlassSurface,
+  smin,
+  WARM_LIQUID_PALETTE,
+} from './liquidTheme';
+
+export interface SlideToConfirmPillProps {
+  label?: string;
+  confirmedLabel?: string;
+  onConfirm: () => void;
+  disabled?: boolean;
+  resetOnConfirm?: boolean;
+  style?: StyleProp<ViewStyle>;
+}
+
+const PUCK_SIZE = 48;
+const TRACK_PADDING = 4;
+
+/**
+ * 5. SlideToConfirmPill (slide.js)
+ * Draggable crystal lens puck with emerald caustic wake (smin(track, puck))
+ * and haptic threshold tick.
+ */
+export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
+  label = 'Slide to confirm',
+  confirmedLabel = '✓ Confirmed',
+  onConfirm,
+  disabled = false,
+  resetOnConfirm = false,
+  style,
+}) => {
+  const reducedMotion = useReducedMotion();
+  const [trackWidth, setTrackWidth] = useState(280);
+  const [confirmed, setConfirmed] = useState(false);
+
+  const dragX = useSharedValue(0);
+  const thresholdCrossedRef = useRef(false);
+  const maxTravel = Math.max(trackWidth - PUCK_SIZE - TRACK_PADDING * 2, 1);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => !disabled && !confirmed,
+        onMoveShouldSetPanResponder: () => !disabled && !confirmed,
+        onPanResponderGrant: () => {
+          thresholdCrossedRef.current = false;
+          safeHaptics.impactLight();
+        },
+        onPanResponderMove: (_, gesture) => {
+          const next = clampValue(gesture.dx, 0, maxTravel);
+          dragX.value = next;
+          const progress = next / maxTravel;
+          if (progress >= 0.85 && !thresholdCrossedRef.current) {
+            thresholdCrossedRef.current = true;
+            safeHaptics.selection();
+          } else if (progress < 0.8 && thresholdCrossedRef.current) {
+            thresholdCrossedRef.current = false;
+          }
+        },
+        onPanResponderRelease: (_, gesture) => {
+          const next = clampValue(gesture.dx, 0, maxTravel);
+          if (next / maxTravel >= 0.85) {
+            dragX.value = reducedMotion
+              ? withTiming(maxTravel, { duration: 0 })
+              : withSpring(maxTravel, LIQUID_SPRING);
+            setConfirmed(true);
+            safeHaptics.notificationSuccess();
+            onConfirm();
+            if (resetOnConfirm) {
+              setTimeout(() => {
+                setConfirmed(false);
+                dragX.value = reducedMotion
+                  ? withTiming(0, { duration: 0 })
+                  : withSpring(0, LIQUID_SPRING);
+              }, 1100);
+            }
+          } else {
+            dragX.value = reducedMotion
+              ? withTiming(0, { duration: 0 })
+              : withSpring(0, LIQUID_SPRING);
+          }
+        },
+      }),
+    [disabled, confirmed, maxTravel, reducedMotion, dragX, onConfirm, resetOnConfirm],
+  );
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 0) setTrackWidth(w);
+  };
+
+  const puckStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: dragX.value }],
+  }));
+
+  const wakeStyle = useAnimatedStyle(() => {
+    const blendedWidth = smin(dragX.value + PUCK_SIZE + 8, trackWidth, 12);
+    return {
+      width: Math.max(PUCK_SIZE, blendedWidth),
+      opacity: dragX.value > 2 ? 1 : 0,
+    };
+  });
+
+  return (
+    <OpticalGlassSurface borderRadius={28} style={[styles.surface, style]}>
+      <View
+        style={styles.track}
+        onLayout={handleLayout}
+        accessibilityRole="adjustable"
+        accessibilityLabel={confirmed ? confirmedLabel : label}
+        accessibilityState={{ disabled }}
+      >
+        <Animated.View style={[styles.wake, wakeStyle]} pointerEvents="none">
+          <LinearGradient
+            colors={[WARM_LIQUID_PALETTE.emeraldSoft, WARM_LIQUID_PALETTE.emerald]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+
+        <Text
+          style={[
+            styles.label,
+            confirmed && styles.labelConfirmed,
+          ]}
+          pointerEvents="none"
+        >
+          {confirmed ? confirmedLabel : label}
+        </Text>
+
+        <Animated.View
+          {...panResponder.panHandlers}
+          style={[styles.puck, puckStyle]}
+          accessibilityRole="button"
+          accessibilityLabel="Slide handle"
+        >
+          <LinearGradient
+            colors={[WARM_LIQUID_PALETTE.porcelain, '#EDE7E1']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.puckGradient}
+          >
+            <Text style={styles.puckArrow}>{confirmed ? '✓' : '→'}</Text>
+          </LinearGradient>
+        </Animated.View>
+      </View>
+    </OpticalGlassSurface>
+  );
+};
+
+const styles = StyleSheet.create({
+  surface: {
+    width: '100%',
+    minHeight: 56,
+  },
+  track: {
+    height: 56,
+    padding: TRACK_PADDING,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  wake: {
+    position: 'absolute',
+    left: TRACK_PADDING,
+    top: TRACK_PADDING,
+    bottom: TRACK_PADDING,
+    borderRadius: 24,
+    overflow: 'hidden',
+  },
+  label: {
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '700',
+    color: WARM_LIQUID_PALETTE.inkSecondary,
+    letterSpacing: 0.2,
+  },
+  labelConfirmed: {
+    color: WARM_LIQUID_PALETTE.porcelain,
+    fontWeight: '800',
+  },
+  puck: {
+    position: 'absolute',
+    left: TRACK_PADDING,
+    width: PUCK_SIZE,
+    height: PUCK_SIZE,
+    borderRadius: PUCK_SIZE / 2,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.92)',
+    shadowColor: WARM_LIQUID_PALETTE.shadowWarm,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  puckGradient: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  puckArrow: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: WARM_LIQUID_PALETTE.inkPrimary,
+  },
+});
+
+export default SlideToConfirmPill;

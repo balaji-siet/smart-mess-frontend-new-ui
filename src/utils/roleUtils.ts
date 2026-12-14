@@ -1,5 +1,5 @@
 /**
- * SRI SHAKTHI SMART MESS - CANONICAL ROLE MANAGEMENT SYSTEM
+ * SMART MESS - CANONICAL ROLE MANAGEMENT SYSTEM
  * Centralized role definitions, normalization, and permission guards.
  */
 

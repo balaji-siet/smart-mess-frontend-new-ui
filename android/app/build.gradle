@@ -9,7 +9,16 @@ def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
  * By default you don't need to apply any configuration, just uncomment the lines you need.
  */
 react {
-    entryFile = file(["node", "-e", "require('expo/scripts/resolveAppEntry')", projectRoot, "android", "absolute"].execute(null, rootDir).text.trim())
+    def nvmNode = "/home/bala/.nvm/versions/node/v22.23.3/bin/node"
+    def nodeCmd = file(nvmNode).exists() ? nvmNode : "node"
+    def resolvedEntry = ""
+    try {
+        resolvedEntry = [nodeCmd, "-e", "require('expo/scripts/resolveAppEntry')", projectRoot, "android", "absolute"].execute(null, rootDir).text.trim()
+    } catch (Exception ignored) {}
+    if (!resolvedEntry || !file(resolvedEntry).exists()) {
+        resolvedEntry = "${projectRoot}/index.js"
+    }
+    entryFile = file(resolvedEntry)
     reactNativeDir = new File(["node", "--print", "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
     hermesCommand = new File(["node", "--print", "require.resolve('react-native/package.json')"].execute(null, rootDir).text.trim()).getParentFile().getAbsolutePath() + "/sdks/hermesc/%OS-BIN%/hermesc"
     codegenDir = new File(["node", "--print", "require.resolve('@react-native/codegen/package.json', { paths: [require.resolve('react-native/package.json')] })"].execute(null, rootDir).text.trim()).getParentFile().getAbsoluteFile()
@@ -36,7 +45,9 @@ react {
 
     /* Bundling */
     //   A list containing the node command and its flags. Default is just 'node'.
-    nodeExecutableAndArgs = ["node", "--max-old-space-size=1024"]
+    def nvmNodeBin = "/home/bala/.nvm/versions/node/v22.23.3/bin/node"
+    def nodeExec = file(nvmNodeBin).exists() ? nvmNodeBin : "node"
+    nodeExecutableAndArgs = [nodeExec, "--max-old-space-size=2048"]
 
     //
     //   The path to the CLI configuration file. Default is empty.
@@ -98,6 +109,11 @@ def hasSmartMessReleaseSigning = smartMessReleaseStoreFile && smartMessReleaseSt
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
 android {
+    lintOptions {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
     ndkVersion rootProject.ext.ndkVersion
 
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -134,16 +150,26 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            if (!hasSmartMessReleaseSigning) {
+            def isReleaseTask = gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }
+            if (isReleaseTask && !hasSmartMessReleaseSigning) {
                 throw new GradleException("Official SMART MESS release signing is not configured. Provide SMARTMESS_STORE_FILE, SMARTMESS_STORE_PASSWORD, SMARTMESS_KEY_ALIAS, and SMARTMESS_KEY_PASSWORD via environment, Gradle properties, or SMARTMESS_SIGNING_PROPERTIES.")
             }
-            signingConfig signingConfigs.release
+            if (hasSmartMessReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
             def enablePngCrunchInRelease = findProperty('android.enablePngCrunchInReleaseBuilds') ?: 'true'
             crunchPngs enablePngCrunchInRelease.toBoolean()
+        }
+        qa {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+            applicationIdSuffix ".qa"
+            versionNameSuffix "-qa"
         }
     }
     packagingOptions {

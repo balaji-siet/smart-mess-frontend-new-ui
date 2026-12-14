@@ -139,6 +139,23 @@ test('Security Audit: SQLite schemas contain zero password/jwt columns', () => {
   }
 });
 
+
+// 7. Password Exact Byte Preservation: Passwords with leading or trailing spaces must never be trimmed
+test('Password Integrity: Passwords with leading/trailing spaces are preserved without trimming', () => {
+  const rawPassword = '  LeadingTrailingSpacePass123!  ';
+  const rawIdentifier = '  21CS001  ';
+  
+  // Client payload construction
+  const clientPayload = {
+    roll_number: rawIdentifier.trim(),
+    password: rawPassword // Strictly untrimmed
+  };
+  
+  assert.strictEqual(clientPayload.roll_number, '21CS001', 'Identifier should be trimmed');
+  assert.strictEqual(clientPayload.password, '  LeadingTrailingSpacePass123!  ', 'Password must NOT be trimmed');
+  assert.notStrictEqual(clientPayload.password, rawPassword.trim(), 'Trimmed password must not match untrimmed password');
+});
+
 console.log('============================================================');
 console.log(`REGRESSION TEST RESULTS: ${passed}/${total} PASSED`);
 console.log('============================================================');

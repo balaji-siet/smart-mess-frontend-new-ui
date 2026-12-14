@@ -1,51 +1,157 @@
-import React, { useState } from 'react';
-import { 
-  StyleSheet, 
-  Text, 
-  TextInput, 
-  View, 
-  KeyboardAvoidingView, 
-  Platform, 
+import { GlassBackground } from "../components/GlassBackground";
+import { GlassCard } from "../components/GlassCard";
+import { GoldButton } from "../components/GoldButton";
+import { LiquidSegmentedTabs } from "../components/liquid";
+import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
+import { safeHaptics } from "../utils/haptics";
+import React, { useState, useLayoutEffect, useRef } from "react";
+import {
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   Alert,
-  TouchableOpacity,
-  Pressable
-} from 'react-native';
-import { useAuth } from '../context/AuthContext';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { RootStackParamList } from '../navigation/AppNavigator';
-import { colors, radius, spacing, typography, shadows } from '../theme/designTokens';
-import { PillButton } from '../components/ui/PillButton';
-import { Icon } from '../components/ui/Icon';
+  TouchableOpacity
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "../context/AuthContext";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { RootStackParamList } from "../navigation/AppNavigator";
+import { isValidEmail, isValidPassword, validateIndianMobile } from "../utils/validationUtils";
 
-type RegisterScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Register'>;
+type RegisterScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "Register">;
 
 interface Props {
   navigation: RegisterScreenNavigationProp;
 }
 
-export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
+const RegisterScreen: React.FC<Props> = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const { register, error, clearError } = useAuth();
-  const [activeTab, setActiveTab] = useState<'Student' | 'Supervisor'>('Student');
-  const [name, setName] = useState('');
-  const [rollNumber, setRollNumber] = useState('');
-  const [department, setDepartment] = useState('');
-  const [hostelBlock, setHostelBlock] = useState('');
-  const [mobileNumber, setMobileNumber] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [activeTab, setActiveTab] = useState<"Student" | "Supervisor">("Student");
+  const [name, setName] = useState("");
+  const [rollNumber, setRollNumber] = useState("");
+  const [department, setDepartment] = useState("");
+  const [hostelBlock, setHostelBlock] = useState("");
+  const [mobileNumber, setMobileNumber] = useState("");
+  const [email, setEmail] = useState("");
+  const [authorizationCode, setAuthorizationCode] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
-  const handleRegister = async () => {
-    // Validation
-    if (!name.trim() || !rollNumber.trim() || !mobileNumber.trim() || !email.trim() || !password.trim()) {
-      Alert.alert('Validation Error', 'All standard fields are required.');
-      return;
+  // Input refs for smooth focus chaining
+  const nameInputRef = useRef<TextInput>(null);
+  const rollInputRef = useRef<TextInput>(null);
+  const departmentInputRef = useRef<TextInput>(null);
+  const hostelBlockInputRef = useRef<TextInput>(null);
+  const mobileInputRef = useRef<TextInput>(null);
+  const authCodeInputRef = useRef<TextInput>(null);
+  const emailInputRef = useRef<TextInput>(null);
+  const passwordInputRef = useRef<TextInput>(null);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerShown: false,
+    });
+  }, [navigation]);
+
+  const clearFieldError = (fieldKey: string) => {
+    if (fieldErrors[fieldKey]) {
+      setFieldErrors(prev => {
+        const next = { ...prev };
+        delete next[fieldKey];
+        return next;
+      });
+    }
+    if (error) clearError();
+  };
+
+  const validateForm = () => {
+    const errors: Record<string, string> = {};
+    let firstInvalidRef: React.RefObject<TextInput | null> | null = null;
+
+    // 1. Full Name
+    if (!name.trim()) {
+      errors.name = "Full name is required.";
+      if (!firstInvalidRef) firstInvalidRef = nameInputRef;
     }
 
-    if (activeTab === 'Student' && (!department.trim() || !hostelBlock.trim())) {
-      Alert.alert('Validation Error', 'Department and Hostel Block are required for Students.');
+    // 2. Roll Number / Employee ID
+    if (!rollNumber.trim()) {
+      errors.rollNumber = activeTab === "Student" ? "Roll number is required." : "Employee ID is required.";
+      if (!firstInvalidRef) firstInvalidRef = rollInputRef;
+    }
+
+    // 3. Department & Hostel Block (Student only)
+    if (activeTab === "Student") {
+      if (!department.trim()) {
+        errors.department = "Department is required.";
+        if (!firstInvalidRef) firstInvalidRef = departmentInputRef;
+      }
+      if (!hostelBlock.trim()) {
+        errors.hostelBlock = "Hostel block is required.";
+        if (!firstInvalidRef) firstInvalidRef = hostelBlockInputRef;
+      }
+    }
+
+    // 4. Mobile Number (10-digit Indian mobile, starts with 6-9, supports +91/91)
+    const phoneResult = validateIndianMobile(mobileNumber);
+    if (!mobileNumber.trim()) {
+      errors.mobileNumber = "Mobile number is required.";
+      if (!firstInvalidRef) firstInvalidRef = mobileInputRef;
+    } else if (!phoneResult.isValid) {
+      errors.mobileNumber = "Enter a valid 10-digit mobile number.";
+      if (!firstInvalidRef) firstInvalidRef = mobileInputRef;
+    }
+
+    // 5. Email Address
+    if (!email.trim()) {
+      errors.email = "Email address is required.";
+      if (!firstInvalidRef) firstInvalidRef = emailInputRef;
+    } else if (!isValidEmail(email)) {
+      errors.email = "Enter a valid email address.";
+      if (!firstInvalidRef) firstInvalidRef = emailInputRef;
+    }
+
+    // 6. Authorization Code (Supervisor only)
+    if (activeTab === "Supervisor") {
+      if (!authorizationCode.trim()) {
+        errors.authorizationCode = "Admin authorization code is required.";
+        if (!firstInvalidRef) firstInvalidRef = authCodeInputRef;
+      }
+    }
+
+    // 7. Password (minimum 8 characters, reject 0-7, never trimmed)
+    if (!password) {
+      errors.password = "Password is required.";
+      if (!firstInvalidRef) firstInvalidRef = passwordInputRef;
+    } else if (!isValidPassword(password)) {
+      errors.password = "Password must contain at least 8 characters.";
+      if (!firstInvalidRef) firstInvalidRef = passwordInputRef;
+    }
+
+    return {
+      isValid: Object.keys(errors).length === 0,
+      errors,
+      firstInvalidRef,
+      phoneResult
+    };
+  };
+
+  const handleRegister = async () => {
+    if (loading) return;
+
+    const { isValid, errors, firstInvalidRef, phoneResult } = validateForm();
+    if (!isValid) {
+      setFieldErrors(errors);
+      safeHaptics.notificationError();
+      firstInvalidRef?.current?.focus();
       return;
     }
 
@@ -54,456 +160,815 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
       await register(
         name.trim(),
         rollNumber.trim(),
-        activeTab === 'Student' ? department.trim() : 'Administration',
+        activeTab === "Student" ? department.trim() : "Administration",
         email.trim().toLowerCase(),
-        password.trim(),
-        activeTab === 'Student' ? hostelBlock.trim() : 'Admin-Block',
-        mobileNumber.trim(),
-        activeTab === 'Supervisor' ? 'admin' : 'student'
+        password, // Raw password preserved; never automatically trimmed
+        activeTab === "Student" ? hostelBlock.trim() : undefined,
+        phoneResult.digits || mobileNumber.trim(),
+        activeTab === "Supervisor" ? "supervisor" : "student",
+        activeTab === "Supervisor" ? authorizationCode.trim() : undefined
       );
-      Alert.alert('Registration Successful', 'Registration successful! Please sign in with your credentials.');
-      navigation.navigate('Login');
+      safeHaptics.notificationSuccess();
+      Alert.alert("Registration Successful", "Registration successful! Please log in.");
+      navigation.navigate("Login");
     } catch (err: any) {
-      // Error is handled in context
+      safeHaptics.notificationError();
+      const msg = err?.message || err?.error || error || "Registration failed. Try again.";
+      if (/password/i.test(msg)) {
+        setFieldErrors(prev => ({ ...prev, password: msg }));
+        passwordInputRef.current?.focus();
+      } else if (/email/i.test(msg)) {
+        setFieldErrors(prev => ({ ...prev, email: msg }));
+        emailInputRef.current?.focus();
+      } else if (/mobile|phone/i.test(msg)) {
+        setFieldErrors(prev => ({ ...prev, mobileNumber: msg }));
+        mobileInputRef.current?.focus();
+      } else if (/auth|provision|code|key/i.test(msg)) {
+        setFieldErrors(prev => ({ ...prev, authorizationCode: msg }));
+        authCodeInputRef.current?.focus();
+      } else if (/roll|employee/i.test(msg)) {
+        setFieldErrors(prev => ({ ...prev, rollNumber: msg }));
+        rollInputRef.current?.focus();
+      }
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.container}
-    >
-      <ScrollView 
-        contentContainerStyle={styles.scrollContainer} 
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+    <GlassBackground style={styles.container}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1, backgroundColor: "transparent" }}
       >
-        {/* TOP SECTION: KINETIC ZERO SLATE HEADER */}
-        <View style={styles.topSection}>
-          <View style={styles.headerTopRow}>
-            <TouchableOpacity
-              style={styles.circleBtn}
-              onPress={() => navigation.navigate('Login')}
-              accessibilityRole="button"
-              accessibilityLabel="Back to Login"
-            >
-              <Icon name="arrow-left" size={18} color={colors.textOnDark} />
-            </TouchableOpacity>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContainer,
+            {
+              paddingTop: Math.max(insets.top + 12, 24),
+              paddingBottom: Math.max(insets.bottom + 28, 40),
+            },
+          ]}
+          keyboardShouldPersistTaps="always"
+          keyboardDismissMode="none"
+          removeClippedSubviews={false}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.contentWrap}>
 
-            <View style={styles.badgePill}>
-              <Text style={styles.badgePillText}>ACCOUNT SETUP</Text>
-            </View>
-          </View>
-
-          <Text style={styles.headerTitle}>Create Account</Text>
-          <Text style={styles.headerSubtitle}>
-            Join SMART MESS to plan meals and prevent food waste
-          </Text>
-
-          {/* ROLE SELECTOR PILL */}
-          <View style={styles.roleSelectorWrapper}>
-            <View style={styles.roleSelectorContainer}>
-              <Pressable
-                onPress={() => {
-                  clearError();
-                  setActiveTab('Student');
-                }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeTab === 'Student' }}
-                style={[
-                  styles.rolePill,
-                  activeTab === 'Student' ? styles.rolePillActive : styles.rolePillInactive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.rolePillText,
-                    activeTab === 'Student' ? styles.rolePillTextActive : styles.rolePillTextInactive,
-                  ]}
+            {/* Frameless Top Header */}
+            <View style={styles.topBar}>
+              <View style={styles.topLeftGroup}>
+                <TouchableOpacity
+                  style={styles.backBtn}
+                  onPress={() => navigation.goBack()}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to Sign In"
                 >
-                  Student
-                </Text>
-              </Pressable>
+                  <Text style={styles.backIcon}>‹</Text>
+                </TouchableOpacity>
 
-              <Pressable
-                onPress={() => {
-                  clearError();
-                  setActiveTab('Supervisor');
-                }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeTab === 'Supervisor' }}
-                style={[
-                  styles.rolePill,
-                  activeTab === 'Supervisor' ? styles.rolePillActive : styles.rolePillInactive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.rolePillText,
-                    activeTab === 'Supervisor' ? styles.rolePillTextActive : styles.rolePillTextInactive,
-                  ]}
-                >
-                  Supervisor
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
+                <View style={styles.topTitleWrap}>
+                  <View style={styles.topOrangeDot} />
+                  <Text style={styles.topBarTitle} numberOfLines={1} accessibilityRole="header">
+                    Sign Up
+                  </Text>
+                </View>
+              </View>
 
-        {/* MAIN REGISTRATION FORM CARD (Radius 28, Pure Surface) */}
-        <View style={[styles.mainCard, shadows.medium]}>
-          <Text style={styles.cardHeading}>Personal Information</Text>
-          <Text style={styles.cardSubheading}>
-            Enter your college details to setup your {activeTab} profile
-          </Text>
-
-          {/* Context Error Banner */}
-          {error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.formContainer}>
-            {/* Full Name */}
-            <Text style={styles.inputLabel}>Full Name</Text>
-            <TextInput
-              style={styles.roundedInput}
-              placeholder="e.g. Alice Smith"
-              placeholderTextColor="#9EA6AB"
-              value={name}
-              onChangeText={(text) => {
-                clearError();
-                setName(text);
-              }}
-              autoCapitalize="words"
-            />
-
-            {/* Roll Number / Employee ID */}
-            <Text style={[styles.inputLabel, { marginTop: spacing.md }]}>
-              {activeTab === 'Student' ? 'Roll Number / Registration No' : 'Supervisor / Admin ID'}
-            </Text>
-            <TextInput
-              style={styles.roundedInput}
-              placeholder={activeTab === 'Student' ? 'e.g. 21CS001' : 'e.g. SUP001'}
-              placeholderTextColor="#9EA6AB"
-              value={rollNumber}
-              onChangeText={(text) => {
-                clearError();
-                setRollNumber(text);
-              }}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-
-            {/* Student Specific Fields: Department & Hostel */}
-            {activeTab === 'Student' && (
-              <>
-                <Text style={[styles.inputLabel, { marginTop: spacing.md }]}>Department</Text>
-                <TextInput
-                  style={styles.roundedInput}
-                  placeholder="e.g. Computer Science and Engineering"
-                  placeholderTextColor="#9EA6AB"
-                  value={department}
-                  onChangeText={(text) => {
-                    clearError();
-                    setDepartment(text);
-                  }}
-                />
-
-                <Text style={[styles.inputLabel, { marginTop: spacing.md }]}>Hostel Block & Room</Text>
-                <TextInput
-                  style={styles.roundedInput}
-                  placeholder="e.g. Kaveri Block, Room 302"
-                  placeholderTextColor="#9EA6AB"
-                  value={hostelBlock}
-                  onChangeText={(text) => {
-                    clearError();
-                    setHostelBlock(text);
-                  }}
-                />
-              </>
-            )}
-
-            {/* Mobile Number */}
-            <Text style={[styles.inputLabel, { marginTop: spacing.md }]}>Mobile Number</Text>
-            <TextInput
-              style={styles.roundedInput}
-              placeholder="e.g. 9876543210"
-              placeholderTextColor="#9EA6AB"
-              keyboardType="phone-pad"
-              value={mobileNumber}
-              onChangeText={(text) => {
-                clearError();
-                setMobileNumber(text);
-              }}
-            />
-
-            {/* College Email */}
-            <Text style={[styles.inputLabel, { marginTop: spacing.md }]}>College Email Address</Text>
-            <TextInput
-              style={styles.roundedInput}
-              placeholder={activeTab === 'Student' ? 'student@college.edu' : 'supervisor@college.edu'}
-              placeholderTextColor="#9EA6AB"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={email}
-              onChangeText={(text) => {
-                clearError();
-                setEmail(text);
-              }}
-            />
-
-            {/* Password */}
-            <Text style={[styles.inputLabel, { marginTop: spacing.md }]}>Password</Text>
-            <View style={styles.passwordContainer}>
-              <TextInput
-                style={styles.passwordInput}
-                placeholder="Create a strong password"
-                placeholderTextColor="#9EA6AB"
-                secureTextEntry={!showPassword}
-                value={password}
-                onChangeText={(text) => {
-                  clearError();
-                  setPassword(text);
-                }}
-                autoCapitalize="none"
-              />
               <TouchableOpacity
-                style={styles.eyeBtn}
-                onPress={() => setShowPassword(!showPassword)}
+                style={styles.backBtn}
+                onPress={() => navigation.navigate("Diagnostics")}
+                activeOpacity={0.75}
                 accessibilityRole="button"
-                accessibilityLabel="Toggle password visibility"
+                accessibilityLabel="Settings and Diagnostics"
               >
-                <Icon
-                  name={showPassword ? 'eye-off' : 'eye'}
-                  size={18}
-                  color={colors.secondaryDarkText}
-                />
+                <Text style={styles.settingsIcon}>⚙️</Text>
               </TouchableOpacity>
             </View>
 
-            {/* PRIMARY REGISTER CTA */}
-            <PillButton
-              label={`REGISTER AS ${activeTab.toUpperCase()}`}
-              onPress={handleRegister}
-              variant="accent"
-              size="lg"
-              loading={loading}
-              style={{ marginTop: spacing.xl }}
+            {/* 1. Floating Hero Register Card */}
+            <GlassCard style={styles.heroCard}>
+              <View style={styles.titleSection}>
+                <View style={styles.portalPill}>
+                  <Text style={styles.portalSubTitle}>
+                    {activeTab === "Student" ? "STUDENT PORTAL" : "SUPERVISOR PORTAL"}
+                  </Text>
+                </View>
+                <View style={styles.newAccountBadge}>
+                  <Text style={styles.newAccountBadgeText}>New Account</Text>
+                </View>
+              </View>
+
+              <Text style={styles.pageTitle} accessibilityRole="header">Register</Text>
+
+              {/* Banner Sub-card: "Account Setup" */}
+              <View style={styles.bannerCard}>
+                <View style={styles.bannerLeftIcon}>
+                  <Text style={styles.bannerIconText}>📄</Text>
+                </View>
+                <View style={styles.bannerContent}>
+                  <View style={styles.bannerTitleRow}>
+                    <Text style={styles.bannerTitle}>Account Setup</Text>
+                    <View style={styles.bannerGreenDot} />
+                  </View>
+                  <Text style={styles.bannerDesc}>Provide your valid details to access SMART MESS features.</Text>
+                </View>
+              </View>
+            </GlassCard>
+
+            {/* 2. Floating Role Segmented Control */}
+            <LiquidSegmentedTabs
+              tabs={[
+                { key: "Student", label: "🎓 Student" },
+                { key: "Supervisor", label: "🛡️ Supervisor" },
+              ]}
+              activeKey={activeTab}
+              onChange={(key) => {
+                clearError();
+                setFieldErrors({});
+                setActiveTab(key as "Student" | "Supervisor");
+              }}
+              style={styles.roleTabs}
+              accessibilityLabel="Account role"
             />
 
-            {/* BACK TO LOGIN LINK */}
-            <View style={styles.loginRow}>
-              <Text style={styles.loginPrompt}>Already have an account? </Text>
-              <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-                <Text style={styles.loginLink}>Sign In</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
+            {/* 3. Floating Registration Form Card */}
+            <GlassCard style={styles.card} strong>
+              {/* Error Message Box */}
+              {error && (
+                <View style={styles.errorContainer}>
+                  <Text style={styles.errorText}>{error}</Text>
+                </View>
+              )}
 
-        {/* BOTTOM SAFETY & SYSTEM IDENTIFIER */}
-        <View style={styles.bottomSection}>
-          <Text style={styles.versionText}>
-            SMART MESS v9.0.0 • Hardware-Free Food Wastage Reduction
-          </Text>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+              {/* Registration Form */}
+              <View style={styles.formContainer}>
+              {/* Full Name */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>FULL NAME</Text>
+                <TextInput
+                  ref={nameInputRef}
+                  style={[
+                    styles.input,
+                    focusedField === "name" && styles.inputFocused,
+                    !!fieldErrors.name && styles.inputError
+                  ]}
+                  onFocus={() => setFocusedField("name")}
+                  onBlur={() => setFocusedField(null)}
+                  autoComplete="off"
+                  importantForAutofill="no"
+                  textContentType="none"
+                  cursorColor="#E8531E"
+                  selectionColor="rgba(232, 83, 30, 0.25)"
+                  placeholder="e.g. Alice Smith"
+                  placeholderTextColor="#6A6663"
+                  accessibilityLabel="Full Name"
+                  value={name}
+                  onChangeText={(text) => {
+                    clearFieldError("name");
+                    setName(text);
+                  }}
+                  returnKeyType="next"
+                  onSubmitEditing={() => rollInputRef.current?.focus()}
+                />
+                {fieldErrors.name && (
+                  <Text style={styles.inlineErrorText}>{fieldErrors.name}</Text>
+                )}
+              </View>
+
+              {/* Roll Number / Staff ID */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>
+                  {activeTab === "Student" ? "ROLL NUMBER" : "STAFF ID"}
+                </Text>
+                <TextInput
+                  ref={rollInputRef}
+                  style={[
+                    styles.input,
+                    styles.tabularInput,
+                    focusedField === "rollNumber" && styles.inputFocused,
+                    !!fieldErrors.rollNumber && styles.inputError
+                  ]}
+                  onFocus={() => setFocusedField("rollNumber")}
+                  onBlur={() => setFocusedField(null)}
+                  autoComplete="off"
+                  importantForAutofill="no"
+                  textContentType="none"
+                  cursorColor="#E8531E"
+                  selectionColor="rgba(232, 83, 30, 0.25)"
+                  placeholder={activeTab === "Student" ? "e.g. RA1001" : "e.g. SUP104"}
+                  placeholderTextColor="#6A6663"
+                  accessibilityLabel={activeTab === "Student" ? "Roll Number" : "Staff ID"}
+                  value={rollNumber}
+                  onChangeText={(text) => {
+                    clearFieldError("rollNumber");
+                    setRollNumber(text);
+                  }}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  returnKeyType="next"
+                  onSubmitEditing={() => {
+                    if (activeTab === "Student") {
+                      departmentInputRef.current?.focus();
+                    } else {
+                      authCodeInputRef.current?.focus();
+                    }
+                  }}
+                />
+                {fieldErrors.rollNumber && (
+                  <Text style={styles.inlineErrorText}>{fieldErrors.rollNumber}</Text>
+                )}
+              </View>
+
+              {/* Admin Authorization Code (Supervisor Only) */}
+              {activeTab === "Supervisor" && (
+                <View style={styles.inputGroup}>
+                  <Text style={styles.label}>ADMIN AUTHORIZATION CODE</Text>
+                  <TextInput
+                    ref={authCodeInputRef}
+                    style={[
+                      styles.input,
+                      focusedField === "authorizationCode" && styles.inputFocused,
+                      !!fieldErrors.authorizationCode && styles.inputError
+                    ]}
+                    onFocus={() => setFocusedField("authorizationCode")}
+                    onBlur={() => setFocusedField(null)}
+                    autoComplete="off"
+                    importantForAutofill="no"
+                    textContentType="none"
+                    cursorColor="#E8531E"
+                    selectionColor="rgba(232, 83, 30, 0.25)"
+                    placeholder="Enter Admin Provisioning Key"
+                    placeholderTextColor="#6A6663"
+                    accessibilityLabel="Admin Authorization Code"
+                    secureTextEntry
+                    value={authorizationCode}
+                    onChangeText={(text) => {
+                      clearFieldError("authorizationCode");
+                      setAuthorizationCode(text);
+                    }}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    returnKeyType="next"
+                    onSubmitEditing={() => mobileInputRef.current?.focus()}
+                  />
+                  {fieldErrors.authorizationCode && (
+                    <Text style={styles.inlineErrorText}>{fieldErrors.authorizationCode}</Text>
+                  )}
+                </View>
+              )}
+
+              {/* Department & Hostel Block (Student Only) */}
+              {activeTab === "Student" && (
+                <>
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>DEPARTMENT</Text>
+                    <TextInput
+                      ref={departmentInputRef}
+                      style={[
+                        styles.input,
+                        focusedField === "department" && styles.inputFocused,
+                        !!fieldErrors.department && styles.inputError
+                      ]}
+                      onFocus={() => setFocusedField("department")}
+                      onBlur={() => setFocusedField(null)}
+                      autoComplete="off"
+                      importantForAutofill="no"
+                      textContentType="none"
+                      cursorColor="#E8531E"
+                      selectionColor="rgba(232, 83, 30, 0.25)"
+                      placeholder="E.G. CSE"
+                      placeholderTextColor="#6A6663"
+                      accessibilityLabel="Department"
+                      value={department}
+                      onChangeText={(text) => {
+                        clearFieldError("department");
+                        setDepartment(text);
+                      }}
+                      autoCapitalize="characters"
+                      returnKeyType="next"
+                      onSubmitEditing={() => hostelBlockInputRef.current?.focus()}
+                    />
+                    {fieldErrors.department && (
+                      <Text style={styles.inlineErrorText}>{fieldErrors.department}</Text>
+                    )}
+                  </View>
+
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>HOSTEL BLOCK</Text>
+                    <TextInput
+                      ref={hostelBlockInputRef}
+                      style={[
+                        styles.input,
+                        focusedField === "hostelBlock" && styles.inputFocused,
+                        !!fieldErrors.hostelBlock && styles.inputError
+                      ]}
+                      onFocus={() => setFocusedField("hostelBlock")}
+                      onBlur={() => setFocusedField(null)}
+                      autoComplete="off"
+                      importantForAutofill="no"
+                      textContentType="none"
+                      cursorColor="#E8531E"
+                      selectionColor="rgba(232, 83, 30, 0.25)"
+                      placeholder="e.g. A-Block"
+                      placeholderTextColor="#6A6663"
+                      accessibilityLabel="Hostel Block"
+                      value={hostelBlock}
+                      onChangeText={(text) => {
+                        clearFieldError("hostelBlock");
+                        setHostelBlock(text);
+                      }}
+                      returnKeyType="next"
+                      onSubmitEditing={() => mobileInputRef.current?.focus()}
+                    />
+                    {fieldErrors.hostelBlock && (
+                      <Text style={styles.inlineErrorText}>{fieldErrors.hostelBlock}</Text>
+                    )}
+                  </View>
+                </>
+              )}
+
+              {/* Mobile Number */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>MOBILE NUMBER</Text>
+                <TextInput
+                  ref={mobileInputRef}
+                  style={[
+                    styles.input,
+                    styles.tabularInput,
+                    focusedField === "mobileNumber" && styles.inputFocused,
+                    !!fieldErrors.mobileNumber && styles.inputError
+                  ]}
+                  onFocus={() => setFocusedField("mobileNumber")}
+                  onBlur={() => setFocusedField(null)}
+                  autoComplete="off"
+                  importantForAutofill="no"
+                  textContentType="none"
+                  cursorColor="#E8531E"
+                  selectionColor="rgba(232, 83, 30, 0.25)"
+                  placeholder="Enter 10-digit mobile number"
+                  placeholderTextColor="#6A6663"
+                  accessibilityLabel="Mobile Number"
+                  value={mobileNumber}
+                  onChangeText={(text) => {
+                    clearFieldError("mobileNumber");
+                    setMobileNumber(text);
+                  }}
+                  keyboardType="phone-pad"
+                  returnKeyType="next"
+                  onSubmitEditing={() => emailInputRef.current?.focus()}
+                />
+                {fieldErrors.mobileNumber && (
+                  <Text style={styles.inlineErrorText}>{fieldErrors.mobileNumber}</Text>
+                )}
+              </View>
+
+              {/* Email Address */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>EMAIL ADDRESS</Text>
+                <TextInput
+                  ref={emailInputRef}
+                  style={[
+                    styles.input,
+                    focusedField === "email" && styles.inputFocused,
+                    !!fieldErrors.email && styles.inputError
+                  ]}
+                  onFocus={() => setFocusedField("email")}
+                  onBlur={() => setFocusedField(null)}
+                  autoComplete="off"
+                  importantForAutofill="no"
+                  textContentType="none"
+                  cursorColor="#E8531E"
+                  selectionColor="rgba(232, 83, 30, 0.25)"
+                  placeholder="e.g. alice@college.edu"
+                  placeholderTextColor="#6A6663"
+                  accessibilityLabel="Email Address"
+                  value={email}
+                  onChangeText={(text) => {
+                    clearFieldError("email");
+                    setEmail(text);
+                  }}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordInputRef.current?.focus()}
+                />
+                {fieldErrors.email && (
+                  <Text style={styles.inlineErrorText}>{fieldErrors.email}</Text>
+                )}
+              </View>
+
+              {/* Password with Show/Hide Toggle */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>PASSWORD</Text>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    focusedField === "password" && styles.inputFocused,
+                    !!fieldErrors.password && styles.inputContainerError
+                  ]}
+                >
+                  <TextInput
+                    ref={passwordInputRef}
+                    style={styles.inputWithToggle}
+                    onFocus={() => setFocusedField("password")}
+                    onBlur={() => setFocusedField(null)}
+                    autoComplete="off"
+                    importantForAutofill="no"
+                    textContentType="none"
+                    cursorColor="#E8531E"
+                    selectionColor="rgba(232, 83, 30, 0.25)"
+                    placeholder="Create a strong password"
+                    placeholderTextColor="#6A6663"
+                    accessibilityLabel="Password"
+                    secureTextEntry={!showPassword}
+                    value={password}
+                    onChangeText={(text) => {
+                      clearFieldError("password");
+                      setPassword(text);
+                    }}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    returnKeyType="done"
+                    onSubmitEditing={handleRegister}
+                  />
+                  <TouchableOpacity
+                    style={styles.eyeToggleBtn}
+                    onPress={() => {
+                      safeHaptics.selection();
+                      setShowPassword(prev => !prev);
+                    }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.eyeIconText}>{showPassword ? "👁️" : "🔒"}</Text>
+                  </TouchableOpacity>
+                </View>
+                {fieldErrors.password && (
+                  <Text style={styles.inlineErrorText}>{fieldErrors.password}</Text>
+                )}
+              </View>
+
+              {/* Register CTA */}
+              <GoldButton
+                title="Create Account  →"
+                onPress={handleRegister}
+                loading={loading}
+                disabled={loading}
+                variant="primary"
+                style={styles.registerBtn}
+                accessibilityLabel="Create Account"
+              />
+
+              <View style={styles.loginLinkContainer}>
+                <Text style={styles.loginText}>Already registered? </Text>
+                <TouchableOpacity
+                  style={styles.signInLinkBtn}
+                  onPress={() => {
+                    clearError();
+                    navigation.navigate("Login");
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign In to existing account"
+                >
+                  <Text style={styles.loginLink}>Sign In</Text>
+                </TouchableOpacity>
+              </View>
+              </View>
+            </GlassCard>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </GlassBackground>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.deepDark,
+    backgroundColor: "transparent",
   },
   scrollContainer: {
     flexGrow: 1,
+    justifyContent: "flex-start",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    backgroundColor: "transparent",
   },
-  // Top Header
-  topSection: {
-    backgroundColor: colors.primarySlate, // #5D666C
-    paddingHorizontal: spacing.xl,
-    paddingTop: Platform.OS === 'ios' ? 50 : 28,
-    paddingBottom: spacing.xxl,
-    borderBottomLeftRadius: radius.card,
-    borderBottomRightRadius: radius.card,
+  contentWrap: {
+    width: "100%",
+    maxWidth: 430,
+    alignSelf: "center",
+    gap: 14,
   },
-  headerTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.md,
+  heroCard: {
+    width: "100%",
+    padding: 20,
+    borderRadius: 32,
   },
-  circleBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(0, 0, 0, 0.20)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  card: {
+    width: "100%",
+    padding: 20,
+    borderRadius: 32,
   },
-  badgePill: {
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
-    borderRadius: radius.pill,
-    paddingVertical: 4,
-    paddingHorizontal: spacing.sm,
+
+  // Top Bar
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
   },
-  badgePillText: {
-    fontSize: typography.micro,
-    fontWeight: '800',
-    color: colors.accentYellow,
-    letterSpacing: 0.5,
-  },
-  headerTitle: {
-    fontSize: typography.pageTitle,
-    fontWeight: '800',
-    color: colors.textOnDark,
-    letterSpacing: -0.4,
-  },
-  headerSubtitle: {
-    fontSize: typography.caption,
-    color: colors.textOnDarkMuted,
-    marginTop: 2,
-    fontWeight: '500',
-  },
-  // Role Selector
-  roleSelectorWrapper: {
-    marginTop: spacing.lg,
-  },
-  roleSelectorContainer: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
-    borderRadius: radius.pill,
-    padding: 4,
-  },
-  rolePill: {
+  topLeftGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     flex: 1,
-    minHeight: 44,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  rolePillActive: {
-    backgroundColor: colors.accentYellow,
+  backBtn: {
+    width: 48,
+    height: 48,
+    minWidth: 48,
+    minHeight: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(255, 255, 255, 0.44)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderTopColor: "rgba(255, 255, 255, 0.92)",
+    borderLeftColor: "rgba(255, 255, 255, 0.72)",
+    borderRightColor: "rgba(255, 255, 255, 0.28)",
+    borderBottomColor: "rgba(217, 119, 69, 0.18)",
   },
-  rolePillInactive: {
-    backgroundColor: 'transparent',
+  backIcon: {
+    fontFamily: "sans-serif",
+    fontSize: 26,
+    lineHeight: 28,
+    includeFontPadding: false,
+    textAlign: "center",
+    textAlignVertical: "center",
+    color: "#1A1918",
+    fontWeight: "500",
   },
-  rolePillText: {
-    fontSize: typography.body,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+  settingsIcon: {
+    fontFamily: "sans-serif",
+    fontSize: 18,
+    color: "#1A1918",
   },
-  rolePillTextActive: {
-    color: colors.primaryDarkText,
+  topTitleWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 1,
   },
-  rolePillTextInactive: {
-    color: colors.textOnDark,
-  },
-  // Main Card
-  mainCard: {
-    backgroundColor: colors.pureSurface, // #F7F8F6
-    marginHorizontal: spacing.md,
-    marginTop: -spacing.lg,
-    borderRadius: radius.card, // 28
-    padding: spacing.xl,
-  },
-  cardHeading: {
-    fontSize: typography.sectionTitle,
-    fontWeight: '800',
-    color: colors.primaryDarkText,
+  topBarTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#1A1918",
     letterSpacing: -0.3,
   },
-  cardSubheading: {
-    fontSize: typography.caption,
-    color: colors.secondaryDarkText,
-    marginTop: 2,
-    marginBottom: spacing.lg,
+  topOrangeDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#E8531E",
+    marginRight: 8,
   },
-  errorBox: {
-    backgroundColor: '#FEE2E2',
+
+  // Sub-header
+  titleSection: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  portalPill: {
+    backgroundColor: "rgba(255, 245, 238, 0.86)",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 9999,
     borderWidth: 1,
-    borderColor: colors.error,
-    borderRadius: radius.smallCard,
-    padding: spacing.md,
-    marginBottom: spacing.md,
+    borderColor: "rgba(232, 83, 30, 0.24)",
+  },
+  portalSubTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#5C2818",
+    letterSpacing: 0.9,
+  },
+  pageTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 28,
+    fontWeight: "800",
+    color: "#1A1918",
+    letterSpacing: -0.5,
+    marginBottom: 12,
+  },
+  newAccountBadge: {
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 9999,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.96)",
+  },
+  newAccountBadgeText: {
+    fontFamily: "sans-serif",
+    color: "#5C2818",
+    fontSize: 11,
+    fontWeight: "800",
+  },
+
+  // Banner Sub-Card
+  bannerCard: {
+    flexDirection: "row",
+    borderRadius: 20,
+    padding: 12,
+    alignItems: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.56)",
+    borderWidth: 1.2,
+    borderColor: "rgba(255, 255, 255, 0.84)",
+  },
+  bannerLeftIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  bannerIconText: {
+    fontFamily: "sans-serif",
+    fontSize: 20,
+  },
+  bannerContent: {
+    flex: 1,
+  },
+  bannerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 2,
+  },
+  bannerTitle: {
+    fontFamily: "sans-serif",
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#1A1918",
+    marginRight: 6,
+  },
+  bannerGreenDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#15803D",
+  },
+  bannerDesc: {
+    fontFamily: "sans-serif",
+    fontSize: 13,
+    color: "#5C2818",
+    lineHeight: 18,
+  },
+
+  // Role Toggle
+  roleTabs: {
+    marginVertical: 2,
+  },
+
+  // Error
+  errorContainer: {
+    backgroundColor: "rgba(209, 59, 28, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(209, 59, 28, 0.30)",
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
   },
   errorText: {
-    color: colors.error,
-    fontSize: typography.caption,
-    fontWeight: '700',
+    fontFamily: "sans-serif",
+    color: "#D13B1C",
+    fontSize: 12,
+    textAlign: "center",
+    fontWeight: "700",
   },
+
+  // Form Fields
   formContainer: {
-    width: '100%',
+    width: "100%",
   },
-  inputLabel: {
-    fontSize: typography.caption,
-    fontWeight: '700',
-    color: colors.primaryDarkText,
-    marginBottom: spacing.xs,
-    letterSpacing: 0.2,
+  inputGroup: {
+    marginBottom: 14,
   },
-  roundedInput: {
-    backgroundColor: colors.inputBackground,
-    borderRadius: radius.input, // 20
-    minHeight: 50,
-    paddingHorizontal: spacing.md,
-    fontSize: typography.body,
-    color: colors.primaryDarkText,
-    borderWidth: 1,
-    borderColor: colors.inputBorder,
+  label: {
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    fontSize: 11,
+    lineHeight: 14,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "800",
+    marginBottom: 7,
+    textTransform: "uppercase",
+    letterSpacing: 0.7,
   },
-  passwordContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.inputBackground,
-    borderRadius: radius.input,
-    borderWidth: 1,
-    borderColor: colors.inputBorder,
-    minHeight: 50,
+  inputFocused: {
+    borderColor: "#E8531E",
+    borderWidth: 1.5,
+    backgroundColor: "rgba(255, 255, 255, 0.84)",
   },
-  passwordInput: {
+  inputError: {
+    borderColor: "#D13B1C",
+    borderWidth: 1.5,
+  },
+  input: {
+    ...smartMessGlassTheme.input,
+    borderRadius: 26,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    minHeight: 52,
+    fontSize: 14,
+  },
+  tabularInput: {
+    fontVariant: ["tabular-nums"],
+  },
+  inputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    ...smartMessGlassTheme.input,
+    borderRadius: 26,
+    minHeight: 52,
+    height: 52,
+  },
+  inputContainerError: {
+    borderColor: "#D13B1C",
+    borderWidth: 1.5,
+  },
+  inputWithToggle: {
+    fontFamily: "sans-serif",
     flex: 1,
-    minHeight: 50,
-    paddingHorizontal: spacing.md,
-    fontSize: typography.body,
-    color: colors.primaryDarkText,
+    color: "#1A1918",
+    paddingHorizontal: 16,
+    fontSize: 14,
+    height: "100%",
   },
-  eyeBtn: {
-    paddingHorizontal: spacing.md,
-    height: 50,
-    justifyContent: 'center',
+  eyeToggleBtn: {
+    minWidth: 48,
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
   },
-  loginRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: spacing.lg,
-    minHeight: 44,
+  eyeIconText: {
+    fontFamily: "sans-serif",
+    fontSize: 16,
+    lineHeight: 20,
+    includeFontPadding: false,
+    textAlign: "center",
+    textAlignVertical: "center",
   },
-  loginPrompt: {
-    fontSize: typography.caption,
-    color: colors.secondaryDarkText,
+  inlineErrorText: {
+    fontFamily: "sans-serif",
+    color: "#D13B1C",
+    fontSize: 12,
+    fontWeight: "700",
+    marginTop: 5,
+    marginLeft: 4,
+  },
+
+  // CTA Button
+  registerBtn: {
+    marginTop: 12,
+    borderRadius: 28,
+    minHeight: 54,
+  },
+
+  // Footer Link
+  loginLinkContainer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 14,
+  },
+  loginText: {
+    fontFamily: "sans-serif",
+    color: "#6A6663",
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  signInLinkBtn: {
+    minHeight: 48,
+    justifyContent: "center",
+    paddingHorizontal: 6,
   },
   loginLink: {
-    fontSize: typography.caption,
-    fontWeight: '800',
-    color: colors.primaryDarkText,
-    textDecorationLine: 'underline',
-  },
-  bottomSection: {
-    paddingVertical: spacing.lg,
-    alignItems: 'center',
-  },
-  versionText: {
-    fontSize: typography.micro,
-    color: colors.textOnDarkMuted,
-    letterSpacing: 0.3,
+    fontFamily: "sans-serif",
+    color: "#E8531E",
+    fontSize: 13,
+    fontWeight: "800",
   },
 });
 

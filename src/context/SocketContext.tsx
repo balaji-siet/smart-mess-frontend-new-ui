@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
+import { isValidBuildIdentity, getApplicationId, isApprovedRenderDestination } from '../services/ApiService';
 
 interface SocketContextType {
   socket: Socket | null;
@@ -15,20 +16,38 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    // Extract base server URL from API URL (e.g. http://localhost:5000)
-    const serverUrl = apiUrl.replace('/api', '');
+    const appId = getApplicationId();
+    if (!isValidBuildIdentity(appId)) {
+      console.warn(`[SocketContext] Unknown application identity [${appId}]. Socket.IO connection blocked.`);
+      return;
+    }
+
+    // Extract base server URL from API URL (e.g. https://bava-backend.onrender.com)
+    const serverUrl = apiUrl ? apiUrl.replace(/\/api\/?$/, '') : '';
+    if (!serverUrl || !isApprovedRenderDestination(serverUrl)) {
+      console.warn(`[SocketContext] Server URL [${serverUrl}] is not an approved destination. Socket.IO connection blocked.`);
+      return;
+    }
+
     const newSocket = io(serverUrl, {
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
       autoConnect: true,
+      reconnectionAttempts: 5,
+      timeout: 20000,
     });
 
     newSocket.on('connect', () => {
-      console.log('Socket.IO Connected to backend server:', serverUrl);
+      console.log('[Socket.IO] Connected to backend server:', serverUrl);
       setIsConnected(true);
     });
 
-    newSocket.on('disconnect', () => {
-      console.log('Socket.IO Disconnected');
+    newSocket.on('disconnect', (reason) => {
+      console.log('[Socket.IO] Disconnected:', reason);
+      setIsConnected(false);
+    });
+
+    newSocket.on('connect_error', (err) => {
+      console.warn('[Socket.IO] Connection error:', err.message);
       setIsConnected(false);
     });
 

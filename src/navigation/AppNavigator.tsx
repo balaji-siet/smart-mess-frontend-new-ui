@@ -18,6 +18,8 @@ import MenuManagementScreen from '../screens/MenuManagementScreen';
 import ReservationScheduleScreen from '../screens/ReservationScheduleScreen';
 import StudentManagementScreen from '../screens/StudentManagementScreen';
 import LeaderboardScreen from '../screens/LeaderboardScreen';
+import FeedbackReviewScreen from '../screens/FeedbackReviewScreen';
+import StudentComplaintHistoryScreen from '../screens/StudentComplaintHistoryScreen';
 
 export type RootStackParamList = {
   Login: undefined;
@@ -35,6 +37,8 @@ export type RootStackParamList = {
   ReservationSchedule: undefined;
   StudentManagement: undefined;
   Leaderboard: undefined;
+  FeedbackReview: undefined;
+  StudentComplaintHistory: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -46,7 +50,7 @@ const AppNavigator = () => {
   if (isLoading || (token !== null && user === null)) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6366f1" />
+        <ActivityIndicator size="large" color="#E8531E" />
         <Text style={styles.loadingText}>Loading SMART MESS...</Text>
       </View>
     );
@@ -56,14 +60,14 @@ const AppNavigator = () => {
     <Stack.Navigator
       screenOptions={{
         headerStyle: {
-          backgroundColor: '#5D666C',
+          backgroundColor: '#F7F4F0',
         },
-        headerTintColor: '#F5F6F3',
+        headerTintColor: '#1A1918',
         headerTitleStyle: {
           fontWeight: '800',
           fontSize: 16,
         },
-        contentStyle: { backgroundColor: '#272E37' },
+        contentStyle: { backgroundColor: 'transparent' },
         headerShadowVisible: false,
       }}
     >
@@ -72,15 +76,15 @@ const AppNavigator = () => {
         // 1. AUTHENTICATION STACK (Unauthenticated)
         // ----------------------------------------------------------------
         <>
-          <Stack.Screen 
-            name="Login" 
-            component={LoginScreen} 
+          <Stack.Screen
+            name="Login"
+            component={LoginScreen}
             options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="Register" 
-            component={RegisterScreen} 
-            options={{ title: 'Create Student Account' }}
+          <Stack.Screen
+            name="Register"
+            component={RegisterScreen}
+            options={{ headerShown: false }}
           />
         </>
       ) : isSupervisor ? (
@@ -88,65 +92,75 @@ const AppNavigator = () => {
         // 2. SUPERVISOR APPLICATION STACK (Supervisor / Admin Only)
         // ----------------------------------------------------------------
         <>
-          <Stack.Screen 
-            name="SupervisorDashboard" 
-            component={SupervisorDashboardScreen} 
-            options={{ title: 'Supervisor Dashboard', headerBackVisible: false }}
+          <Stack.Screen
+            name="SupervisorDashboard"
+            component={SupervisorDashboardScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="MenuManagement" 
-            component={MenuManagementScreen} 
-            options={{ title: 'Menu Management' }}
+          <Stack.Screen
+            name="MenuManagement"
+            component={MenuManagementScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="ReservationSchedule" 
-            component={ReservationScheduleScreen} 
-            options={{ title: 'Meal Timings & Cutoffs' }}
+          <Stack.Screen
+            name="FeedbackReview"
+            component={FeedbackReviewScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="NfcAttendanceDashboard" 
-            component={NfcAttendanceDashboardScreen} 
-            options={{ title: 'Live Attendance Dashboard' }}
+          <Stack.Screen
+            name="ReservationSchedule"
+            component={ReservationScheduleScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="NonAttendingStudents" 
-            component={NonAttendingStudentsScreen} 
-            options={{ title: 'No-Show List' }}
+          <Stack.Screen
+            name="NfcAttendanceDashboard"
+            component={NfcAttendanceDashboardScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="AttendanceReports" 
-            component={AttendanceReportsScreen} 
-            options={{ title: 'Mess Reports' }}
+          <Stack.Screen
+            name="NonAttendingStudents"
+            component={NonAttendingStudentsScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="WasteAnalytics" 
-            component={WasteAnalyticsScreen} 
-            options={{ title: 'Food Waste Analytics' }}
+          <Stack.Screen
+            name="AttendanceReports"
+            component={AttendanceReportsScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="StudentManagement" 
-            component={StudentManagementScreen} 
-            options={{ title: 'Student Directory' }}
+          <Stack.Screen
+            name="WasteAnalytics"
+            component={WasteAnalyticsScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="Leaderboard" 
-            component={LeaderboardScreen} 
-            options={{ title: 'Hostel XP Leaderboard' }}
+          <Stack.Screen
+            name="StudentManagement"
+            component={StudentManagementScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="Attendance" 
-            component={AttendanceScreen} 
-            options={{ title: 'Mess Attendance' }}
+          <Stack.Screen
+            name="Leaderboard"
+            component={LeaderboardScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="Home" 
-            component={HomeScreen} 
-            options={{ title: 'Student Portal Preview' }}
+          <Stack.Screen
+            name="Attendance"
+            component={AttendanceScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="Reservation" 
-            component={ReservationScreen} 
-            options={{ title: 'Meal Reservation Debug' }}
+          <Stack.Screen
+            name="Home"
+            component={HomeScreen}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="Reservation"
+            component={ReservationScreen}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="StudentComplaintHistory"
+            component={StudentComplaintHistoryScreen}
+            options={{ headerShown: false }}
           />
         </>
       ) : isStudent ? (
@@ -154,37 +168,47 @@ const AppNavigator = () => {
         // 3. STUDENT APPLICATION STACK (Student Only)
         // ----------------------------------------------------------------
         <>
-          <Stack.Screen 
-            name="Home" 
-            component={HomeScreen} 
-            options={{ title: 'Student Portal', headerBackVisible: false }}
+          <Stack.Screen
+            name="Home"
+            component={HomeScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="Reservation" 
-            component={ReservationScreen} 
-            options={{ title: 'Meal Reservation' }}
+          <Stack.Screen
+            name="Reservation"
+            component={ReservationScreen}
+            options={{ headerShown: false }}
           />
-          <Stack.Screen 
-            name="Attendance" 
-            component={AttendanceScreen} 
-            options={{ title: 'Mess Attendance' }}
+          <Stack.Screen
+            name="Attendance"
+            component={AttendanceScreen}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="Leaderboard"
+            component={LeaderboardScreen}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="StudentComplaintHistory"
+            component={StudentComplaintHistoryScreen}
+            options={{ headerShown: false }}
           />
         </>
       ) : (
         // ----------------------------------------------------------------
         // 4. UNKNOWN / CORRUPTED ROLE FALLBACK -> SAFE LOGIN RESET
         // ----------------------------------------------------------------
-        <Stack.Screen 
-          name="Login" 
-          component={LoginScreen} 
+        <Stack.Screen
+          name="Login"
+          component={LoginScreen}
           options={{ headerShown: false }}
         />
       )}
-      
-      <Stack.Screen 
-        name="Diagnostics" 
-        component={DiagnosticsScreen} 
-        options={{ title: 'Connection Diagnostics' }}
+
+      <Stack.Screen
+        name="Diagnostics"
+        component={DiagnosticsScreen}
+        options={{ headerShown: false }}
       />
     </Stack.Navigator>
   );
@@ -193,15 +217,15 @@ const AppNavigator = () => {
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#272E37',
+    backgroundColor: '#F7F4F0',
     justifyContent: 'center',
     alignItems: 'center',
   },
   loadingText: {
-    color: '#F5F6F3',
+    color: '#6A6663',
     marginTop: 12,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   }
 });
 
