@@ -355,8 +355,8 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </Text>
         </View>
 
-        {/* Recent Live Scans Feed List (if any) */}
-        {recentScans.length > 0 && (
+        {/* Recent Live Scans Feed List (if any) or Hardware-Ready Standby */}
+        {recentScans.length > 0 ? (
           <View style={styles.scansList}>
             <Text style={styles.recentScansHeader}>RECENT CARD DETECTIONS</Text>
             {recentScans.map((scan, idx) => (
@@ -375,6 +375,17 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
               </View>
             ))}
+          </View>
+        ) : (
+          <View
+            style={styles.standbyBanner}
+            accessibilityRole="text"
+            accessibilityLabel="NFC Reader Standby — Ready for Hardware. Manual and QR attendance remain active. Connect an ESP32 and RC522 reader to stream live card taps."
+          >
+            <Text style={styles.standbyTitle}>NFC Reader Standby — Ready for Hardware</Text>
+            <Text style={styles.standbyNote}>
+              Manual &amp; QR attendance remain active. Connect an ESP32 + RC522 reader to stream live card taps.
+            </Text>
           </View>
         )}
       </GlassCard>
@@ -869,6 +880,25 @@ const styles = StyleSheet.create({
   // Scans List
   scansList: {
     marginTop: 16,
+  },
+  standbyBanner: {
+    marginTop: 16,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.9)",
+  },
+  standbyTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#1E293B",
+    marginBottom: 4,
+  },
+  standbyNote: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: "#475569",
   },
   recentScansHeader: {
     fontFamily: "sans-serif",

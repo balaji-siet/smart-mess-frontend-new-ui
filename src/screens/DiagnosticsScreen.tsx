@@ -310,7 +310,28 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           </View>
 
-          {/* Row 2: Database Connection */}
+          {/* Row 2: NFC Hardware */}
+          <View style={styles.diagSurfaceRow}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, styles.orangeIconBox]}>
+                <Text style={styles.rowEmoji}>📡</Text>
+              </View>
+              <Text style={styles.rowLabelTop}>NFC Hardware</Text>
+            </View>
+            <View
+              style={[styles.statusPill, styles.pillActive]}
+              accessibilityLabel="NFC Hardware status Standby / Ready"
+            >
+              <View
+                style={[styles.statusDot, { backgroundColor: "#15803D" }]}
+              />
+              <Text style={[styles.statusPillText, { color: "#15803D" }]}>
+                Standby / Ready
+              </Text>
+            </View>
+          </View>
+
+          {/* Row 3: Database Connection */}
           <View style={styles.diagSurfaceRow}>
             <View style={styles.rowLeft}>
               <View style={[styles.iconBox, styles.emeraldIconBox]}>

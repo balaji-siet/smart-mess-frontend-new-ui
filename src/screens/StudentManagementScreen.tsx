@@ -35,6 +35,7 @@ interface StudentItem {
   points?: number;
   status?: string;
   email?: string;
+  nfc_card_id?: string | null;
 }
 
 interface Props {
@@ -268,6 +269,18 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
                             />
                           </View>
                         ) : null}
+                        <View style={{ marginTop: 6, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                          <Text style={{ fontSize: 11, fontWeight: "600", color: "#64748B" }}>
+                            NFC UID: {std.nfc_card_id ? std.nfc_card_id : "Unassigned"}
+                          </Text>
+                          {std.nfc_card_id ? (
+                            <LiquidCopyPill
+                              valueToCopy={std.nfc_card_id}
+                              label="Copy NFC"
+                              copiedLabel="✓ Copied"
+                            />
+                          ) : null}
+                        </View>
                       </View>
 
                       <View
