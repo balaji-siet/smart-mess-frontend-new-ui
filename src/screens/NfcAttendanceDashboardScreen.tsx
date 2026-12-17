@@ -1,5 +1,6 @@
 import { GlassCard } from "../components/GlassCard";
 import { GlassBackground } from "../components/GlassBackground";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GoldButton } from "../components/GoldButton";
 import { DynamicLiveStatusPill, LiquidSegmentedTabs } from "../components/liquid";
 import { parseMealCount } from "../utils/countUtils";
@@ -12,9 +13,11 @@ import {
   ScrollView,
   ActivityIndicator,
   TouchableOpacity,
+  InteractionManager,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { useSocket } from "../context/SocketContext";
 import axios from "axios";
 import CacheService from "../services/CacheService";
@@ -49,6 +52,13 @@ const FingerprintGraphic = () => (
 
 const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
+  const { isDark, colors } = useTheme();
+  const darkGlassPill = isDark
+    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    : undefined;
+  const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
+  const darkText = isDark ? { color: "#FFFFFF" } : undefined;
+  const darkSubtext = isDark ? { color: "#E7E5E4" } : undefined;
   const { socket } = useSocket();
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
@@ -76,18 +86,20 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   useEffect(() => {
-    (async () => {
-      try {
-        const cached = await CacheService.get("NFC_STATS_CACHE");
-        if (cached) {
-          setStats(cached);
-          setLoading(false);
-          fetchStats(true);
-          return;
-        }
-      } catch (_) {}
-      fetchStats(false);
-    })();
+    const task = InteractionManager.runAfterInteractions(() => {
+      (async () => {
+        try {
+          const cached = await CacheService.get("NFC_STATS_CACHE");
+          if (cached) {
+            setStats(cached);
+            setLoading(false);
+            fetchStats(true);
+            return;
+          }
+        } catch (_) {}
+        fetchStats(false);
+      })();
+    });
 
     if (socket && streamActive) {
       socket.on("nfc:attendance_update", (data: ScanUpdate) => {
@@ -97,6 +109,7 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
     }
 
     return () => {
+      task.cancel();
       if (socket) {
         socket.off("nfc:attendance_update");
       }
@@ -133,35 +146,40 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
       style={[styles.container, { backgroundColor: "transparent" }]}
       contentContainerStyle={[
         styles.contentContainer,
-        { paddingBottom: Math.max(40, insets.bottom + 24) },
+        { paddingBottom: Math.max(110, insets.bottom + 110) },
       ]}
       showsVerticalScrollIndicator={false}
+      removeClippedSubviews={true}
+      keyboardShouldPersistTaps="handled"
+      overScrollMode="never"
+      nestedScrollEnabled={true}
+      decelerationRate="normal"
+      scrollEventThrottle={16}
     >
       {/* Top Nav Bar */}
       <View style={styles.navBar}>
         <TouchableOpacity
-          style={styles.navCircleBtn}
+          style={[styles.navCircleBtn, darkGlassPill]}
           onPress={() => navigation?.goBack?.()}
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Back to Supervisor Dashboard"
         >
-          <Text style={styles.navArrowText}>‹</Text>
+          <Text style={[styles.navArrowText, darkText]}>‹</Text>
         </TouchableOpacity>
 
         <View style={styles.navTitleRow}>
-          <View style={styles.navAccentDot} />
-          <Text style={styles.navTitleText} accessibilityRole="header">NFC Live</Text>
+          <Text style={[styles.navTitleText, darkText]} accessibilityRole="header">NFC Live</Text>
         </View>
 
         <TouchableOpacity
-          style={styles.navCircleBtn}
+          style={[styles.navCircleBtn, darkGlassPill]}
           onPress={() => fetchStats()}
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Refresh NFC attendance statistics"
         >
-          <Text style={styles.navDotsText}>↻</Text>
+          <Text style={[styles.navDotsText, darkText]}>↻</Text>
         </TouchableOpacity>
       </View>
 
@@ -172,13 +190,13 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.greenDutyDot} />
             <Text style={styles.badgeText}>SUPERVISOR LIVE MONITOR</Text>
           </View>
-          <View style={styles.gatePill}>
+          <View style={[styles.gatePill, darkGlassPill]}>
             <Text style={styles.gateText}>Today • Gate #1</Text>
           </View>
         </View>
 
-        <Text style={styles.mainTitlePrimary}>NFC Live Attendance Dashboard</Text>
-        <Text style={styles.mainSubTitle}>
+        <Text style={[styles.mainTitlePrimary, darkHeading]}>NFC Live Attendance Dashboard</Text>
+        <Text style={[styles.mainSubTitle, darkSubtext]}>
           Real-time student mess entry status and verification monitoring feed.
         </Text>
       </GlassCard>
@@ -222,10 +240,10 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
             accessibilityLabel={`Total Hostel Students: ${totalStudents} Registered`}
           >
             <View style={styles.statLeft}>
-              <Text style={styles.statLabel}>TOTAL HOSTEL STUDENTS</Text>
+              <Text style={[styles.statLabel, darkHeading]}>TOTAL HOSTEL STUDENTS</Text>
               <View style={styles.statValueRow}>
-                <Text style={styles.statNumber}>{totalStudents}</Text>
-                <Text style={[styles.statSuffix, { color: smartMessGlassTheme.colors.textSecondary }]}> Registered</Text>
+                <Text style={[styles.statNumber, darkText]}>{totalStudents}</Text>
+                <Text style={[styles.statSuffix, { color: "#6A6663" }]}> Registered</Text>
               </View>
             </View>
             <View style={styles.statIconBox}>
@@ -242,10 +260,10 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
             accessibilityLabel={`Meal Reservations: ${totalReserved} Booked for ${mealTitle}`}
           >
             <View style={styles.statLeft}>
-              <Text style={styles.statLabel}>MEAL RESERVATIONS</Text>
+              <Text style={[styles.statLabel, darkHeading]}>MEAL RESERVATIONS</Text>
               <View style={styles.statValueRow}>
                 <Text style={[styles.statNumber, { color: smartMessGlassTheme.colors.warmOrange }]}>{totalReserved}</Text>
-                <Text style={[styles.statSuffix, { color: smartMessGlassTheme.colors.textSecondary }]}> Booked for {mealTitle}</Text>
+                <Text style={[styles.statSuffix, { color: "#6A6663" }]}> Booked for {mealTitle}</Text>
               </View>
             </View>
             <View style={styles.statIconBox}>
@@ -262,14 +280,14 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
             accessibilityLabel={`Actual Attended: ${actualAttendance} Verified entry`}
           >
             <View style={styles.statLeft}>
-              <Text style={[styles.statLabel, { color: smartMessGlassTheme.colors.emerald }]}>ACTUAL ATTENDED</Text>
+              <Text style={[styles.statLabel, { color: "#15803D" }]}>ACTUAL ATTENDED</Text>
               <View style={styles.statValueRow}>
-                <Text style={[styles.statNumber, { color: smartMessGlassTheme.colors.emerald }]}>{actualAttendance}</Text>
-                <Text style={[styles.statSuffix, { color: smartMessGlassTheme.colors.textSecondary }]}> Verified entry</Text>
+                <Text style={[styles.statNumber, { color: "#15803D" }]}>{actualAttendance}</Text>
+                <Text style={[styles.statSuffix, { color: "#6A6663" }]}> Verified entry</Text>
               </View>
             </View>
             <View style={styles.statIconBox}>
-              <Text style={[styles.statEmoji, { color: smartMessGlassTheme.colors.emerald }]}>✓</Text>
+              <Text style={[styles.statEmoji, { color: "#15803D" }]}>✓</Text>
             </View>
           </View>
         </GlassCard>
@@ -282,14 +300,14 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
             accessibilityLabel={`Not Attended (Absent): ${notAttended} No check-in`}
           >
             <View style={styles.statLeft}>
-              <Text style={[styles.statLabel, { color: smartMessGlassTheme.colors.vermilion }]}>NOT ATTENDED (ABSENT)</Text>
+              <Text style={[styles.statLabel, { color: "#D13B1C" }]}>NOT ATTENDED (ABSENT)</Text>
               <View style={styles.statValueRow}>
-                <Text style={[styles.statNumber, { color: smartMessGlassTheme.colors.vermilion }]}>{notAttended}</Text>
-                <Text style={[styles.statSuffix, { color: smartMessGlassTheme.colors.textSecondary }]}> No check-in</Text>
+                <Text style={[styles.statNumber, { color: "#D13B1C" }]}>{notAttended}</Text>
+                <Text style={[styles.statSuffix, { color: "#6A6663" }]}> No check-in</Text>
               </View>
             </View>
             <View style={styles.statIconBox}>
-              <Text style={[styles.statEmoji, { color: smartMessGlassTheme.colors.vermilion }]}>⊗</Text>
+              <Text style={[styles.statEmoji, { color: "#D13B1C" }]}>⊗</Text>
             </View>
           </View>
         </GlassCard>
@@ -304,7 +322,7 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityRole="text"
           accessibilityLabel={`${attendanceRate} percent attendance rate`}
         >
-          <Text style={styles.pctValue}>{attendanceRate}%</Text>
+          <Text style={[styles.pctValue, darkText]}>{attendanceRate}%</Text>
           <Text style={styles.pctRateTag}>RATE</Text>
         </View>
 
@@ -319,13 +337,15 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={styles.lightningEmoji}>⚡</Text>
             </View>
             <View style={{ flexShrink: 1 }}>
-              <Text style={styles.feedTitleMain}>Live Mess Entrance Scanning Feed</Text>
+              <Text style={[styles.feedTitleMain, darkHeading]}>Live Mess Entrance Scanning Feed</Text>
             </View>
           </View>
-          <View style={styles.syncedPill}>
-            <View style={styles.greenDutyDot} />
-            <Text style={styles.syncedText}>{streamActive ? "Synced" : "Paused"}</Text>
-          </View>
+          {!streamActive && (
+            <View style={[styles.syncedPill, darkGlassPill]}>
+              <View style={styles.greenDutyDot} />
+              <Text style={styles.syncedText}>Paused</Text>
+            </View>
+          )}
         </View>
 
         <DynamicLiveStatusPill
@@ -362,7 +382,7 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
             {recentScans.map((scan, idx) => (
               <View key={idx} style={styles.feedRow}>
                 <View style={styles.feedRowLeft}>
-                  <Text style={styles.studentName}>{scan.student_name}</Text>
+                  <Text style={[styles.studentName, darkText]}>{scan.student_name}</Text>
                   <Text style={styles.studentMeta}>
                     {scan.roll_number} • {scan.department} • {scan.hostel_block}
                   </Text>
@@ -378,11 +398,11 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         ) : (
           <View
-            style={styles.standbyBanner}
+            style={[styles.standbyBanner, darkGlassPill]}
             accessibilityRole="text"
             accessibilityLabel="NFC Reader Standby — Ready for Hardware. Manual and QR attendance remain active. Connect an ESP32 and RC522 reader to stream live card taps."
           >
-            <Text style={styles.standbyTitle}>NFC Reader Standby — Ready for Hardware</Text>
+            <Text style={[styles.standbyTitle, darkHeading]}>NFC Reader Standby — Ready for Hardware</Text>
             <Text style={styles.standbyNote}>
               Manual &amp; QR attendance remain active. Connect an ESP32 + RC522 reader to stream live card taps.
             </Text>
@@ -392,6 +412,7 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
 
       <View style={{ height: 40 }} />
     </ScrollView>
+    <GlassBottomNav role="supervisor" activeRoute="NfcAttendanceDashboard" navigation={navigation} />
     </SafeAreaView>
     </GlassBackground>
   );
@@ -438,12 +459,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(14, 14, 14, 0.78)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#5C2818",
+    shadowColor: "#FFFFFF",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -503,9 +524,8 @@ const styles = StyleSheet.create({
   badgePill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 245, 238, 0.86)",
-    borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.24)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,
@@ -519,28 +539,22 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
-    fontSize: 10,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.7,
   },
   gatePill: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.95)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,
-    shadowColor: "#5C2818",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
   },
   gateText: {
     fontFamily: "sans-serif",
     color: "#524E4B",
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
@@ -555,7 +569,7 @@ const styles = StyleSheet.create({
   mainSubTitle: {
     fontFamily: "sans-serif",
     fontSize: 14,
-    color: "#5C2818",
+    color: "#1A1918",
     lineHeight: 20,
   },
   mealTabs: {
@@ -599,7 +613,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "800",
-    color: "#5C2818",
+    color: "#1A1918",
     letterSpacing: 0.6,
     marginBottom: 6,
   },
@@ -628,17 +642,8 @@ const styles = StyleSheet.create({
   statIconBox: {
     width: 48,
     height: 48,
-    borderRadius: 16,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.95)",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#5C2818",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    elevation: 2,
   },
   statEmoji: {
     fontFamily: "sans-serif",
@@ -671,7 +676,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(232, 83, 30, 0.35)",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.55)",
+    backgroundColor: "rgba(14, 14, 14, 0.78)",
   },
   pctValue: {
     fontFamily: "sans-serif",
@@ -720,16 +725,10 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.95)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#5C2818",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
   },
   lightningEmoji: {
     fontFamily: "sans-serif",
@@ -745,17 +744,11 @@ const styles = StyleSheet.create({
   syncedPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.95)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,
-    shadowColor: "#5C2818",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
   },
   syncedText: {
     fontFamily: "sans-serif",
@@ -797,16 +790,11 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 20,
-    backgroundColor: "rgba(232, 83, 30, 0.12)",
-    borderWidth: 1.5,
-    borderColor: "#E8531E",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
-    shadowColor: "#5C2818",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 10,
   },
   fingerprintRidge1: {
     width: 34,
@@ -885,20 +873,19 @@ const styles = StyleSheet.create({
     marginTop: 16,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.9)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
   },
   standbyTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#1E293B",
+    color: "#1A1918",
     marginBottom: 4,
   },
   standbyNote: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#475569",
+    color: "#6A6663",
   },
   recentScansHeader: {
     fontFamily: "sans-serif",
@@ -956,7 +943,7 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   mealTag: {
-    backgroundColor: "rgba(21, 128, 61, 0.12)",
+    backgroundColor: "transparent",
     paddingHorizontal: 8,
     height: 20,
     alignItems: "center",

@@ -12,6 +12,7 @@ import {
   clampValue,
   LIQUID_SPRING,
   OpticalGlassSurface,
+  RisingOrangeEmbers,
   smin,
   WARM_LIQUID_PALETTE,
 } from './liquidTheme';
@@ -67,6 +68,7 @@ export const VoiceNoteChamber: React.FC<VoiceNoteChamberProps> = ({
         borderRadius={28}
         tone={recording ? 'vermilion' : 'porcelain'}
       >
+        <RisingOrangeEmbers active={recording} count={5} />
         <View style={styles.row}>
           <Pressable
             onPress={() => {

@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   LIQUID_SPRING,
   OpticalGlassSurface,
@@ -35,6 +36,7 @@ export const EclipseModeSwitch: React.FC<EclipseModeSwitchProps> = ({
   style,
   accessibilityLabel = 'Toggle display mode',
 }) => {
+  const { colors } = useTheme();
   const reducedMotion = useReducedMotion();
   const progress = useSharedValue(value ? 1 : 0);
   const stretch = useSharedValue(1);
@@ -79,8 +81,8 @@ export const EclipseModeSwitch: React.FC<EclipseModeSwitchProps> = ({
       accessibilityState={{ checked: value }}
       style={[styles.touchRow, style]}
     >
-      {label ? <Text style={styles.label}>{label}</Text> : null}
-      <OpticalGlassSurface borderRadius={26}>
+      {label ? <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text> : null}
+      <OpticalGlassSurface borderRadius={26} style={value ? styles.glowWrap : undefined}>
         <Animated.View style={[styles.track, trackStyle]}>
           <Animated.View style={[styles.knob, knobStyle]}>
             <Text style={styles.celestialIcon}>{value ? '☾' : '☀'}</Text>
@@ -127,6 +129,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: WARM_LIQUID_PALETTE.warmOrange,
     fontWeight: '800',
+  },
+  glowWrap: {
+    shadowColor: WARM_LIQUID_PALETTE.warmOrange,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 6,
   },
 });
 

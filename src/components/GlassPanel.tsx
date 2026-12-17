@@ -1,8 +1,8 @@
-import React from 'react';
-import { View, StyleSheet, StyleProp, ViewStyle, Platform } from 'react-native';
-import { BlurView } from 'expo-blur';
+import React, { useMemo } from 'react';
+import { View, Platform, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { smartMessGlassTheme } from '../theme/smartMessGlassTheme';
+import { useTheme } from '../context/ThemeContext';
 
 export interface GlassPanelProps {
   children: React.ReactNode;
@@ -20,56 +20,66 @@ export const GlassPanel: React.FC<GlassPanelProps> = ({
   strong = false,
   intensity,
 }) => {
-  const blurIntensity =
-    intensity !== undefined
-      ? intensity
-      : Platform.OS === 'android'
-        ? strong
-          ? 50
-          : 36
-        : strong
-          ? 60
-          : 42;
+  const { isDark } = useTheme();
+
+  const snellColors = useMemo<readonly [string, string, string]>(
+    () =>
+      isDark
+        ? ['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0.02)', 'rgba(255, 158, 87, 0.10)']
+        : ['rgba(255, 255, 255, 0.38)', 'rgba(255, 255, 255, 0.04)', 'rgba(242, 106, 33, 0.10)'],
+    [isDark]
+  );
+
+  const containerThemeStyle = useMemo<ViewStyle>(
+    () =>
+      isDark
+        ? {
+            backgroundColor: 'rgba(16, 14, 13, 0.64)',
+            borderWidth: 1.25,
+            borderTopColor: 'rgba(255, 255, 255, 0.34)',
+            borderLeftColor: 'rgba(255, 255, 255, 0.34)',
+            borderRightColor: 'rgba(255, 158, 87, 0.22)',
+            borderBottomColor: 'rgba(255, 158, 87, 0.22)',
+            shadowColor: '#000000',
+            shadowOpacity: strong ? 0.42 : 0.34,
+            ...(Platform.OS === 'android' ? { shadowOpacity: 0, elevation: 0 } : {}),
+          }
+        : {
+            backgroundColor: 'rgba(255, 255, 255, 0.44)',
+            borderWidth: 1.25,
+            borderTopColor: 'rgba(255, 255, 255, 0.96)',
+            borderLeftColor: 'rgba(255, 255, 255, 0.96)',
+            borderRightColor: 'rgba(255, 255, 255, 0.42)',
+            borderBottomColor: 'rgba(255, 255, 255, 0.42)',
+            shadowColor: '#5C2818',
+            shadowOpacity: strong ? 0.16 : 0.12,
+            ...(Platform.OS === 'android' ? { shadowOpacity: 0, elevation: 0 } : {}),
+          },
+    [isDark, strong]
+  );
 
   return (
-    <View style={[styles.base, strong ? styles.strongBase : styles.normalBase, style]}>
-      {/* 1. Native Light Blur */}
-      <BlurView intensity={blurIntensity} tint="light" style={StyleSheet.absoluteFill} />
-
-      {/* 2. Translucent Frosted-Porcelain Core */}
-      <View
-        style={[StyleSheet.absoluteFill, strong ? styles.strongTint : styles.normalTint]}
-        pointerEvents="none"
-      />
-
-      {/* 3. Inner Top Highlight + Warm Peach Bottom Refraction */}
+    <View
+      style={[
+        styles.base,
+        strong ? styles.strongBase : styles.normalBase,
+        containerThemeStyle,
+        style,
+      ]}
+    >
+      {/* Single Optical Sheen (diagonal specular glint + faint chromatic prism edge whisper) */}
       <LinearGradient
-        colors={[
-          'rgba(255, 255, 255, 0.55)',
-          'rgba(255, 255, 255, 0.06)',
-          'rgba(217, 119, 69, 0.18)',
-        ]}
-        locations={[0, 0.55, 1]}
-        start={{ x: 0.2, y: 0 }}
-        end={{ x: 0.8, y: 1 }}
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-      />
-
-      {/* 4. 1.5px Snell Specular Rim */}
-      <LinearGradient
-        colors={['rgba(255, 255, 255, 0.92)', 'rgba(255, 255, 255, 0.18)']}
+        colors={snellColors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.snellRim}
+        style={StyleSheet.absoluteFillObject}
         pointerEvents="none"
       />
 
-      {/* 5. Warm Peach Bottom Inner Bevel */}
-      <View style={styles.bottomBevel} pointerEvents="none" />
-
-      {/* 6. Panel Content */}
-      <View style={styles.contentWrap}>{children}</View>
+      {/* Panel Content (single continuous glass surface, transparent wrapper) */}
+      <View style={[styles.contentWrap, { backgroundColor: 'transparent', borderWidth: 0 }]}>
+        {children}
+      </View>
     </View>
   );
 };
@@ -78,43 +88,41 @@ const styles = StyleSheet.create({
   base: {
     borderRadius: smartMessGlassTheme.radius.card,
     overflow: 'hidden',
-    borderWidth: 1.5,
+    borderWidth: 1.25,
     borderTopColor: 'rgba(255, 255, 255, 0.92)',
     borderLeftColor: 'rgba(255, 255, 255, 0.72)',
-    borderRightColor: 'rgba(255, 255, 255, 0.28)',
-    borderBottomColor: 'rgba(217, 119, 69, 0.18)',
+    borderRightColor: 'rgba(242, 106, 33, 0.26)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.22)',
     shadowColor: '#5C2818',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.12,
     shadowRadius: 24,
-    elevation: 6,
+    elevation: 0,
     zIndex: 10,
   },
   normalBase: {},
   strongBase: {
     shadowColor: '#5C2818',
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.16,
     shadowRadius: 28,
-    elevation: 8,
+    elevation: 0,
   },
-  normalTint: {
-    backgroundColor: 'rgba(255, 255, 255, 0.44)',
-  },
-  strongTint: {
-    backgroundColor: 'rgba(255, 255, 255, 0.68)',
-  },
-  snellRim: {
-    ...StyleSheet.absoluteFillObject,
-    opacity: 0.16,
-  },
-  bottomBevel: {
+  topMeniscusSheen: {
     position: 'absolute',
-    bottom: 0,
+    top: 1,
     left: 20,
     right: 20,
     height: 1.5,
-    backgroundColor: 'rgba(217, 119, 69, 0.18)',
+    borderRadius: 1,
+  },
+  bottomMeniscusSheen: {
+    position: 'absolute',
+    bottom: 1,
+    left: 24,
+    right: 24,
+    height: 1.5,
+    borderRadius: 1,
   },
   contentWrap: {
     width: '100%',

@@ -10,16 +10,19 @@ import {
   TextInput,
   Image,
   Alert,
-  Switch
+  Switch,
+  InteractionManager
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import AnimatedCard from '../components/AnimatedCard';
 import { GlassCard } from '../components/GlassCard';
+import { GlassBottomNav } from '../components/GlassBottomNav';
 import { GoldButton } from '../components/GoldButton';
-import { LiquidReactionDock, LiquidStarRating, SplitConfirmPill } from '../components/liquid';
-import { EclipseModeSwitch } from '../components/liquid/EclipseModeSwitch';
+import { EclipseModeSwitch, LiquidReactionDock, LiquidStarRating } from '../components/liquid';
+import { AccountSettingsModal } from '../components/AccountSettingsModal';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import axios from 'axios';
@@ -52,15 +55,238 @@ interface LeaderboardUser {
   points: number;
 }
 
+const LeaderboardRow = React.memo<{
+  item: LeaderboardUser;
+  idx: number;
+  isCurrentStudent: boolean;
+  accentInk: string;
+  secondaryInk: string;
+}>(({ item, idx, isCurrentStudent, accentInk, secondaryInk }) => {
+  const isTop3 = idx < 3;
+  const badgeEmoji = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '';
+  return (
+    <View
+      style={[
+        styles.leaderboardRow,
+        isTop3 && styles.topThreeRow,
+        isCurrentStudent && styles.currentUserRow,
+      ]}
+    >
+      <Text style={[styles.leaderboardRankText, { color: secondaryInk }, isTop3 && styles.topThreeRank, { flex: 0.6 }]}>
+        {badgeEmoji || `${idx + 1}`}
+      </Text>
+      <View style={{ flex: 2 }}>
+        <Text style={[styles.leaderboardName, { color: accentInk }, isCurrentStudent && styles.boldText]} numberOfLines={1}>
+          {item.name}
+        </Text>
+        <Text style={[styles.leaderboardRoll, { color: secondaryInk }]} numberOfLines={1}>
+          {item.roll_number}
+        </Text>
+      </View>
+      <View style={{ flex: 1.2 }}>
+        <Text style={[styles.leaderboardSubText, { color: secondaryInk }]} numberOfLines={1}>
+          {item.hostel_block || 'Hostel'}
+        </Text>
+        <Text style={[styles.leaderboardSubText, { color: secondaryInk }]} numberOfLines={1}>
+          {item.department || ''}
+        </Text>
+      </View>
+      <Text style={[styles.leaderboardPoints, { flex: 1, textAlign: 'right' }]}>
+        {item.points ?? 0} XP
+      </Text>
+    </View>
+  );
+});
+
+const MealStatusRow = React.memo<{
+  mealKey: 'breakfast' | 'lunch' | 'snacks' | 'dinner';
+  emoji: string;
+  timing: string;
+  cutoff: string;
+  statusText: string;
+  statusColor: string;
+  accentInk: string;
+  secondaryInk: string;
+}>(({ mealKey, emoji, timing, cutoff, statusText, statusColor, accentInk, secondaryInk }) => (
+  <View style={styles.mealStatusRow}>
+    <View style={styles.mealStatusLeft}>
+      <Text style={styles.mealStatusEmoji}>{emoji}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.mealStatusName, { color: accentInk }]}>
+          {mealKey.charAt(0).toUpperCase() + mealKey.slice(1)}
+        </Text>
+        <Text style={[styles.mealStatusTiming, { color: secondaryInk }]}>{timing}</Text>
+      </View>
+    </View>
+    <View style={styles.mealStatusRight}>
+      <Text style={[styles.mealStatusPill, { color: statusColor, borderWidth: 0, backgroundColor: 'transparent' }]}>
+        {statusText}
+      </Text>
+      <Text style={[styles.mealStatusCutoff, { color: secondaryInk }]}>Cutoff {cutoff}</Text>
+    </View>
+  </View>
+));
+
+const MealRatingCardContent = React.memo<{
+  meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner';
+  label: string;
+  icon: string;
+  rating: number;
+  comment: string;
+  photo: any;
+  photoState: PhotoState | undefined;
+  submitting: boolean;
+  isDark: boolean;
+  accentInk: string;
+  secondaryInk: string;
+  onRateChange: (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner', star: number) => void;
+  onCommentChange: (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner', text: string) => void;
+  onPickImage: (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner') => void;
+  onRemoveImage: (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner') => void;
+  onSubmit: (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner') => void;
+}>(({
+  meal,
+  label,
+  icon,
+  rating,
+  comment,
+  photo,
+  photoState,
+  submitting,
+  isDark,
+  accentInk,
+  secondaryInk,
+  onRateChange,
+  onCommentChange,
+  onPickImage,
+  onRemoveImage,
+  onSubmit,
+}) => (
+  <>
+    <View style={styles.mealLabelContainer}>
+      <View style={styles.mealTitleRow}>
+        <Text style={styles.mealEmojiIcon}>{icon}</Text>
+        <Text style={[styles.ratingMealLabel, { color: accentInk }]}>{label}</Text>
+        {rating > 0 && (
+          <View style={styles.ratedChip}>
+            <Text style={styles.ratedBadge}>RATED</Text>
+          </View>
+        )}
+      </View>
+      <Text style={[styles.ratingCountLabel, { color: secondaryInk }, rating > 0 && { color: accentInk }]}>
+        {rating > 0 ? `${rating} / 5 Stars` : 'Unrated'}
+      </Text>
+    </View>
+
+    <LiquidStarRating
+      value={rating}
+      onChange={(star) => onRateChange(meal, star)}
+      disabled={submitting}
+      accessibilityLabel={`Rate ${label} from 1 to 5 stars`}
+    />
+
+    <TextInput
+      style={[
+        styles.commentInput,
+        {
+          backgroundColor: 'transparent',
+          color: isDark ? '#FFFFFF' : '#1A1918',
+          borderWidth: 0,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(26, 25, 24, 0.08)',
+        },
+      ]}
+      placeholder="Leave feedback (optional)..."
+      placeholderTextColor={isDark ? '#A8A29E' : '#5C5855'}
+      value={comment}
+      onChangeText={(text) => onCommentChange(meal, text)}
+      accessibilityLabel={`${label} feedback comment`}
+    />
+
+    <View style={styles.photoContainer}>
+      {photo ? (
+        <View style={styles.photoPreviewRow}>
+          <View style={{ alignItems: 'center' }}>
+            <Image source={{ uri: photo.uri }} style={styles.photoThumbnail} />
+            {photoState === 'PROCESSING' && (
+              <Text style={styles.photoProcessingText}>Preparing...</Text>
+            )}
+            {photoState === 'READY' && (
+              <Text style={styles.photoReadyText}>Photo ready</Text>
+            )}
+          </View>
+          <View style={styles.photoActionButtons}>
+            <TouchableOpacity
+              style={[
+                styles.photoReplaceBtn,
+                !isDark && { borderWidth: 0, backgroundColor: 'transparent' },
+                (submitting || photoState === 'PROCESSING') && styles.btnDisabled,
+              ]}
+              onPress={() => onPickImage(meal)}
+              disabled={submitting || photoState === 'PROCESSING'}
+              accessibilityRole="button"
+              accessibilityLabel={`Replace ${label} photo`}
+            >
+              <Text style={[styles.photoBtnText, { color: accentInk }]}>Replace</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.photoRemoveBtn,
+                (submitting || photoState === 'PROCESSING') && styles.btnDisabled,
+              ]}
+              onPress={() => onRemoveImage(meal)}
+              disabled={submitting || photoState === 'PROCESSING'}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${label} photo`}
+            >
+              <Text style={styles.photoRemoveText}>Remove</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <TouchableOpacity
+          style={[
+            styles.addPhotoBtn,
+            !isDark && { borderWidth: 0, backgroundColor: 'transparent' },
+            (submitting || photoState === 'PICKING') && styles.btnDisabled,
+          ]}
+          onPress={() => onPickImage(meal)}
+          disabled={submitting || photoState === 'PICKING'}
+          accessibilityRole="button"
+          accessibilityLabel={`Add photo for ${label}`}
+        >
+          <Text style={[styles.addPhotoBtnText, { color: accentInk }]}>
+            {photoState === 'PICKING' ? 'Opening gallery...' : '📷 Add Photo'}
+          </Text>
+        </TouchableOpacity>
+      )}
+    </View>
+
+    {rating > 0 && (
+      <GoldButton
+        title={photoState === 'PROCESSING' ? 'Preparing Photo...' : `Submit ${meal.toUpperCase()} Feedback`}
+        loading={submitting}
+        disabled={submitting || photoState === 'PROCESSING'}
+        onPress={() => onSubmit(meal)}
+        accessibilityLabel={`Submit ${label} feedback`}
+      />
+    )}
+  </>
+));
+
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const { user, logout, apiUrl, isSupervisor } = useAuth();
+  const { isDark, colors, toggleTheme } = useTheme();
+  const accentInk = isDark ? '#FF9E57' : '#D94514';
+  const secondaryInk = isDark ? '#D6D3D1' : '#5C5855';
 
   const [studentPoints, setStudentPoints] = useState<number>(user?.points || 0);
   const [unreservedTomorrow, setUnreservedTomorrow] = useState<boolean>(false);
   const [isOfflineData, setIsOfflineData] = useState<boolean>(false);
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [showChangePassword, setShowChangePassword] = useState<boolean>(false);
+  const [showAccountSettings, setShowAccountSettings] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Today's reservation status for the 4 meals
@@ -90,7 +316,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   // Rate Today's Food state
   const [selectedMood, setSelectedMood] = useState<string | null>(null);
-  const [highContrastGlass, setHighContrastGlass] = useState(false);
   const [ratings, setRatings] = useState<Record<string, number>>({
     breakfast: 0,
     lunch: 0,
@@ -274,20 +499,26 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   useEffect(() => {
-    fetchUserData();
     const onNetChange = () => { fetchUserData(); };
     networkService.on('change', onNetChange);
 
-    // Check notification status & preferences
-    notificationService.getPreferences().then(p => {
-      setMealRemindersEnabled(p.mealRemindersEnabled);
-    }).catch(() => {});
+    const task = InteractionManager.runAfterInteractions(() => {
+      fetchUserData();
 
-    notificationService.getPermissionStatusAsync().then(status => {
-      setNotifPermissionGranted(status === 'granted');
-    }).catch(() => {});
+      // Check notification status & preferences
+      notificationService.getPreferences().then(p => {
+        setMealRemindersEnabled(p.mealRemindersEnabled);
+      }).catch(() => {});
 
-    return () => { networkService.off('change', onNetChange); };
+      notificationService.getPermissionStatusAsync().then(status => {
+        setNotifPermissionGranted(status === 'granted');
+      }).catch(() => {});
+    });
+
+    return () => {
+      task.cancel();
+      networkService.off('change', onNetChange);
+    };
   }, []);
 
   const handleToggleMealReminders = async (value: boolean) => {
@@ -328,10 +559,10 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   const getMealStatusColor = (status: string) => {
     switch (status) {
-      case 'CONFIRMED': return '#15803D';
+      case 'CONFIRMED': return '#22C55E';
       case 'NOT_RESERVED': return '#E8531E';
-      case 'LOADING': return '#6A6663';
-      default: return '#6A6663';
+      case 'LOADING': return '#A8A29E';
+      default: return '#A8A29E';
     }
   };
 
@@ -494,20 +725,41 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
+  const handleRateChange = React.useCallback(
+    (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner', star: number) => {
+      setRatings(prev => ({ ...prev, [meal]: star }));
+    },
+    []
+  );
+
+  const handleCommentChange = React.useCallback(
+    (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner', text: string) => {
+      setRatingComments(prev => ({ ...prev, [meal]: text }));
+    },
+    []
+  );
+
   const todayFormatted = formatDisplayDate(new Date()) || 'Today';
 
   return (
     <GlassBackground style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
     <ScrollView
       style={[styles.container, { backgroundColor: 'transparent' }]}
       contentContainerStyle={[
         styles.contentContainer,
         {
-          paddingTop: Math.max(insets.top, 12) + 8,
-          paddingBottom: Math.max(insets.bottom, 24) + 16,
+          paddingTop: 12,
+          paddingBottom: Math.max(insets.bottom, 24) + 96,
         },
       ]}
       showsVerticalScrollIndicator={false}
+      removeClippedSubviews={true}
+      keyboardShouldPersistTaps="handled"
+      overScrollMode="never"
+      nestedScrollEnabled={true}
+      decelerationRate="normal"
+      scrollEventThrottle={16}
     >
 
       {/* ======================================================= */}
@@ -532,39 +784,80 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       {/* ======================================================= */}
       <AnimatedCard style={styles.headerCard}>
         <View style={styles.headerTopRow}>
-          <View style={styles.appBadgePill}>
-            <Text style={styles.appBadge}>SMART MESS</Text>
-          </View>
-          <View style={styles.datePill}>
-            <Text style={styles.datePillIcon}>📅</Text>
-            <Text style={styles.dateText}>Today: {todayFormatted}</Text>
+          <Text
+            style={[
+              styles.dashboardTitle,
+              { color: accentInk, flex: 1, flexShrink: 1 },
+            ]}
+            numberOfLines={1}
+            accessibilityRole="header"
+          >
+            Dashboard
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <EclipseModeSwitch value={isDark} onValueChange={toggleTheme} />
+            <TouchableOpacity
+              onPress={() => {
+                safeHaptics.impactLight();
+                setShowAccountSettings(true);
+              }}
+              style={[
+                styles.settingsIconBtn,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(16, 14, 13, 0.78)'
+                    : 'rgba(255, 255, 255, 0.72)',
+                  borderColor: isDark
+                    ? 'rgba(242, 106, 33, 0.35)'
+                    : 'rgba(28, 26, 24, 0.14)',
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Account Settings"
+            >
+              <Text style={styles.settingsIconText}>⚙️</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
-        <Text style={styles.nameText}>{user?.name || 'Student'}</Text>
+        <Text style={[styles.nameText, { color: colors.textPrimary }]}>{user?.name || 'Student'}</Text>
 
         <View style={styles.headerBottomRow}>
           <View style={styles.profileRow}>
             {Boolean(user?.roll_number) && (
-              <View style={styles.pearlChip}>
-                <Text style={[styles.profileDetail, styles.tabularText]}>{user?.roll_number}</Text>
+              <View style={[styles.pearlChip, styles.rollBadgePill, !isDark && styles.pearlChipLight]}>
+                <Text style={[styles.profileDetail, styles.tabularText, { color: accentInk }]} numberOfLines={1}>
+                  {user?.roll_number}
+                </Text>
               </View>
             )}
             {Boolean(user?.department) && (
-              <View style={styles.pearlChip}>
-                <Text style={styles.profileDetailVariant}>{user?.department}</Text>
+              <View style={[styles.pearlChip, !isDark && styles.pearlChipLight]}>
+                <Text style={[styles.profileDetailVariant, { color: secondaryInk }]} numberOfLines={1}>
+                  {user?.department}
+                </Text>
               </View>
             )}
           </View>
-          <View style={styles.pointsChip}>
-            <Text style={styles.pointsPill}>🏆 {studentPoints} XP</Text>
+          <View
+            style={[
+              styles.pointsChip,
+              isDark && {
+                backgroundColor: 'rgba(16, 14, 13, 0.78)',
+                borderColor: 'rgba(242, 106, 33, 0.35)',
+              },
+            ]}
+          >
+            <Text style={[styles.pointsPill, { color: isDark ? '#FF9E57' : '#D94514' }]}>
+              🏆 {studentPoints} XP
+            </Text>
           </View>
         </View>
 
         {isOfflineData && (
           <View style={styles.offlineDataBadge}>
             <Text style={styles.offlineDataBadgeText}>
-              OFFLINE DATA • Last sync: {formatSyncTimestamp(lastSyncTime)}
+              OFFLINE DATA • Last updated: {formatSyncTimestamp(lastSyncTime)}
             </Text>
           </View>
         )}
@@ -577,12 +870,12 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.reminderIconWrap}>
               <Text style={styles.reminderIcon}>⏰</Text>
             </View>
-            <Text style={styles.reminderTitle}>Reservation Pending!</Text>
+            <Text style={[styles.reminderTitle, { color: accentInk }]}>Reservation Pending!</Text>
             <View style={styles.actionReqBadge}>
               <Text style={styles.actionReqBadgeText}>ACTION REQ.</Text>
             </View>
           </View>
-          <Text style={styles.reminderText}>
+          <Text style={[styles.reminderText, { color: secondaryInk }]}>
             You haven't reserved your meals for tomorrow. Reserve now to prevent food waste.
           </Text>
           <GoldButton
@@ -601,36 +894,38 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         {/* Profile Card */}
         <AnimatedCard style={styles.infoCard} delay={100}>
           <View style={styles.profileCardHeader}>
-            <Text style={styles.profileCardHeaderLabel}>👤 PROFILE DETAILS</Text>
+            <Text style={[styles.profileCardHeaderLabel, { color: secondaryInk }]}>👤 PROFILE DETAILS</Text>
             <View style={styles.roleChip}>
-              <Text style={styles.roleChipText}>{user?.role?.toUpperCase() || 'STUDENT'}</Text>
+              <Text style={[styles.roleChipText, !isDark && { color: '#D94514' }]}>{user?.role?.toUpperCase() || 'STUDENT'}</Text>
             </View>
           </View>
 
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Roll Number</Text>
-            <View style={styles.pearlChip}>
-              <Text style={[styles.infoValue, styles.tabularText]}>{user?.roll_number || '—'}</Text>
+            <Text style={[styles.infoLabel, { color: secondaryInk }]}>Roll Number</Text>
+            <View style={[styles.pearlChip, styles.rollBadgePill, !isDark && styles.pearlChipLight]}>
+              <Text style={[styles.rollBadgeText, styles.tabularText, { color: accentInk }]} numberOfLines={1}>
+                {user?.roll_number || '—'}
+              </Text>
             </View>
           </View>
 
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Department</Text>
-            <Text style={styles.infoValue}>{user?.department || '—'}</Text>
+            <Text style={[styles.infoLabel, { color: secondaryInk }]}>Department</Text>
+            <Text style={[styles.infoValue, { color: accentInk }]} numberOfLines={1}>{user?.department || '—'}</Text>
           </View>
 
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>College Email</Text>
-            <Text style={styles.infoValue} numberOfLines={1}>{user?.email || '—'}</Text>
+            <Text style={[styles.infoLabel, { color: secondaryInk }]}>College Email</Text>
+            <Text style={[styles.infoValue, { color: accentInk }]} numberOfLines={1}>{user?.email || '—'}</Text>
           </View>
 
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Participation Points</Text>
-            <Text style={[styles.infoValue, styles.pointsValue]}>🏆 {studentPoints} XP</Text>
+            <Text style={[styles.infoLabel, { color: secondaryInk }]}>Participation Points</Text>
+            <Text style={[styles.infoValue, styles.pointsValue, { color: accentInk }]}>🏆 {studentPoints} XP</Text>
           </View>
 
           <View style={[styles.infoRow, styles.infoRowLast]}>
-            <Text style={styles.infoLabel}>Role</Text>
+            <Text style={[styles.infoLabel, { color: secondaryInk }]}>Role</Text>
             <Text style={[styles.infoValue, styles.roleValue]}>{user?.role?.toUpperCase() || 'STUDENT'}</Text>
           </View>
         </AnimatedCard>
@@ -647,34 +942,30 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={styles.actionIconText}>🍽️</Text>
             </View>
             <View style={styles.actionInfo}>
-              <Text style={styles.actionTitle}>Meal Reservations</Text>
-              <Text style={styles.actionDesc}>Book Breakfast, Lunch, Snacks, & Dinner for today/tomorrow.</Text>
+              <Text style={[styles.actionTitle, { color: accentInk }]}>Meal Reservations</Text>
+              <Text style={[styles.actionDesc, { color: secondaryInk }]}>Book Breakfast, Lunch, Snacks, & Dinner for today/tomorrow.</Text>
             </View>
-            <Text style={styles.actionChevron}>›</Text>
+            <Text style={[styles.actionChevron, { color: accentInk }]}>›</Text>
           </GlassCard>
 
           <AnimatedCard style={styles.mealStatusCard} delay={140}>
-            <Text style={styles.sectionTitle}>Today's Meal Windows</Text>
+            <Text style={[styles.sectionTitle, { color: accentInk }]}>Today's Meal Windows</Text>
             {(['breakfast', 'lunch', 'snacks', 'dinner'] as const).map((mealKey) => {
               const status = mealStatuses[mealKey];
               const win = mealWindows[mealKey];
               const statusColor = getMealStatusColor(status);
               return (
-                <View key={mealKey} style={styles.mealStatusRow}>
-                  <View style={styles.mealStatusLeft}>
-                    <Text style={styles.mealStatusEmoji}>{getMealEmoji(mealKey)}</Text>
-                    <View>
-                      <Text style={styles.mealStatusName}>{mealKey.charAt(0).toUpperCase() + mealKey.slice(1)}</Text>
-                      <Text style={styles.mealStatusTiming}>{win.timing}</Text>
-                    </View>
-                  </View>
-                  <View style={styles.mealStatusRight}>
-                    <Text style={[styles.mealStatusPill, { color: statusColor, borderColor: statusColor }]}>
-                      {getMealStatusText(status)}
-                    </Text>
-                    <Text style={styles.mealStatusCutoff}>Cutoff {win.cutoff}</Text>
-                  </View>
-                </View>
+                <MealStatusRow
+                  key={mealKey}
+                  mealKey={mealKey}
+                  emoji={getMealEmoji(mealKey)}
+                  timing={win.timing}
+                  cutoff={win.cutoff}
+                  statusText={getMealStatusText(status)}
+                  statusColor={statusColor}
+                  accentInk={accentInk}
+                  secondaryInk={secondaryInk}
+                />
               );
             })}
           </AnimatedCard>
@@ -688,56 +979,34 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         <AnimatedCard style={styles.mainSectionCard} delay={220} strong>
           <View style={styles.sectionHeaderFlex}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitle}>🏆 Top Hostel Participants</Text>
-              <Text style={styles.sectionSubtitle}>Leaderboard for regular attendance and reservation compliance.</Text>
+              <Text style={[styles.sectionTitle, { color: accentInk }]}>🏆 Top Hostel Participants</Text>
+              <Text style={[styles.sectionSubtitle, { color: secondaryInk }]}>Leaderboard for regular attendance and reservation compliance.</Text>
             </View>
             {isDemoLeaderboard && <DemoBadge />}
           </View>
 
-          <View style={styles.leaderboardHeader}>
-            <Text style={[styles.leaderboardHeaderCell, { flex: 0.6 }]}>Rank</Text>
-            <Text style={[styles.leaderboardHeaderCell, { flex: 2 }]}>Student</Text>
-            <Text style={[styles.leaderboardHeaderCell, { flex: 1.2 }]}>Block / Dept</Text>
-            <Text style={[styles.leaderboardHeaderCell, { flex: 1, textAlign: 'right' }]}>Points</Text>
+          <View style={[styles.leaderboardHeader, !isDark && { borderBottomColor: 'rgba(26, 25, 24, 0.10)' }]}>
+            <Text style={[styles.leaderboardHeaderCell, { color: secondaryInk, flex: 0.6 }]}>Rank</Text>
+            <Text style={[styles.leaderboardHeaderCell, { color: secondaryInk, flex: 2 }]}>Student</Text>
+            <Text style={[styles.leaderboardHeaderCell, { color: secondaryInk, flex: 1.2 }]}>Block / Dept</Text>
+            <Text style={[styles.leaderboardHeaderCell, { color: secondaryInk, flex: 1, textAlign: 'right' }]}>Points</Text>
           </View>
 
           {loading ? (
-            <Text style={styles.emptyLeaderboardText}>Loading leaderboard...</Text>
+            <Text style={[styles.emptyLeaderboardText, { color: secondaryInk }]}>Loading leaderboard...</Text>
           ) : !Array.isArray(leaderboard) || leaderboard.length === 0 ? (
-            <Text style={styles.emptyLeaderboardText}>No points recorded yet. Be first on NFC check-in!</Text>
+            <Text style={[styles.emptyLeaderboardText, { color: secondaryInk }]}>No points recorded yet. Be first on NFC check-in!</Text>
           ) : (
-            leaderboard.slice(0, 10).map((item, idx) => {
-              const isTop3 = idx < 3;
-              const badgeEmoji = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '';
-              const isCurrentStudent = user?.roll_number && item.roll_number === user.roll_number;
-              return (
-                <View
-                  key={item.roll_number || idx}
-                  style={[
-                    styles.leaderboardRow,
-                    isTop3 && styles.topThreeRow,
-                    isCurrentStudent && styles.currentUserRow
-                  ]}
-                >
-                  <Text style={[styles.leaderboardRankText, isTop3 && styles.topThreeRank, { flex: 0.6 }]}>
-                    {badgeEmoji || `${idx + 1}`}
-                  </Text>
-                  <View style={{ flex: 2 }}>
-                    <Text style={[styles.leaderboardName, isCurrentStudent && styles.boldText]}>
-                      {item.name}
-                    </Text>
-                    <Text style={styles.leaderboardRoll}>{item.roll_number}</Text>
-                  </View>
-                  <View style={{ flex: 1.2 }}>
-                    <Text style={styles.leaderboardSubText}>{item.hostel_block || 'Hostel'}</Text>
-                    <Text style={styles.leaderboardSubText}>{item.department || ''}</Text>
-                  </View>
-                  <Text style={[styles.leaderboardPoints, { flex: 1, textAlign: 'right' }]}>
-                    {item.points ?? 0} XP
-                  </Text>
-                </View>
-              );
-            })
+            leaderboard.slice(0, 10).map((item, idx) => (
+              <LeaderboardRow
+                key={item.roll_number || idx}
+                item={item}
+                idx={idx}
+                isCurrentStudent={Boolean(user?.roll_number && item.roll_number === user.roll_number)}
+                accentInk={accentInk}
+                secondaryInk={secondaryInk}
+              />
+            ))
           )}
         </AnimatedCard>
       </SectionErrorBoundary>
@@ -747,36 +1016,16 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       {/* ======================================================= */}
       <SectionErrorBoundary sectionName="Food Feedback">
         <View style={styles.feedbackSectionHeader}>
-          <Text style={styles.sectionTitle}>⭐ Rate Today's Food</Text>
-          <Text style={styles.sectionSubtitle}>Slide across stars to rate today's meals and help the kitchen improve.</Text>
+          <Text style={[styles.sectionTitle, { color: accentInk }]}>⭐ Rate Today's Food</Text>
+          <Text style={[styles.sectionSubtitle, { color: secondaryInk }]}>Slide across stars to rate today's meals and help the kitchen improve.</Text>
         </View>
 
-        <View style={{ marginBottom: 12 }}>
+        <View style={{ marginTop: 0, marginBottom: 8 }}>
           <LiquidReactionDock
             selectedId={selectedMood}
             onSelect={(id) => setSelectedMood(id)}
           />
         </View>
-
-        <GlassCard
-          style={styles.viewComplaintHistoryBtn}
-          onPress={() => {
-            safeHaptics.impactLight();
-            navigation.navigate('StudentComplaintHistory');
-          }}
-          activeOpacity={0.85}
-          strong
-          accessibilityLabel="My Complaints and Resolutions, view investigation status and supervisor remarks"
-        >
-          <View style={styles.viewComplaintHistoryLeft}>
-            <Text style={styles.viewComplaintHistoryIcon}>📋</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.viewComplaintHistoryTitle}>My Complaints & Resolutions</Text>
-              <Text style={styles.viewComplaintHistorySub}>View investigation status & supervisor remarks</Text>
-            </View>
-          </View>
-          <Text style={styles.viewComplaintHistoryArrow}>›</Text>
-        </GlassCard>
 
         {(['breakfast', 'lunch', 'snacks', 'dinner'] as const).map(meal => {
           const mealConfig = {
@@ -793,195 +1042,58 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               delay={mealConfig.defaultDelay}
               strong
             >
-              <View style={styles.mealLabelContainer}>
-                <View style={styles.mealTitleRow}>
-                  <Text style={styles.mealEmojiIcon}>{mealConfig.icon}</Text>
-                  <Text style={styles.ratingMealLabel}>{mealConfig.label}</Text>
-                  {ratings[meal] > 0 && (
-                    <View style={styles.ratedChip}>
-                      <Text style={styles.ratedBadge}>RATED</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.ratingCountLabel, ratings[meal] > 0 && styles.ratingCountLabelActive]}>
-                  {ratings[meal] > 0 ? `${ratings[meal]} / 5 Stars` : 'Unrated'}
-                </Text>
-              </View>
-
-              <LiquidStarRating
-                value={ratings[meal]}
-                onChange={(star) => setRatings(prev => ({ ...prev, [meal]: star }))}
-                disabled={submittingMeal[meal]}
-                accessibilityLabel={`Rate ${mealConfig.label} from 1 to 5 stars`}
+              <MealRatingCardContent
+                meal={meal}
+                label={mealConfig.label}
+                icon={mealConfig.icon}
+                rating={ratings[meal]}
+                comment={ratingComments[meal]}
+                photo={ratingPhotos[meal]}
+                photoState={photoStates[meal]}
+                submitting={submittingMeal[meal]}
+                isDark={isDark}
+                accentInk={accentInk}
+                secondaryInk={secondaryInk}
+                onRateChange={handleRateChange}
+                onCommentChange={handleCommentChange}
+                onPickImage={pickImage}
+                onRemoveImage={removeImage}
+                onSubmit={handleRateMeal}
               />
-
-              <TextInput
-                style={styles.commentInput}
-                placeholder="Leave feedback (optional)..."
-                placeholderTextColor="#6A6663"
-                value={ratingComments[meal]}
-                onChangeText={(text) => setRatingComments(prev => ({ ...prev, [meal]: text }))}
-                accessibilityLabel={`${mealConfig.label} feedback comment`}
-              />
-
-              {/* Photo Feedback Upload */}
-              <View style={styles.photoContainer}>
-                {ratingPhotos[meal] ? (
-                  <View style={styles.photoPreviewRow}>
-                    <View style={{ alignItems: 'center' }}>
-                      <Image source={{ uri: ratingPhotos[meal].uri }} style={styles.photoThumbnail} />
-                      {photoStates[meal] === 'PROCESSING' && (
-                        <Text style={styles.photoProcessingText}>
-                          Preparing...
-                        </Text>
-                      )}
-                      {photoStates[meal] === 'READY' && (
-                        <Text style={styles.photoReadyText}>
-                          Photo ready
-                        </Text>
-                      )}
-                    </View>
-                    <View style={styles.photoActionButtons}>
-                      <TouchableOpacity
-                        style={[
-                          styles.photoReplaceBtn,
-                          (submittingMeal[meal] || photoStates[meal] === 'PROCESSING') && styles.btnDisabled
-                        ]}
-                        onPress={() => pickImage(meal)}
-                        disabled={submittingMeal[meal] || photoStates[meal] === 'PROCESSING'}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Replace ${mealConfig.label} photo`}
-                      >
-                        <Text style={styles.photoBtnText}>Replace</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[
-                          styles.photoRemoveBtn,
-                          (submittingMeal[meal] || photoStates[meal] === 'PROCESSING') && styles.btnDisabled
-                        ]}
-                        onPress={() => removeImage(meal)}
-                        disabled={submittingMeal[meal] || photoStates[meal] === 'PROCESSING'}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove ${mealConfig.label} photo`}
-                      >
-                        <Text style={styles.photoRemoveText}>Remove</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                ) : (
-                  <TouchableOpacity
-                    style={[
-                      styles.addPhotoBtn,
-                      (submittingMeal[meal] || photoStates[meal] === 'PICKING') && styles.btnDisabled
-                    ]}
-                    onPress={() => pickImage(meal)}
-                    disabled={submittingMeal[meal] || photoStates[meal] === 'PICKING'}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Add photo for ${mealConfig.label}`}
-                  >
-                    <Text style={styles.addPhotoBtnText}>
-                      {photoStates[meal] === 'PICKING' ? 'Opening gallery...' : '📷 Add Photo'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {/* Submit Feedback Button (Appears once rating is selected) */}
-              {ratings[meal] > 0 && (
-                <GoldButton
-                  title={
-                    photoStates[meal] === 'PROCESSING'
-                      ? 'Preparing Photo...'
-                      : `Submit ${meal.toUpperCase()} Feedback`
-                  }
-                  loading={submittingMeal[meal]}
-                  disabled={submittingMeal[meal] || photoStates[meal] === 'PROCESSING'}
-                  onPress={() => handleRateMeal(meal)}
-                  accessibilityLabel={`Submit ${mealConfig.label} feedback`}
-                />
-              )}
             </AnimatedCard>
           );
         })}
       </SectionErrorBoundary>
 
-      {/* ======================================================= */}
-      {/* 5. NOTIFICATION SETTINGS                                */}
-      {/* ======================================================= */}
-      <AnimatedCard style={styles.mainSectionCard} delay={280} strong>
-        <View style={styles.sectionHeaderFlex}>
-          <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={styles.sectionTitle}>🔔 Meal Reminders</Text>
-            <Text style={styles.sectionSubtitle}>Native alerts 30 minutes before meal cutoffs.</Text>
-          </View>
-          <View style={[styles.notifBadge, notifPermissionGranted ? styles.notifBadgeActive : styles.notifBadgeDisabled]}>
-            <Text style={[styles.notifBadgeText, !notifPermissionGranted && styles.notifBadgeTextDisabled]}>
-              {notifPermissionGranted ? 'ENABLED' : 'DISABLED'}
-            </Text>
+      <GlassCard
+        style={styles.viewComplaintHistoryBtn}
+        onPress={() => {
+          safeHaptics.impactLight();
+          navigation.navigate('StudentComplaintHistory');
+        }}
+        activeOpacity={0.85}
+        strong
+        accessibilityLabel="My Complaints and Resolutions, view investigation status and supervisor remarks"
+      >
+        <View style={styles.viewComplaintHistoryLeft}>
+          <Text style={styles.viewComplaintHistoryIcon}>📋</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.viewComplaintHistoryTitle, { color: accentInk }]}>My Complaints & Resolutions</Text>
+            <Text style={[styles.viewComplaintHistorySub, { color: secondaryInk }]}>View investigation status & supervisor remarks</Text>
           </View>
         </View>
+        <Text style={styles.viewComplaintHistoryArrow}>›</Text>
+      </GlassCard>
 
-        <View style={styles.notifSettingRow}>
-          <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={styles.notifSettingTitle}>Reservation Reminders</Text>
-            <Text style={styles.notifSettingDesc}>
-              Automatically cancel when meal is reserved. Zero spam.
-            </Text>
-          </View>
-          <Switch
-            value={mealRemindersEnabled}
-            onValueChange={handleToggleMealReminders}
-            trackColor={{ false: 'rgba(26, 25, 24, 0.16)', true: '#E8531E' }}
-            thumbColor="#FFFFFF"
-            accessibilityRole="switch"
-            accessibilityLabel="Reservation reminders"
-          />
-        </View>
-
-        <View style={[styles.notifSettingRow, { marginTop: 8 }]}>
-          <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={styles.notifSettingTitle}>High-Contrast Glass</Text>
-            <Text style={styles.notifSettingDesc}>
-              Boosts frosted surface legibility in bright environments.
-            </Text>
-          </View>
-          <EclipseModeSwitch
-            value={highContrastGlass}
-            onValueChange={setHighContrastGlass}
-            accessibilityLabel="Toggle high-contrast glass legibility"
-          />
-        </View>
-
-        <TouchableOpacity
-          style={styles.devTestNotifBtn}
-          onPress={handleTriggerDevTest}
-          accessibilityRole="button"
-          accessibilityLabel="Test notification arrives in 5 seconds"
-        >
-          <Text style={styles.devTestNotifBtnText}>⚡ Test Notification (Arrives in 5s)</Text>
-        </TouchableOpacity>
-      </AnimatedCard>
-
-      {/* ======================================================= */}
-      {/* 6. ACCOUNT CONTROLS & SIGN OUT                          */}
-      {/* ======================================================= */}
-      <View style={styles.accountControlsRow}>
-        <GoldButton
-          variant="secondary"
-          title="Change Password"
-          onPress={() => setShowChangePassword(true)}
-          style={styles.accountControlBtn}
-          accessibilityLabel="Change password"
-        />
-        <SplitConfirmPill
-          label="Sign Out"
-          cancelLabel="Cancel"
-          confirmLabel="Confirm Sign Out"
-          confirmedLabel="Signed Out"
-          onConfirm={logout}
-          style={styles.accountControlBtn}
-        />
-      </View>
+      {/* Account Settings Modal (Notifications, Change Password, Sign Out) */}
+      <AccountSettingsModal
+        visible={showAccountSettings}
+        onClose={() => setShowAccountSettings(false)}
+        notificationsEnabled={mealRemindersEnabled}
+        onToggleNotifications={handleToggleMealReminders}
+        onOpenChangePassword={() => setShowChangePassword(true)}
+        onSignOut={logout}
+      />
 
       {/* Change Password Modal */}
       <ChangePasswordModal
@@ -991,6 +1103,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       />
 
     </ScrollView>
+    </SafeAreaView>
+    <GlassBottomNav role="student" activeRoute="Home" navigation={navigation} />
     </GlassBackground>
   );
 };
@@ -1035,22 +1149,37 @@ const styles = StyleSheet.create({
   },
   headerTopRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginBottom: 12,
     gap: 8,
   },
-  appBadgePill: {
-    backgroundColor: 'rgba(252, 213, 190, 0.72)',
+  dashboardTitle: {
+    fontSize: 26,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  settingsIconBtn: {
+    minWidth: 48,
+    minHeight: 48,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(232, 83, 30, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingsIconText: {
+    fontSize: 18,
+  },
+  appBadgePill: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 9999,
   },
   appBadge: {
-    fontSize: 11,
-    color: '#5C2818',
+    fontSize: 12,
+    color: '#D94514',
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
@@ -1059,13 +1188,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.90)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 9999,
-    shadowColor: '#5C2818',
+    shadowColor: '#A8A29E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -1083,9 +1212,9 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
   },
   pointsPill: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#5C2818',
+    color: '#D94514',
     fontVariant: ['tabular-nums'],
   },
   nameText: {
@@ -1093,7 +1222,7 @@ const styles = StyleSheet.create({
     lineHeight: 34,
     letterSpacing: -0.5,
     fontWeight: '700',
-    color: '#1A1918',
+    color: '#FFFFFF',
   },
   headerBottomRow: {
     flexDirection: 'row',
@@ -1109,39 +1238,53 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   pearlChip: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.90)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 9999,
-    shadowColor: '#5C2818',
+    shadowColor: '#A8A29E',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.06,
     shadowRadius: 6,
     elevation: 1,
   },
+  pearlChipLight: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+  },
+  rollBadgePill: {
+    flexShrink: 0,
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+  },
+  rollBadgeText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#D94514',
+  },
   profileDetail: {
-    fontSize: 11,
-    color: '#1A1918',
+    fontSize: 12,
+    color: '#FFFFFF',
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   profileDetailVariant: {
-    fontSize: 11,
-    color: '#524E4B',
+    fontSize: 12,
+    color: '#5C5855',
     fontWeight: '700',
   },
   profileDivider: {
     fontSize: 13,
-    color: '#6A6663',
+    color: '#A8A29E',
   },
   dateRow: {
     marginTop: 4,
   },
   dateText: {
     fontSize: 11,
-    color: '#1A1918',
+    color: '#FFFFFF',
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
@@ -1156,7 +1299,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   offlineDataBadgeText: {
-    color: '#D13B1C',
+    color: '#F87171',
     fontSize: 11,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
@@ -1176,10 +1319,10 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#5C2818',
+    shadowColor: '#A8A29E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -1194,12 +1337,11 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     letterSpacing: -0.2,
     fontWeight: '700',
-    color: '#1A1918',
+    color: '#FFFFFF',
   },
   actionReqBadge: {
-    backgroundColor: 'rgba(252, 213, 190, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(209, 59, 28, 0.24)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 9999,
@@ -1233,13 +1375,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.8,
-    color: '#5C2818',
+    color: '#A8A29E',
     textTransform: 'uppercase',
   },
   roleChip: {
-    backgroundColor: 'rgba(252, 213, 190, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(232, 83, 30, 0.24)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 9999,
@@ -1247,7 +1388,7 @@ const styles = StyleSheet.create({
   roleChipText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#5C2818',
+    color: '#A8A29E',
   },
   infoRow: {
     flexDirection: 'row',
@@ -1255,7 +1396,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 9,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(212, 207, 201, 0.45)',
+    borderBottomColor: 'rgba(26, 25, 24, 0.08)',
   },
   infoRowLast: {
     borderBottomWidth: 0,
@@ -1267,19 +1408,20 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   infoValue: {
-    color: '#1A1918',
-    fontSize: 13,
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '600',
     maxWidth: '58%',
     textAlign: 'right',
+    flexShrink: 1,
   },
   pointsValue: {
-    color: '#5C2818',
+    color: '#A8A29E',
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   roleValue: {
-    color: '#15803D',
+    color: '#22C55E',
     fontWeight: '700',
     fontSize: 11,
     letterSpacing: 0.8,
@@ -1299,11 +1441,11 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
-    shadowColor: '#5C2818',
+    shadowColor: '#A8A29E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -1320,7 +1462,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     letterSpacing: -0.1,
     fontWeight: '600',
-    color: '#1A1918',
+    color: '#FFFFFF',
     marginBottom: 2,
   },
   actionDesc: {
@@ -1344,7 +1486,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(26, 25, 24, 0.06)',
+    borderBottomColor: 'rgba(26, 25, 24, 0.08)',
   },
   mealStatusLeft: {
     flexDirection: 'row',
@@ -1358,11 +1500,11 @@ const styles = StyleSheet.create({
   mealStatusName: {
     fontSize: 13.5,
     fontWeight: '700',
-    color: '#1A1918',
+    color: '#FFFFFF',
   },
   mealStatusTiming: {
     fontSize: 11,
-    color: '#6A6663',
+    color: '#A8A29E',
     fontVariant: ['tabular-nums'],
     marginTop: 1,
   },
@@ -1380,7 +1522,7 @@ const styles = StyleSheet.create({
   },
   mealStatusCutoff: {
     fontSize: 10.5,
-    color: '#6A6663',
+    color: '#A8A29E',
     fontVariant: ['tabular-nums'],
     marginTop: 2,
   },
@@ -1396,14 +1538,14 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '800',
-    color: '#1A1918',
+    color: '#FFFFFF',
     marginBottom: 3,
   },
   sectionSubtitle: {
     fontSize: 12,
-    color: '#6A6663',
+    color: '#A8A29E',
     marginBottom: 12,
     lineHeight: 16,
   },
@@ -1412,12 +1554,12 @@ const styles = StyleSheet.create({
   leaderboardHeader: {
     flexDirection: 'row',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(26, 25, 24, 0.10)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.10)',
     paddingBottom: 8,
     marginBottom: 6,
   },
   leaderboardHeaderCell: {
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 11,
     fontWeight: '800',
     textTransform: 'uppercase',
@@ -1427,7 +1569,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(26, 25, 24, 0.05)',
+    borderBottomColor: 'rgba(26, 25, 24, 0.08)',
   },
   topThreeRow: {},
   currentUserRow: {
@@ -1436,7 +1578,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   leaderboardRankText: {
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 13,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
@@ -1445,7 +1587,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   leaderboardName: {
-    color: '#1A1918',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -1454,23 +1596,23 @@ const styles = StyleSheet.create({
     color: '#E8531E',
   },
   leaderboardRoll: {
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 11,
     marginTop: 1,
     fontVariant: ['tabular-nums'],
   },
   leaderboardSubText: {
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 11,
   },
   leaderboardPoints: {
-    color: '#15803D',
+    color: '#22C55E',
     fontSize: 12.5,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   emptyLeaderboardText: {
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 12.5,
     textAlign: 'center',
     paddingVertical: 20,
@@ -1501,13 +1643,13 @@ const styles = StyleSheet.create({
     fontSize: 22,
   },
   viewComplaintHistoryTitle: {
-    color: '#1A1918',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800',
     lineHeight: 19,
   },
   viewComplaintHistorySub: {
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 11.5,
     fontWeight: '500',
     marginTop: 1,
@@ -1537,15 +1679,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   ratingMealLabel: {
-    color: '#1A1918',
-    fontSize: 13,
-    fontWeight: '600',
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
     letterSpacing: 0.4,
   },
   ratedChip: {
-    backgroundColor: 'rgba(252, 213, 190, 0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(21, 128, 61, 0.25)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 9999,
@@ -1553,7 +1694,7 @@ const styles = StyleSheet.create({
   ratedBadge: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#15803D',
+    color: '#22C55E',
   },
   ratingCountLabel: {
     fontSize: 11,
@@ -1562,19 +1703,18 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   ratingCountLabelActive: {
-    color: '#5C2818',
+    color: '#A8A29E',
   },
   commentInput: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 9999,
-    paddingHorizontal: 18,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    paddingHorizontal: 4,
     paddingVertical: 12,
     minHeight: 48,
-    color: '#1A1918',
+    color: '#FFFFFF',
     fontSize: 14,
-    borderWidth: 1.25,
-    borderColor: 'rgba(255, 255, 255, 0.90)',
-    shadowColor: '#5C2818',
+    borderWidth: 0,
+    shadowColor: '#A8A29E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -1593,7 +1733,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 12,
-    backgroundColor: 'rgba(26, 25, 24, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
   },
   photoProcessingText: {
     color: '#E8531E',
@@ -1602,7 +1742,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   photoReadyText: {
-    color: '#15803D',
+    color: '#22C55E',
     fontSize: 11,
     marginTop: 4,
     fontWeight: '700',
@@ -1612,9 +1752,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   photoReplaceBtn: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: 'rgba(26, 25, 24, 0.12)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     borderRadius: 12,
     paddingHorizontal: 14,
     minHeight: 48,
@@ -1622,14 +1761,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   photoBtnText: {
-    color: '#1A1918',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },
   photoRemoveBtn: {
-    backgroundColor: 'rgba(209, 59, 28, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(209, 59, 28, 0.25)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     borderRadius: 12,
     paddingHorizontal: 14,
     minHeight: 48,
@@ -1637,27 +1775,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   photoRemoveText: {
-    color: '#D13B1C',
+    color: '#F87171',
     fontSize: 12,
     fontWeight: '700',
   },
   addPhotoBtn: {
     minHeight: 48,
     borderRadius: 9999,
-    borderWidth: 1.25,
-    borderColor: 'rgba(255, 255, 255, 0.95)',
-    backgroundColor: '#FFFFFF',
+    borderWidth: 0,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#5C2818',
+    shadowColor: '#A8A29E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
     elevation: 2,
   },
   addPhotoBtnText: {
-    color: '#1A1918',
-    fontSize: 13,
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '600',
   },
   btnDisabled: {
@@ -1672,6 +1809,7 @@ const styles = StyleSheet.create({
   },
   accountControlBtn: {
     flex: 1,
+    minWidth: 0,
   },
   notifBadge: {
     paddingHorizontal: 10,
@@ -1680,22 +1818,20 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   notifBadgeActive: {
-    backgroundColor: 'rgba(21, 128, 61, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(21, 128, 61, 0.30)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   notifBadgeDisabled: {
-    backgroundColor: 'rgba(209, 59, 28, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(209, 59, 28, 0.28)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   notifBadgeText: {
     fontSize: 10.5,
     fontWeight: '800',
-    color: '#15803D',
+    color: '#22C55E',
   },
   notifBadgeTextDisabled: {
-    color: '#D13B1C',
+    color: '#F87171',
   },
   notifSettingRow: {
     flexDirection: 'row',
@@ -1705,33 +1841,33 @@ const styles = StyleSheet.create({
     marginVertical: 4,
   },
   notifSettingTitle: {
-    color: '#1A1918',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
   },
   notifSettingDesc: {
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 11.5,
     marginTop: 2,
   },
   devTestNotifBtn: {
     minHeight: 48,
     borderRadius: 9999,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
     borderWidth: 1.25,
-    borderColor: 'rgba(255, 255, 255, 0.95)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 6,
-    shadowColor: '#5C2818',
+    shadowColor: '#A8A29E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
     elevation: 2,
   },
   devTestNotifBtnText: {
-    color: '#1A1918',
-    fontSize: 13,
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '600',
   },
 });

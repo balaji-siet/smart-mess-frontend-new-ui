@@ -3,7 +3,8 @@ import safeHaptics from "../utils/haptics";
 import { GlassBackground } from "../components/GlassBackground";
 import { GlassCard } from "../components/GlassCard";
 import { GoldButton } from "../components/GoldButton";
-import { BiometricLensButton, LiquidSegmentedTabs, OtpFusionInput } from "../components/liquid";
+import { BiometricLensButton, EclipseModeSwitch, LiquidSegmentedTabs, OtpFusionInput } from "../components/liquid";
+import { useTheme } from "../context/ThemeContext";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import React, { useState } from "react";
 import {
@@ -49,6 +50,7 @@ interface Props {
 const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const { login, logout, error, clearError, apiUrl, setCustomApiUrl } = useAuth();
+  const { isDark, colors, toggleTheme } = useTheme();
   const [rollNumber, setRollNumber] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -83,6 +85,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [savedSupervisor, setSavedSupervisor] = useState<RememberedAccount | null>(null);
   const [savedLoggingIn, setSavedLoggingIn] = useState(false);
   const [biometricLoggingIn, setBiometricLoggingIn] = useState(false);
+  const [biometricUnlocked, setBiometricUnlocked] = useState(false);
   const [studentFingerprintEnabled, setStudentFingerprintEnabled] = useState(false);
   const [supervisorFingerprintEnabled, setSupervisorFingerprintEnabled] = useState(false);
   const [enableFingerprint, setEnableFingerprint] = useState(false);
@@ -318,15 +321,24 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
       return false;
     }
 
+    if (account.role && account.role !== selectedRole) {
+      Alert.alert("Role Mismatch", `Saved account belongs to ${account.role} portal. Please switch to the ${account.role} tab.`);
+      return false;
+    }
+
     if (savedLoggingIn || loading) return false;
 
     if (biometricReady) {
       safeHaptics.impactLight();
+      setBiometricUnlocked(false);
+      setBiometricLoggingIn(true);
       const biometricOk = await authenticateWithBiometric();
+      setBiometricLoggingIn(false);
       if (!biometricOk) {
         Alert.alert("Fingerprint Login Cancelled", "Biometric validation was cancelled or failed.");
         return false;
       }
+      setBiometricUnlocked(true);
     }
 
     clearError();
@@ -395,7 +407,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
       contentContainerStyle={[
         styles.scrollContainer,
         {
-          paddingTop: Math.max(insets.top + 14, 28),
+          paddingTop: Math.max(insets.top + 20, 36),
           paddingBottom: Math.max(insets.bottom + 28, 40),
         },
       ]}
@@ -403,7 +415,9 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
       keyboardDismissMode="none"
       removeClippedSubviews={false}
       nestedScrollEnabled={true}
+      decelerationRate="normal"
       showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16}
       bounces={false}
       overScrollMode="never"
     >
@@ -412,29 +426,41 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           {/* Header Row */}
           <View style={styles.headerRow}>
             <View style={styles.headerTitleWrap}>
-              <View style={styles.headerNeonDot} />
               {isForgotPassword ? (
                 <View>
-                  <Text style={styles.headerEyebrow}>SMART MESS</Text>
-                  <Text style={styles.headerTitle} accessibilityRole="header">
+                  <Text style={[styles.headerEyebrow, { color: colors.textSecondary }]}>SMART MESS</Text>
+                  <Text style={[styles.headerTitle, { color: colors.textPrimary }]} accessibilityRole="header">
                     Reset Password
                   </Text>
                 </View>
               ) : (
-                <Text style={styles.headerTitle} accessibilityRole="header">
+                <Text style={[styles.headerTitle, { color: colors.textPrimary }]} accessibilityRole="header">
                   SMART MESS
                 </Text>
               )}
             </View>
-            <TouchableOpacity
-              style={styles.gearButton}
-              onPress={toggleSettings}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Open server configuration settings"
-            >
-              <Text style={styles.gearIcon}>⚙️</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <EclipseModeSwitch value={isDark} onValueChange={toggleTheme} />
+              <TouchableOpacity
+                style={[
+                  styles.gearButton,
+                  isDark && {
+                    backgroundColor: "rgba(16, 14, 13, 0.72)",
+                    borderColor: "rgba(255, 255, 255, 0.14)",
+                    borderTopColor: "rgba(255, 255, 255, 0.14)",
+                    borderLeftColor: "rgba(255, 255, 255, 0.14)",
+                    borderRightColor: "rgba(255, 255, 255, 0.14)",
+                    borderBottomColor: "rgba(255, 255, 255, 0.14)",
+                  },
+                ]}
+                onPress={toggleSettings}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Open server configuration settings"
+              >
+                <Text style={[styles.gearIcon, { color: colors.textPrimary }]}>⚙️</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Settings Drawer */}
@@ -445,12 +471,12 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <>
                   <Text style={styles.settingsDesc}>Enter Balaji password to access configuration:</Text>
                   <TextInput
-                    style={styles.settingsInput}
+                    style={[styles.settingsInput, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary }]}
                     secureTextEntry
                     value={settingsPasswordInput}
                     onChangeText={setSettingsPasswordInput}
                     placeholder="Enter password"
-                    placeholderTextColor="#6A6663"
+                    placeholderTextColor="#9E9A96"
                     autoCapitalize="none"
                     autoCorrect={false}
                     accessibilityLabel="Settings unlock password"
@@ -467,11 +493,11 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <>
                   <Text style={styles.settingsDesc}>Customize Server URL to connect local emulator or device network:</Text>
                   <TextInput
-                    style={styles.settingsInput}
+                    style={[styles.settingsInput, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary }]}
                     value={customUrlInput}
                     onChangeText={setCustomUrlInput}
                     placeholder="e.g. http://<your-server-ip>:5000/api"
-                    placeholderTextColor="#6A6663"
+                    placeholderTextColor="#9E9A96"
                     autoCapitalize="none"
                     autoCorrect={false}
                     accessibilityLabel="Custom Server URL"
@@ -508,8 +534,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   <Text style={styles.diagTitle}>📊 Diagnostic Audit Results</Text>
 
                   <View style={styles.diagRow}>
-                    <Text style={styles.diagLabel}>Server URL:</Text>
-                    <Text style={styles.diagValue}>{diagnostics.serverUrl}</Text>
+                    <Text style={[styles.diagLabel, { color: colors.textMuted }]}>Server URL:</Text>
+                    <Text style={[styles.diagValue, { color: colors.textPrimary }]}>{diagnostics.serverUrl}</Text>
                   </View>
 
                   <View style={styles.diagRow}>
@@ -545,8 +571,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           {/* Banner Card: "Smart Planning, Zero Wastage" */}
           <GlassCard style={styles.bannerCard}>
             <View style={styles.bannerContent}>
-              <Text style={styles.bannerTitle}>Smart Planning, Zero Wastage</Text>
-              <Text style={styles.bannerDesc}>Reserve Smart. Save Food. Build Sustainability.</Text>
+              <Text style={[styles.bannerTitle, { color: colors.textPrimary }]}>Smart Planning, Zero Wastage</Text>
+              <Text style={[styles.bannerDesc, { color: colors.textMuted }]}>Reserve Smart. Save Food. Build Sustainability.</Text>
             </View>
           </GlassCard>
 
@@ -559,7 +585,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   <TextInput
                     style={styles.inputWithIcon}
                     placeholder="e.g. RA1001"
-                    placeholderTextColor="#6A6663"
+                    placeholderTextColor="#9E9A96"
                     value={recoveryRoll}
                     onChangeText={(text) => {
                       if (error) clearError();
@@ -637,7 +663,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Back to Login"
               >
-                <Text style={styles.backToLoginText}>‹  Back to Login</Text>
+                <Text style={[styles.backToLoginText, { color: isDark ? "#FFFFFF" : "#D94514" }]}>‹  Back to Login</Text>
               </TouchableOpacity>
             </GlassCard>
           ) : (
@@ -680,12 +706,6 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.savedAccountSection}>
                   <GlassCard key="login-saved-account-card" style={styles.savedAccountCard}>
                     <View style={styles.savedAccountHeader}>
-                      <View style={styles.savedAccountBadge}>
-                        <View style={styles.savedAccountBadgeDot} />
-                        <Text style={styles.savedAccountBadgeText}>
-                          {activeTab === "Student" ? "SAVED STUDENT ACCOUNT" : "SAVED SUPERVISOR ACCOUNT"}
-                        </Text>
-                      </View>
                       <TouchableOpacity
                         style={styles.forgetBtn}
                         onPress={handleForgetAccount}
@@ -698,10 +718,10 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                     </View>
 
                     <View style={styles.savedAccountInfo}>
-                      <Text style={styles.savedAccountIdentifier}>
+                      <Text style={[styles.savedAccountIdentifier, { color: colors.textPrimary }]}>
                         {selectedSavedAccount?.identifier}
                       </Text>
-                      <Text style={styles.savedAccountPasswordMask}>••••••••••</Text>
+                      <Text style={[styles.savedAccountPasswordMask, { color: colors.textMuted }]}>••••••••••</Text>
                     </View>
 
                     <View style={styles.savedActionsRow}>
@@ -710,27 +730,31 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                         onPress={handleSavedLogin}
                         loading={savedLoggingIn}
                         disabled={savedLoggingIn}
-                        variant="secondary"
+                        variant="primary"
                         style={styles.savedLoginGoldBtn}
                         accessibilityLabel="One-Tap Login"
                       />
-                      {biometricReady && (
-                        <BiometricLensButton
-                          onAuthenticate={handleSavedLogin}
-                          loading={biometricLoggingIn}
-                          label="Scan"
-                          unlockedLabel="✓ Unlocked"
-                          accessibilityLabel="Biometric one-tap login"
-                        />
+                      {biometricReady && (biometricLoggingIn || biometricUnlocked) && (
+                        <View pointerEvents="none">
+                          <BiometricLensButton
+                            onAuthenticate={async () => false}
+                            loading={biometricLoggingIn}
+                            unlocked={biometricUnlocked}
+                            disabled={true}
+                            label="Scanning"
+                            unlockedLabel="✓ Unlocked"
+                            accessibilityLabel="Biometric verification status"
+                          />
+                        </View>
                       )}
                     </View>
                   </GlassCard>
 
                   {/* Divider */}
                   <View key="login-or-divider" style={styles.orDividerContainer}>
-                    <View style={styles.dividerLine} />
-                    <Text style={styles.dividerText}>or enter credentials manually</Text>
-                    <View style={styles.dividerLine} />
+                    <View style={[styles.dividerLine, { backgroundColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }]} />
+                    <Text style={[styles.dividerText, { color: colors.textSecondary }]}>or enter credentials manually</Text>
+                    <View style={[styles.dividerLine, { backgroundColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }]} />
                   </View>
                 </View>
               )}
@@ -738,14 +762,14 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
               {/* Manual Input Fields - Outer Glass Card with Stable Component Identity */}
               <GlassCard key="login-form-card" style={styles.formCard}>
               <View key="login-roll-group" style={styles.inputGroup}>
-                <Text style={styles.label}>{activeTab === "Student" ? "ROLL NUMBER / ID" : "EMPLOYEE ID / EMAIL"}</Text>
-                <View style={[styles.inputContainer, Platform.OS === "ios" && focusedInput === "roll" && styles.inputContainerFocused]}>
+                <Text style={[styles.label, { color: colors.textMuted }]}>{activeTab === "Student" ? "ROLL NUMBER / ID" : "EMPLOYEE ID / EMAIL"}</Text>
+                <View style={[styles.inputContainer, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }, Platform.OS === "ios" && focusedInput === "roll" && styles.inputContainerFocused]}>
                   <TextInput
                     key="login-roll-input"
                     ref={rollInputRef}
-                    style={styles.inputWithIcon}
+                    style={[styles.inputWithIcon, { color: colors.textPrimary }]}
                     placeholder={activeTab === "Student" ? "e.g. RA1001" : "e.g. SUP-QA01"}
-                    placeholderTextColor="#6A6663"
+                    placeholderTextColor={colors.textMuted}
                     accessibilityLabel={activeTab === "Student" ? "Roll Number or ID" : "Employee ID or Email"}
                     value={rollNumber}
                     onFocus={() => {
@@ -787,14 +811,14 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
               </View>
 
               <View key="login-password-group" style={styles.inputGroup}>
-                <Text style={styles.label}>PASSWORD</Text>
-                <View style={[styles.inputContainer, Platform.OS === "ios" && focusedInput === "password" && styles.inputContainerFocused]}>
+                <Text style={[styles.label, { color: colors.textMuted }]}>PASSWORD</Text>
+                <View style={[styles.inputContainer, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }, Platform.OS === "ios" && focusedInput === "password" && styles.inputContainerFocused]}>
                   <TextInput
                     key="login-password-input"
                     ref={passwordInputRef}
-                    style={styles.inputWithIcon}
+                    style={[styles.inputWithIcon, { color: colors.textPrimary }]}
                     placeholder="••••••••••"
-                    placeholderTextColor="#6A6663"
+                    placeholderTextColor={colors.textMuted}
                     accessibilityLabel="Password"
                     secureTextEntry={!showPassword}
                     value={password}
@@ -844,7 +868,17 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
               {/* Remember Account Toggle */}
               <TouchableOpacity
-                style={styles.rememberToggleRow}
+                style={[
+                  styles.rememberToggleRow,
+                  isDark && {
+                    backgroundColor: "rgba(16, 14, 13, 0.72)",
+                    borderColor: "rgba(255, 255, 255, 0.14)",
+                    borderTopColor: "rgba(255, 255, 255, 0.14)",
+                    borderLeftColor: "rgba(255, 255, 255, 0.14)",
+                    borderRightColor: "rgba(255, 255, 255, 0.14)",
+                    borderBottomColor: "rgba(255, 255, 255, 0.14)",
+                  },
+                ]}
                 onPress={() => {
                   safeHaptics.selection();
                   const nextRemember = !rememberAccount;
@@ -858,9 +892,9 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
               >
                 <View style={styles.toggleRowLeft}>
                   <Text style={styles.toggleRowIcon}>🛡️</Text>
-                  <Text style={styles.rememberToggleLabel}>Remember this account securely</Text>
+                  <Text style={[styles.rememberToggleLabel, { color: colors.textPrimary }]}>Remember this account securely</Text>
                 </View>
-                <View style={[styles.pillSwitchTrack, rememberAccount && styles.pillSwitchTrackActive]}>
+                <View style={[styles.pillSwitchTrack, !isDark && { backgroundColor: "rgba(26, 25, 24, 0.16)" }, rememberAccount && styles.pillSwitchTrackActive]}>
                   <View style={[styles.pillSwitchThumb, rememberAccount && styles.pillSwitchThumbActive]} />
                 </View>
               </TouchableOpacity>
@@ -868,7 +902,17 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
               {/* Enable fingerprint login Toggle */}
               {rememberAccount && biometricReady && (
                 <TouchableOpacity
-                  style={styles.rememberToggleRow}
+                  style={[
+                    styles.rememberToggleRow,
+                    isDark && {
+                      backgroundColor: "rgba(16, 14, 13, 0.72)",
+                      borderColor: "rgba(255, 255, 255, 0.14)",
+                      borderTopColor: "rgba(255, 255, 255, 0.14)",
+                      borderLeftColor: "rgba(255, 255, 255, 0.14)",
+                      borderRightColor: "rgba(255, 255, 255, 0.14)",
+                      borderBottomColor: "rgba(255, 255, 255, 0.14)",
+                    },
+                  ]}
                   onPress={() => {
                     safeHaptics.selection();
                     setEnableFingerprint(!enableFingerprint);
@@ -880,9 +924,9 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 >
                   <View style={styles.toggleRowLeft}>
                     <Text style={styles.toggleRowIcon}>🫆</Text>
-                    <Text style={styles.rememberToggleLabel}>Enable fingerprint login</Text>
+                    <Text style={[styles.rememberToggleLabel, { color: colors.textPrimary }]}>Enable fingerprint login</Text>
                   </View>
-                  <View style={[styles.pillSwitchTrack, enableFingerprint && styles.pillSwitchTrackActive]}>
+                  <View style={[styles.pillSwitchTrack, !isDark && { backgroundColor: "rgba(26, 25, 24, 0.16)" }, enableFingerprint && styles.pillSwitchTrackActive]}>
                     <View style={[styles.pillSwitchThumb, enableFingerprint && styles.pillSwitchThumbActive]} />
                   </View>
                 </TouchableOpacity>
@@ -992,9 +1036,9 @@ const styles = StyleSheet.create({
   },
   headerEyebrow: {
     fontFamily: "sans-serif",
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "800",
-    color: "#E8531E",
+    color: "#D94514",
     letterSpacing: 1,
     marginBottom: 2,
   },
@@ -1011,14 +1055,14 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(255, 255, 255, 0.44)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderTopColor: "rgba(255, 255, 255, 0.92)",
-    borderLeftColor: "rgba(255, 255, 255, 0.72)",
-    borderRightColor: "rgba(255, 255, 255, 0.28)",
-    borderBottomColor: "rgba(217, 119, 69, 0.18)",
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
   },
   gearIcon: {
     fontFamily: "sans-serif",
@@ -1034,24 +1078,28 @@ const styles = StyleSheet.create({
   },
   settingsTitle: {
     fontFamily: "sans-serif",
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "800",
     color: "#1A1918",
     marginBottom: 6,
   },
   settingsDesc: {
     fontFamily: "sans-serif",
-    fontSize: 12,
-    color: "#6A6663",
+    fontSize: 14,
+    color: "#5C5855",
     marginBottom: 10,
-    lineHeight: 17,
+    lineHeight: 19,
   },
   settingsInput: {
     ...smartMessGlassTheme.input,
+    backgroundColor: "rgba(8, 8, 8, 0.75)",
+    color: "#1A1918",
+    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderWidth: 1,
     paddingHorizontal: 14,
     paddingVertical: 12,
     minHeight: 48,
-    fontSize: 13,
+    fontSize: 14,
     marginBottom: 10,
   },
   settingsActions: {
@@ -1064,7 +1112,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     marginTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "rgba(26, 25, 24, 0.08)",
+    borderTopColor: "rgba(255, 255, 255, 0.10)",
   },
   diagTitle: {
     fontFamily: "sans-serif",
@@ -1078,18 +1126,18 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(26, 25, 24, 0.06)",
+    borderBottomColor: "rgba(26, 25, 24, 0.08)",
   },
   diagLabel: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
-    fontSize: 11,
+    color: "#5C5855",
+    fontSize: 12,
     fontWeight: "600",
   },
   diagValue: {
     fontFamily: "sans-serif",
     color: "#1A1918",
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
@@ -1099,7 +1147,7 @@ const styles = StyleSheet.create({
   },
   diagErrorText: {
     fontFamily: "sans-serif",
-    color: "#D13B1C",
+    color: "#F87171",
     fontSize: 11,
     fontWeight: "600",
   },
@@ -1128,15 +1176,15 @@ const styles = StyleSheet.create({
   },
   bannerDesc: {
     fontFamily: "sans-serif",
-    fontSize: 13,
-    color: "#5C2818",
+    fontSize: 14,
+    color: "#5C5855",
     textAlign: "center",
-    lineHeight: 18,
+    lineHeight: 19,
   },
   resetConfirmBanner: {
-    backgroundColor: "rgba(255, 245, 238, 0.86)",
+    backgroundColor: "rgba(34, 197, 94, 0.14)",
     borderWidth: 1,
-    borderColor: "rgba(21, 128, 61, 0.28)",
+    borderColor: "rgba(34, 197, 94, 0.35)",
     borderRadius: 18,
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -1144,7 +1192,7 @@ const styles = StyleSheet.create({
   },
   resetConfirmText: {
     fontFamily: "sans-serif",
-    color: "#15803D",
+    color: "#22C55E",
     fontSize: 13,
     fontWeight: "700",
     textAlign: "center",
@@ -1164,7 +1212,7 @@ const styles = StyleSheet.create({
   resetHelpText: {
     fontFamily: "sans-serif",
     fontSize: 12,
-    color: "#6A6663",
+    color: "#A8A29E",
     lineHeight: 17,
     marginTop: 10,
     marginBottom: 12,
@@ -1193,7 +1241,7 @@ const styles = StyleSheet.create({
   },
   backToLoginText: {
     fontFamily: "sans-serif",
-    color: "#1A1918",
+    color: "#D94514",
     fontSize: 14,
     lineHeight: 18,
     includeFontPadding: false,
@@ -1208,13 +1256,17 @@ const styles = StyleSheet.create({
   infoIconText: {
     fontFamily: "sans-serif",
     fontSize: 16,
-    color: "#6A6663",
+    color: "#A8A29E",
     fontWeight: "700",
   },
 
   // Role Tab Switcher
   tabRowWrapper: {
     marginBottom: 18,
+    overflow: "visible",
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+    borderRadius: 26,
   },
 
   // Form Container
@@ -1231,12 +1283,14 @@ const styles = StyleSheet.create({
     padding: 18,
     marginBottom: 14,
     borderRadius: 32,
+    backgroundColor: "transparent",
   },
   // Manual Credentials Form Card
   formCard: {
     padding: 20,
     marginBottom: 20,
     borderRadius: 32,
+    backgroundColor: "transparent",
   },
   savedAccountHeader: {
     flexDirection: "row",
@@ -1247,12 +1301,12 @@ const styles = StyleSheet.create({
   savedAccountBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 245, 238, 0.86)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 9999,
     borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.24)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
   },
   savedAccountBadgeDot: {
     width: 6,
@@ -1263,8 +1317,8 @@ const styles = StyleSheet.create({
   },
   savedAccountBadgeText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
-    fontSize: 10,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.7,
   },
@@ -1278,7 +1332,7 @@ const styles = StyleSheet.create({
   },
   forgetBtnText: {
     fontFamily: "sans-serif",
-    color: "#D13B1C",
+    color: "#F87171",
     fontSize: 13,
     lineHeight: 17,
     includeFontPadding: false,
@@ -1301,7 +1355,7 @@ const styles = StyleSheet.create({
   },
   savedAccountPasswordMask: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
+    color: "#A8A29E",
     fontSize: 12,
     letterSpacing: 4,
     textAlign: "center",
@@ -1326,12 +1380,12 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: "rgba(26, 25, 24, 0.10)",
+    backgroundColor: "rgba(26, 25, 24, 0.12)",
   },
   dividerText: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
-    fontSize: 10,
+    color: "#5C5855",
+    fontSize: 12,
     fontWeight: "800",
     textTransform: "uppercase",
     paddingHorizontal: 12,
@@ -1344,9 +1398,9 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
-    fontSize: 11,
-    lineHeight: 15,
+    color: "#5C5855",
+    fontSize: 12,
+    lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "800",
@@ -1358,6 +1412,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     ...smartMessGlassTheme.input,
+    backgroundColor: "rgba(8, 8, 8, 0.75)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderWidth: 1,
     borderRadius: 26,
     minHeight: 52,
     height: 52,
@@ -1420,12 +1477,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginBottom: 10,
     borderRadius: 25,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.2,
-    borderTopColor: "rgba(255, 255, 255, 0.92)",
-    borderLeftColor: "rgba(255, 255, 255, 0.72)",
-    borderRightColor: "rgba(26, 25, 24, 0.08)",
-    borderBottomColor: "rgba(217, 119, 69, 0.16)",
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
   },
   toggleRowLeft: {
     flexDirection: "row",
@@ -1442,7 +1499,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 26,
     borderRadius: 13,
-    backgroundColor: "rgba(26, 25, 24, 0.16)",
+    backgroundColor: "rgba(255, 255, 255, 0.16)",
     padding: 2,
     justifyContent: "center",
   },
@@ -1466,7 +1523,7 @@ const styles = StyleSheet.create({
   rememberToggleLabel: {
     fontFamily: "sans-serif",
     color: "#1A1918",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     flexShrink: 1,
   },
@@ -1484,33 +1541,33 @@ const styles = StyleSheet.create({
   },
   actionLinkText: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
-    fontSize: 13,
-    lineHeight: 17,
+    color: "#5C5855",
+    fontSize: 14,
+    lineHeight: 18,
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "700",
   },
   createAccountLinkText: {
     fontFamily: "sans-serif",
-    color: "#E8531E",
-    fontSize: 13,
-    lineHeight: 17,
+    color: "#D94514",
+    fontSize: 14,
+    lineHeight: 18,
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "800",
   },
   errorContainer: {
-    backgroundColor: "rgba(209, 59, 28, 0.12)",
+    backgroundColor: "rgba(248, 113, 113, 0.14)",
     borderWidth: 1,
-    borderColor: "rgba(209, 59, 28, 0.30)",
+    borderColor: "rgba(248, 113, 113, 0.35)",
     borderRadius: 14,
     padding: 12,
     marginBottom: 14,
   },
   errorText: {
     fontFamily: "sans-serif",
-    color: "#D13B1C",
+    color: "#F87171",
     fontSize: 12,
     textAlign: "center",
     fontWeight: "700",

@@ -45,16 +45,16 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(255, 255, 255, 0.52)',
+    backgroundColor: 'rgba(255, 255, 255, 0.68)',
     borderRadius: smartMessGlassTheme.radius.card,
     borderWidth: 1.5,
-    borderTopColor: 'rgba(255, 255, 255, 0.92)',
-    borderLeftColor: 'rgba(255, 255, 255, 0.72)',
-    borderRightColor: 'rgba(255, 255, 255, 0.28)',
-    borderBottomColor: 'rgba(217, 119, 69, 0.18)',
-    shadowColor: '#5C2818',
+    borderTopColor: 'rgba(255, 255, 255, 0.18)',
+    borderLeftColor: 'rgba(255, 255, 255, 0.18)',
+    borderRightColor: 'rgba(232, 83, 30, 0.24)',
+    borderBottomColor: 'rgba(232, 83, 30, 0.30)',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.32,
     shadowRadius: 18,
     elevation: 4,
     padding: 20,
@@ -65,12 +65,12 @@ const styles = StyleSheet.create({
     height: 14,
     width: '40%',
     borderRadius: 7,
-    backgroundColor: 'rgba(26, 25, 24, 0.10)',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
   },
   line: {
     height: 10,
     borderRadius: 5,
-    backgroundColor: 'rgba(26, 25, 24, 0.07)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
 });
 

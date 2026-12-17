@@ -1,6 +1,7 @@
 import { safeHaptics } from "../utils/haptics";
 import { GlassCard } from "../components/GlassCard";
 import { GlassBackground } from "../components/GlassBackground";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GoldButton } from "../components/GoldButton";
 import { LiquidSegmentedTabs, HoldToDeletePill, MagneticSavePill, LiquidStepperPill } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
@@ -20,6 +21,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import ApiService, { isQaBuild } from "../services/ApiService";
 import CacheService, { CACHE_KEYS } from "../services/CacheService";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -86,6 +88,13 @@ const parseItemsArray = (val: any): string[] => {
 
 const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
+  const { isDark, colors } = useTheme();
+  const darkGlassPill = isDark
+    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    : undefined;
+  const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
+  const darkText = isDark ? { color: "#FFFFFF" } : undefined;
+  const darkSubtext = isDark ? { color: "#E7E5E4" } : undefined;
   const insets = useSafeAreaInsets();
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split("T")[0]);
 
@@ -338,8 +347,13 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
       style={[styles.container, { backgroundColor: "transparent" }]}
       contentContainerStyle={[
         styles.contentContainer,
-        { paddingBottom: Math.max(40, insets.bottom + 24) },
+        { paddingBottom: Math.max(110, insets.bottom + 110) },
       ]}
+      keyboardShouldPersistTaps="handled"
+      overScrollMode="never"
+      nestedScrollEnabled={true}
+      decelerationRate="normal"
+      scrollEventThrottle={16}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -348,23 +362,23 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
         />
       }
       showsVerticalScrollIndicator={false}
+      removeClippedSubviews={true}
     >
       {/* Top Navigation Row */}
       <View style={styles.navBar}>
         <View style={styles.navLeft}>
           <TouchableOpacity
-            style={styles.navCircleBtn}
+            style={[styles.navCircleBtn, darkGlassPill]}
             onPress={() => navigation.goBack()}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Back to Supervisor Dashboard"
           >
-            <Text style={styles.navArrowText}>‹</Text>
+            <Text style={[styles.navArrowText, darkText]}>‹</Text>
           </TouchableOpacity>
 
           <View style={styles.navTitleRow}>
-            <View style={styles.navAccentDot} />
-            <Text style={styles.navTitleText} numberOfLines={1}>Daily Menu</Text>
+            <Text style={[styles.navTitleText, darkText]} numberOfLines={1}>Daily Menu</Text>
           </View>
         </View>
 
@@ -375,45 +389,25 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityRole="button"
           accessibilityLabel="Refresh daily menu"
         >
-          <Text style={styles.navDotsText}>↻</Text>
+          <Text style={[styles.navDotsText, darkText]}>↻</Text>
         </TouchableOpacity>
       </View>
 
       {/* 1. Floating Hero Control Panel Card */}
       <GlassCard strong style={styles.heroCard}>
-        <View style={styles.heroBadgeRow}>
-          <View style={styles.badgePill}>
-            <View style={styles.accentDot} />
-            <Text style={styles.badgeText}>SUPERVISOR CONTROL PANEL</Text>
+        {isOfflineMode && (
+          <View style={styles.heroBadgeRow}>
+            <View style={[styles.syncedPill, darkGlassPill]}>
+              <View style={[styles.syncedDot, { backgroundColor: "#D13B1C" }]} />
+              <Text style={[styles.syncedText, { color: "#D13B1C" }]}>
+                Offline
+              </Text>
+            </View>
           </View>
-          <View style={styles.syncedPill}>
-            <View
-              style={[
-                styles.syncedDot,
-                {
-                  backgroundColor: isOfflineMode
-                    ? smartMessGlassTheme.colors.vermilion
-                    : smartMessGlassTheme.colors.emerald,
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.syncedText,
-                {
-                  color: isOfflineMode
-                    ? smartMessGlassTheme.colors.vermilion
-                    : smartMessGlassTheme.colors.emerald,
-                },
-              ]}
-            >
-              {isOfflineMode ? "Offline" : "Synced"}
-            </Text>
-          </View>
-        </View>
+        )}
 
-        <Text style={styles.mainTitle}>Daily Menu Management</Text>
-        <Text style={styles.mainSubTitle}>
+        <Text style={[styles.mainTitle, darkHeading]}>Daily Menu Management</Text>
+        <Text style={[styles.mainSubTitle, darkSubtext]}>
           Create, edit, publish, and manage daily menus for Breakfast, Lunch, Snacks & Dinner.
         </Text>
 
@@ -452,13 +446,13 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
           style={{ marginBottom: 12 }}
         />
 
-        <View style={styles.dateInputWrap}>
+        <View style={[styles.dateInputWrap, darkGlassPill]}>
           <TextInput
-            style={styles.dateInputField}
+            style={[styles.dateInputField, darkText]}
             value={selectedDate}
             onChangeText={setSelectedDate}
             placeholder="YYYY-MM-DD"
-            placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+            placeholderTextColor={colors.textMuted}
             accessibilityLabel="Custom menu date in YYYY-MM-DD format"
           />
           <Text style={styles.dateRightCalIcon}>📅</Text>
@@ -484,10 +478,10 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
             {/* Meal Header */}
             <View style={styles.mealHeader}>
               <View style={styles.mealHeaderLeft}>
-                <View style={[styles.mealIconBox, { backgroundColor: iconBg }]}>
+                <View style={styles.mealIconBox}>
                   <Text style={styles.mealEmoji}>{emoji}</Text>
                 </View>
-                <Text style={styles.mealTitle}>{title} Menu</Text>
+                <Text style={[styles.mealTitle, darkHeading]}>{title} Menu</Text>
               </View>
 
               <View style={styles.mealHeaderRight}>
@@ -509,8 +503,8 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
                       styles.vegDot,
                       {
                         backgroundColor: data.is_veg
-                          ? smartMessGlassTheme.colors.emerald
-                          : smartMessGlassTheme.colors.vermilion,
+                          ? "#15803D"
+                          : "#D13B1C",
                       },
                     ]}
                   />
@@ -519,22 +513,24 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
                       styles.vegBadgeText,
                       {
                         color: data.is_veg
-                          ? smartMessGlassTheme.colors.emerald
-                          : smartMessGlassTheme.colors.vermilion,
+                          ? "#15803D"
+                          : "#D13B1C",
                       },
                     ]}
                   >
                     {data.is_veg ? "VEG" : "NON-VEG"}
                   </Text>
                 </View>
-                <Switch
-                  value={data.is_veg}
-                  onValueChange={(val) => updateMeal(meal, "is_veg", val)}
-                  trackColor={{ false: "rgba(209, 59, 28, 0.25)", true: "rgba(21, 128, 61, 0.35)" }}
-                  thumbColor={data.is_veg ? smartMessGlassTheme.colors.emerald : smartMessGlassTheme.colors.vermilion}
-                  accessibilityLabel={`Toggle vegetarian status for ${title}`}
-                  style={Platform.OS === "ios" ? { transform: [{ scale: 0.85 }] } : {}}
-                />
+                <View style={styles.switchContainer}>
+                  <Switch
+                    value={data.is_veg}
+                    onValueChange={(val) => updateMeal(meal, "is_veg", val)}
+                    trackColor={{ false: "rgba(209, 59, 28, 0.25)", true: "rgba(21, 128, 61, 0.35)" }}
+                    thumbColor={data.is_veg ? "#15803D" : "#D13B1C"}
+                    accessibilityLabel={`Toggle vegetarian status for ${title}`}
+                    style={Platform.OS === "ios" ? { transform: [{ scale: 0.85 }] } : {}}
+                  />
+                </View>
               </View>
             </View>
 
@@ -542,11 +538,11 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.inputGroup}>
               <Text style={styles.fieldLabel}>FOOD ITEMS (COMMA-SEPARATED)</Text>
               <TextInput
-                style={styles.whiteInput}
+                style={[styles.whiteInput, darkGlassPill, darkText]}
                 value={data.items}
                 onChangeText={(txt) => updateMeal(meal, "items", txt)}
                 placeholder="Idli, Sambar, Coconut Chutney, Tea/Coffee"
-                placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+                placeholderTextColor={colors.textMuted}
                 accessibilityLabel={`${title} food items`}
               />
             </View>
@@ -555,13 +551,13 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.inputGroup}>
               <Text style={styles.fieldLabel}>DESCRIPTION & PREPARATION NOTES</Text>
               <TextInput
-                style={styles.darkTextarea}
+                style={[styles.darkTextarea, darkGlassPill, darkText]}
                 multiline
                 numberOfLines={2}
                 value={data.description}
                 onChangeText={(txt) => updateMeal(meal, "description", txt)}
                 placeholder="Freshly cooked traditional South Indian recipe..."
-                placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+                placeholderTextColor={colors.textMuted}
                 accessibilityLabel={`${title} description and preparation notes`}
               />
             </View>
@@ -571,12 +567,12 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
               <View style={styles.halfCol}>
                 <Text style={styles.fieldLabel}>CALORIES (KCAL)</Text>
                 <TextInput
-                  style={[styles.whiteInput, styles.tabularInput]}
+                  style={[styles.whiteInput, styles.tabularInput, darkGlassPill, darkText]}
                   value={data.calories}
                   keyboardType="numeric"
                   onChangeText={(txt) => updateMeal(meal, "calories", txt)}
                   placeholder="350"
-                  placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel={`${title} calories in kcal`}
                 />
               </View>
@@ -584,11 +580,11 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
               <View style={styles.halfCol}>
                 <Text style={styles.fieldLabel}>IMAGE URL (OPTIONAL)</Text>
                 <TextInput
-                  style={styles.whiteInput}
+                  style={[styles.whiteInput, darkGlassPill, darkText]}
                   value={data.image}
                   onChangeText={(txt) => updateMeal(meal, "image", txt)}
                   placeholder="https://..."
-                  placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+                  placeholderTextColor={colors.textMuted}
                   autoCapitalize="none"
                   accessibilityLabel={`${title} optional image URL`}
                 />
@@ -604,7 +600,7 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
                   return (
                     <TouchableOpacity
                       key={st}
-                      style={[styles.statusChip, isActive && styles.statusChipActive]}
+                      style={[styles.statusChip, darkGlassPill, isActive && styles.statusChipActive]}
                       onPress={() => updateMeal(meal, "status", st)}
                       activeOpacity={0.8}
                       accessibilityRole="button"
@@ -635,7 +631,7 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
           value={menuState.special_notice}
           onChangeText={(txt) => setMenuState(prev => ({ ...prev, special_notice: txt }))}
           placeholder="e.g. Diwali Special Sweet Feast & Biryani"
-          placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+          placeholderTextColor={colors.textMuted}
           accessibilityLabel="Special day or festival notice"
         />
       </GlassCard>
@@ -689,8 +685,8 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
               setPresetBookmarked(next);
               safeHaptics.selection();
             }}
-            label="Bookmark Preset"
-            savedLabel="Preset Saved"
+            label="Save Draft"
+            savedLabel="Draft Saved"
             collectionLabel={selectedDate}
           />
         </View>
@@ -718,6 +714,7 @@ const MenuManagementScreen: React.FC<Props> = ({ navigation }) => {
       <View style={{ height: 40 }} />
 
     </ScrollView>
+    <GlassBottomNav role="supervisor" activeRoute="MenuManagement" navigation={navigation} />
     </SafeAreaView>
     </GlassBackground>
   );
@@ -770,12 +767,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(255, 255, 255, 0.44)",
+    backgroundColor: "rgba(14, 14, 14, 0.78)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#5C2818",
+    shadowColor: "#FFFFFF",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.10,
     shadowRadius: 12,
@@ -841,9 +838,8 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(252, 213, 190, 0.64)",
-    borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.24)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 9999,
@@ -857,8 +853,8 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
-    fontSize: 11,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.8,
   },
@@ -866,12 +862,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "transparent",
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 9999,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.96)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
   },
   syncedDot: {
     width: 7,
@@ -894,14 +890,13 @@ const styles = StyleSheet.create({
   mainSubTitle: {
     fontFamily: "sans-serif",
     fontSize: 14,
-    color: "#5C2818",
+    color: "#1A1918",
     lineHeight: 20,
   },
   offlineBox: {
     marginTop: 10,
-    backgroundColor: "rgba(209, 59, 28, 0.10)",
-    borderWidth: 1,
-    borderColor: "rgba(209, 59, 28, 0.28)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     padding: 12,
     borderRadius: 14,
   },
@@ -944,9 +939,9 @@ const styles = StyleSheet.create({
   dateInputWrap: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(14, 14, 14, 0.78)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     borderRadius: 9999,
     minHeight: 52,
     paddingHorizontal: 18,
@@ -983,7 +978,6 @@ const styles = StyleSheet.create({
   mealIconBox: {
     width: 34,
     height: 34,
-    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
@@ -1030,6 +1024,12 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.4,
   },
+  switchContainer: {
+    flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 12,
+  },
 
   // Fields
   inputGroup: {
@@ -1049,9 +1049,8 @@ const styles = StyleSheet.create({
   whiteInput: {
     fontFamily: "sans-serif",
     minHeight: 52,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1.25,
-    borderColor: "rgba(255, 255, 255, 0.96)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     borderRadius: 9999,
     paddingHorizontal: 18,
     color: "#1A1918",
@@ -1060,7 +1059,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "500",
-    shadowColor: "#5C2818",
+    shadowColor: "#FFFFFF",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
     shadowRadius: 10,
@@ -1072,7 +1071,7 @@ const styles = StyleSheet.create({
   darkTextarea: {
     fontFamily: "sans-serif",
     minHeight: 72,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(14, 14, 14, 0.78)",
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -1080,7 +1079,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "400",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     textAlignVertical: "top",
   },
   twoColRow: {
@@ -1108,9 +1107,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 9999,
-    backgroundColor: "rgba(255, 255, 255, 0.56)",
-    borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
   },
   statusChipActive: {
     borderColor: "rgba(232, 83, 30, 0.28)",
@@ -1134,7 +1132,7 @@ const styles = StyleSheet.create({
   },
   statusChipTextActive: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
+    color: "#D94514",
     fontWeight: "700",
   },
 

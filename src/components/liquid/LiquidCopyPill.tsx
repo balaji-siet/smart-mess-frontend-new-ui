@@ -7,6 +7,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
 import {
   LIQUID_SPRING,
@@ -77,6 +78,12 @@ export const LiquidCopyPill: React.FC<LiquidCopyPillProps> = ({
     <View style={[styles.wrap, style]}>
       <Animated.View style={[styles.budCapsule, floatingStyle]} pointerEvents="none">
         <View style={styles.copiedPill}>
+          <LinearGradient
+            colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           <Text style={styles.copiedText}>{copiedLabel}</Text>
         </View>
       </Animated.View>
@@ -106,18 +113,19 @@ const styles = StyleSheet.create({
     zIndex: 5,
   },
   copiedPill: {
-    backgroundColor: WARM_LIQUID_PALETTE.emerald,
+    overflow: 'hidden',
+    backgroundColor: WARM_LIQUID_PALETTE.warmOrange,
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 5,
-    shadowColor: WARM_LIQUID_PALETTE.emerald,
+    shadowColor: WARM_LIQUID_PALETTE.warmOrange,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 4,
   },
   copiedText: {
-    color: WARM_LIQUID_PALETTE.porcelain,
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '800',
   },

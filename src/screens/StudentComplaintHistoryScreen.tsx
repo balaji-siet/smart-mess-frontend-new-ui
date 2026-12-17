@@ -12,12 +12,15 @@ import {
 } from 'react-native';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../context/ThemeContext';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassBackground } from '../components/GlassBackground';
 import { GlassCard } from '../components/GlassCard';
+import { GlassBottomNav } from '../components/GlassBottomNav';
 import {
   HoldToDeletePill,
   LiquidSegmentedTabs,
+  MagneticSavePill,
   VoiceNoteChamber,
 } from '../components/liquid';
 import { smartMessGlassTheme } from '../theme/smartMessGlassTheme';
@@ -35,7 +38,10 @@ interface Props {
 
 export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl, token, user } = useAuth();
+  const { isDark, colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const accentInk = isDark ? '#FF9E57' : '#D94514';
+  const secondaryInk = isDark ? '#E7E5E4' : '#5C5855';
 
   const [feedbackList, setFeedbackList] = useState<FeedbackItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -58,6 +64,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
   const [voiceRecording, setVoiceRecording] = useState(false);
   const [voiceDurationSec, setVoiceDurationSec] = useState(0);
   const [hasVoiceDraft, setHasVoiceDraft] = useState(false);
+  const [voiceDraftSaved, setVoiceDraftSaved] = useState(false);
 
   const fetchMyFeedback = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -107,6 +114,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
     } else {
       setVoiceDurationSec(0);
       setHasVoiceDraft(false);
+      setVoiceDraftSaved(false);
       setVoiceRecording(true);
       safeHaptics.selection();
     }
@@ -160,7 +168,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
         return {
           label: 'Resolved',
           icon: '✅',
-          color: '#15803D',
+          color: '#22C55E',
           bg: 'rgba(21, 128, 61, 0.12)',
           border: 'rgba(21, 128, 61, 0.30)',
         };
@@ -168,7 +176,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
         return {
           label: 'Closed / Rejected',
           icon: '❌',
-          color: '#D13B1C',
+          color: '#F87171',
           bg: 'rgba(209, 59, 28, 0.12)',
           border: 'rgba(209, 59, 28, 0.30)',
         };
@@ -185,13 +193,20 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
 
   return (
     <GlassBackground style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView
         style={[styles.container, { backgroundColor: 'transparent' }]}
         contentContainerStyle={[
           styles.contentContainer,
-          { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom + 24, 40) },
+          { paddingTop: 12, paddingBottom: Math.max(insets.bottom, 24) + 96 },
         ]}
         showsVerticalScrollIndicator={false}
+        removeClippedSubviews={true}
+        keyboardShouldPersistTaps="handled"
+        overScrollMode="never"
+        nestedScrollEnabled={true}
+        decelerationRate="normal"
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E8531E" colors={['#E8531E']} />
         }
@@ -199,25 +214,24 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
         {/* Navigation Header */}
         <View style={styles.navBar}>
           <TouchableOpacity
-            style={styles.navCircleBtn}
+            style={[styles.navCircleBtn, isDark && { backgroundColor: 'rgba(16, 14, 13, 0.72)', borderColor: 'rgba(255, 255, 255, 0.14)' }]}
             onPress={() => navigation?.goBack?.()}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Text style={styles.navArrowText}>‹</Text>
+            <Text style={[styles.navArrowText, { color: accentInk }]}>‹</Text>
           </TouchableOpacity>
 
           <View style={styles.navTitleWrap}>
             <View style={styles.titleRow}>
-              <View style={styles.navAmberDot} />
-              <Text style={styles.navTitleText} accessibilityRole="header">My Complaints</Text>
+              <Text style={[styles.navTitleText, { color: accentInk }]} accessibilityRole="header">My Complaints</Text>
             </View>
-            <Text style={styles.navTitleSub}>Track Grievance Resolutions</Text>
+            <Text style={[styles.navTitleSub, { color: secondaryInk }]}>Track Grievance Resolutions</Text>
           </View>
 
           <TouchableOpacity
-            style={styles.navCircleBtn}
+            style={[styles.navCircleBtn, isDark && { backgroundColor: 'rgba(16, 14, 13, 0.72)', borderColor: 'rgba(255, 255, 255, 0.14)' }]}
             onPress={() => {
               safeHaptics.impactLight();
               fetchMyFeedback();
@@ -229,28 +243,24 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
             {loading ? (
               <ActivityIndicator size="small" color="#E8531E" />
             ) : (
-              <Text style={styles.navDotsText}>↻</Text>
+              <Text style={[styles.navDotsText, { color: accentInk }]}>↻</Text>
             )}
           </TouchableOpacity>
         </View>
 
         {/* Summary Card */}
         <GlassCard style={styles.summaryCard}>
-          <View style={styles.summaryBadge}>
-            <View style={styles.badgeAmberDot} />
-            <Text style={styles.badgeText}>STUDENT GRIEVANCE TRACKER</Text>
-          </View>
-          <Text style={styles.summaryTitle}>Complaint Status & Feedback</Text>
-          <Text style={styles.summaryDesc}>
+          <Text style={[styles.summaryTitle, { color: accentInk }]}>Complaint Status & Feedback</Text>
+          <Text style={[styles.summaryDesc, { color: secondaryInk }]}>
             View real-time investigation progress and supervisor action notes for your submitted mess
             feedback.
           </Text>
 
           {/* Counts Grid */}
           <View style={styles.countsGrid}>
-            <View style={[styles.countCard, { borderColor: 'rgba(26, 25, 24, 0.12)' }]}>
-              <Text style={[styles.countNum, { color: '#1A1918' }]}>{counts.TOTAL}</Text>
-              <Text style={styles.countLbl}>Submitted</Text>
+            <View style={[styles.countCard, { borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(217, 69, 20, 0.24)' }]}>
+              <Text style={[styles.countNum, { color: accentInk }]}>{counts.TOTAL}</Text>
+              <Text style={[styles.countLbl, { color: secondaryInk }]}>Submitted</Text>
             </View>
             <View style={[styles.countCard, { borderColor: 'rgba(180, 83, 9, 0.28)' }]}>
               <Text style={[styles.countNum, { color: '#B45309' }]}>{counts.PENDING}</Text>
@@ -261,7 +271,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
               <Text style={styles.countLbl}>In Progress</Text>
             </View>
             <View style={[styles.countCard, { borderColor: 'rgba(21, 128, 61, 0.28)' }]}>
-              <Text style={[styles.countNum, { color: '#15803D' }]}>{counts.RESOLVED}</Text>
+              <Text style={[styles.countNum, { color: '#22C55E' }]}>{counts.RESOLVED}</Text>
               <Text style={styles.countLbl}>Resolved</Text>
             </View>
           </View>
@@ -294,16 +304,29 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
             label="Voice Grievance Note"
           />
           {hasVoiceDraft && !voiceRecording && (
-            <HoldToDeletePill
-              label="Hold to Discard Draft"
-              holdingLabel="Keep Holding…"
-              confirmedLabel="Draft Discarded"
-              onDeleteConfirm={() => {
-                setHasVoiceDraft(false);
-                setVoiceDurationSec(0);
-                safeHaptics.notificationWarning();
-              }}
-            />
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <MagneticSavePill
+                saved={voiceDraftSaved}
+                onToggle={(next) => {
+                  setVoiceDraftSaved(next);
+                  safeHaptics.selection();
+                }}
+                label="Save Draft"
+                savedLabel="Draft Saved"
+                collectionLabel="Voice Grievance"
+              />
+              <HoldToDeletePill
+                label="Hold to Discard Draft"
+                holdingLabel="Keep Holding…"
+                confirmedLabel="Draft Discarded"
+                onDeleteConfirm={() => {
+                  setHasVoiceDraft(false);
+                  setVoiceDraftSaved(false);
+                  setVoiceDurationSec(0);
+                  safeHaptics.notificationWarning();
+                }}
+              />
+            </View>
           )}
         </GlassCard>
 
@@ -329,8 +352,8 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
         ) : filteredList.length === 0 ? (
           <GlassCard style={styles.emptyContainer}>
             <Text style={styles.emptyEmoji}>📋</Text>
-            <Text style={styles.emptyTitle}>No Complaints Found</Text>
-            <Text style={styles.emptySub}>
+            <Text style={[styles.emptyTitle, { color: accentInk }]}>No Complaints Found</Text>
+            <Text style={[styles.emptySub, { color: secondaryInk }]}>
               {activeFilter === 'all'
                 ? "You haven't submitted any complaints or feedback yet."
                 : `No complaints found with status '${activeFilter}'.`}
@@ -349,8 +372,8 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
                   : item.meal_type === 'snacks'
                   ? '#0369A1'
                   : item.meal_type === 'dinner'
-                  ? '#15803D'
-                  : '#6A6663';
+                  ? '#22C55E'
+                  : '#A8A29E';
 
               const statusBadge = getStatusBadgeConfig(item.status);
 
@@ -425,16 +448,16 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
                         {'★'.repeat(item.rating)}
                         {'☆'.repeat(5 - item.rating)}
                       </Text>
-                      <Text style={styles.ratingFraction}>{item.rating}/5</Text>
+                      <Text style={[styles.ratingFraction, { color: accentInk }]}>{item.rating}/5</Text>
                     </View>
-                    <Text style={styles.dateText}>{formattedDate}</Text>
+                    <Text style={[styles.dateText, { color: secondaryInk }]}>{formattedDate}</Text>
                   </View>
 
                   {/* Student's Comment */}
                   {item.comments ? (
-                    <Text style={styles.commentText}>"{item.comments}"</Text>
+                    <Text style={[styles.commentText, { color: colors.textPrimary }]}>"{item.comments}"</Text>
                   ) : (
-                    <Text style={styles.noCommentText}>No written note attached</Text>
+                    <Text style={[styles.noCommentText, { color: secondaryInk }]}>No written note attached</Text>
                   )}
 
                   {/* Photo Preview Thumbnail */}
@@ -489,7 +512,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
                           style={[
                             styles.resolutionTitle,
                             {
-                              color: item.status === 'REJECTED' ? '#D13B1C' : '#15803D',
+                              color: item.status === 'REJECTED' ? '#F87171' : '#22C55E',
                             },
                           ]}
                         >
@@ -501,7 +524,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
                           <Text style={styles.resolutionDateText}>{formattedResolvedDate}</Text>
                         ) : null}
                       </View>
-                      <Text style={styles.resolutionRemarkText}>{item.resolution_remark}</Text>
+                      <Text style={[styles.resolutionRemarkText, { color: colors.textPrimary }]}>{item.resolution_remark}</Text>
                       <Text style={styles.resolutionByText}>
                         Reviewed by {supervisorAttribution}
                       </Text>
@@ -528,6 +551,8 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
 
         <View style={{ height: 40 }} />
       </ScrollView>
+      </SafeAreaView>
+      <GlassBottomNav role="student" activeRoute="StudentComplaintHistory" navigation={navigation} />
 
       {/* Photo Preview Modal */}
       <Modal
@@ -613,12 +638,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    backgroundColor: 'transparent',
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.90)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#5C2818',
+    shadowColor: '#A8A29E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -667,7 +692,7 @@ const styles = StyleSheet.create({
   },
   navTitleSub: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 11,
     fontWeight: '600',
     marginTop: 1,
@@ -680,9 +705,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(232, 83, 30, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(232, 83, 30, 0.28)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
@@ -712,7 +736,7 @@ const styles = StyleSheet.create({
   },
   summaryDesc: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 12,
     lineHeight: 17,
     marginBottom: 14,
@@ -724,8 +748,8 @@ const styles = StyleSheet.create({
   },
   countCard: {
     flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.56)',
-    borderWidth: 1,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     borderRadius: 12,
     paddingVertical: 8,
     alignItems: 'center',
@@ -740,7 +764,7 @@ const styles = StyleSheet.create({
   },
   countLbl: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 9.5,
     fontWeight: '700',
     marginTop: 2,
@@ -803,14 +827,14 @@ const styles = StyleSheet.create({
   },
   ratingFraction: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 10,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   dateText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 10.5,
     fontVariant: ['tabular-nums'],
   },
@@ -824,7 +848,7 @@ const styles = StyleSheet.create({
   },
   noCommentText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 11,
     fontStyle: 'italic',
     marginBottom: 8,
@@ -837,8 +861,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     borderRadius: 12,
     overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: 'rgba(232, 83, 30, 0.30)',
+    borderWidth: 0,
     alignSelf: 'flex-start',
     minWidth: 48,
     minHeight: 48,
@@ -846,7 +869,7 @@ const styles = StyleSheet.create({
   thumbnail: {
     width: 160,
     height: 105,
-    backgroundColor: '#EFECE8',
+    backgroundColor: 'transparent',
   },
   photoBadge: {
     position: 'absolute',
@@ -859,15 +882,16 @@ const styles = StyleSheet.create({
   },
   photoBadgeText: {
     fontFamily: 'sans-serif',
-    color: '#FFFFFF',
+    color: '#D94514',
     fontSize: 10,
     fontWeight: '700',
   },
   resolutionBox: {
-    backgroundColor: 'rgba(255, 255, 255, 0.56)',
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 12,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    borderWidth: 0,
+    paddingVertical: 8,
+    paddingHorizontal: 0,
     marginTop: 6,
   },
   resolutionHeaderRow: {
@@ -884,7 +908,7 @@ const styles = StyleSheet.create({
   },
   resolutionDateText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 10,
     fontVariant: ['tabular-nums'],
   },
@@ -897,16 +921,16 @@ const styles = StyleSheet.create({
   },
   resolutionByText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 10,
     fontStyle: 'italic',
   },
   inProgressBox: {
-    backgroundColor: 'rgba(3, 105, 161, 0.10)',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(3, 105, 161, 0.25)',
-    padding: 10,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    borderWidth: 0,
+    paddingVertical: 6,
+    paddingHorizontal: 0,
     marginTop: 6,
   },
   inProgressText: {
@@ -916,11 +940,11 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   pendingBox: {
-    backgroundColor: 'rgba(180, 83, 9, 0.10)',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(180, 83, 9, 0.25)',
-    padding: 10,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    borderWidth: 0,
+    paddingVertical: 6,
+    paddingHorizontal: 0,
     marginTop: 6,
   },
   pendingText: {
@@ -937,7 +961,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -948,23 +972,22 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontFamily: 'sans-serif',
-    color: '#D13B1C',
+    color: '#F87171',
     fontSize: 13,
     textAlign: 'center',
   },
   retryBtn: {
-    backgroundColor: 'rgba(209, 59, 28, 0.12)',
+    backgroundColor: 'transparent',
     paddingHorizontal: 16,
     minHeight: 48,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(209, 59, 28, 0.30)',
+    borderWidth: 0,
   },
   retryBtnText: {
     fontFamily: 'sans-serif',
-    color: '#D13B1C',
+    color: '#F87171',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -984,7 +1007,7 @@ const styles = StyleSheet.create({
   },
   emptySub: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 12,
     textAlign: 'center',
     maxWidth: 280,
@@ -999,12 +1022,12 @@ const styles = StyleSheet.create({
   modalContent: {
     width: '100%',
     maxWidth: 430,
-    backgroundColor: '#F7F4F0',
+    backgroundColor: 'rgba(14, 14, 14, 0.85)',
     borderRadius: 24,
     padding: 18,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.90)',
-    shadowColor: '#5C2818',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    shadowColor: '#A8A29E',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.22,
     shadowRadius: 24,
@@ -1024,7 +1047,7 @@ const styles = StyleSheet.create({
   },
   modalSubtitle: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 11,
     fontWeight: '600',
     marginTop: 2,
@@ -1034,7 +1057,7 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: 'rgba(26, 25, 24, 0.08)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1047,16 +1070,16 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 260,
     borderRadius: 12,
-    backgroundColor: '#EFECE8',
+    backgroundColor: 'transparent',
     marginBottom: 12,
   },
   modalCommentBox: {
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
-    borderRadius: 10,
-    padding: 10,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    paddingVertical: 8,
+    paddingHorizontal: 0,
     marginBottom: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(26, 25, 24, 0.08)',
+    borderWidth: 0,
   },
   modalStars: {
     color: '#E8531E',

@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
 import {
+  CompletionOrangeAshes,
   LIQUID_SPRING,
   OpticalGlassSurface,
   SNAPPY_SPRING,
@@ -84,6 +85,7 @@ export const LiquidStepperPill: React.FC<LiquidStepperPillProps> = ({
 
   return (
     <Animated.View style={[pillMotionStyle, style]}>
+      <CompletionOrangeAshes trigger={value} />
       <OpticalGlassSurface borderRadius={26}>
         <View
           style={styles.row}
@@ -134,7 +136,6 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: WARM_LIQUID_PALETTE.smokedGlass,
     alignItems: 'center',
     justifyContent: 'center',
   },

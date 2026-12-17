@@ -1,23 +1,120 @@
-import React, { useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform, Animated } from 'react-native';
-import { MotiView } from 'moti';
-import { BlurView } from 'expo-blur';
+import React, { useMemo } from 'react';
+import { View, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { safeHaptics } from '../utils/haptics';
-import { ShareBloomMenu, type ShareBloomAction } from './liquid';
+import { useTheme } from '../context/ThemeContext';
+import {
+  LiquidSegmentedTabs,
+  ShareBloomMenu,
+  type LiquidTabItem,
+  type ShareBloomAction,
+} from './liquid';
 
-interface GlassBottomNavProps {
-  onHomePress: () => void;
-  onLeaderboardPress: () => void;
-  onCenterPress: () => void;
-  onSearchPress: () => void;
-  onProfilePress: () => void;
+export type GlassNavRole = 'student' | 'supervisor';
+
+export type StudentNavRoute =
+  | 'Home'
+  | 'Reservation'
+  | 'Attendance'
+  | 'StudentComplaintHistory'
+  | 'Leaderboard';
+
+export type SupervisorNavRoute =
+  | 'SupervisorDashboard'
+  | 'ReservationSchedule'
+  | 'FeedbackReview'
+  | 'MenuManagement'
+  | 'AttendanceReports';
+
+export interface GlassBottomNavProps {
+  role?: GlassNavRole;
+  activeRoute?: StudentNavRoute | SupervisorNavRoute | string;
+  onNavigate?: (routeName: string) => void;
+  navigation?: { navigate: (routeName: string) => void };
+  // Backwards-compatible legacy props
+  onHomePress?: () => void;
+  onLeaderboardPress?: () => void;
+  onCenterPress?: () => void;
+  onSearchPress?: () => void;
+  onProfilePress?: () => void;
   activeTab?: 'home' | 'leaderboard' | 'reservation' | 'profile';
 }
 
+const STUDENT_TABS: LiquidTabItem[] = [
+  { key: 'Home', label: 'Home', accessibilityLabel: 'Home' },
+  { key: 'Reservation', label: 'Reserve', accessibilityLabel: 'Meal Reservation' },
+  { key: 'Attendance', label: 'Attend', accessibilityLabel: 'Attendance' },
+  {
+    key: 'StudentComplaintHistory',
+    label: 'Issues',
+    accessibilityLabel: 'Student Complaint History',
+  },
+  { key: 'Leaderboard', label: 'Ranks', accessibilityLabel: 'Leaderboard' },
+];
+
+const SUPERVISOR_TABS: LiquidTabItem[] = [
+  {
+    key: 'SupervisorDashboard',
+    label: 'Dash',
+    accessibilityLabel: 'Supervisor Dashboard',
+  },
+  {
+    key: 'ReservationSchedule',
+    label: 'Schedule',
+    accessibilityLabel: 'Reservation Schedule',
+  },
+  {
+    key: 'FeedbackReview',
+    label: 'Feedback',
+    accessibilityLabel: 'Feedback Review',
+  },
+  {
+    key: 'MenuManagement',
+    label: 'Menu',
+    accessibilityLabel: 'Menu Management',
+  },
+  {
+    key: 'AttendanceReports',
+    label: 'Reports',
+    accessibilityLabel: 'Attendance Reports',
+  },
+];
+
+function resolveLegacyRoute(
+  role: GlassNavRole,
+  activeTab: GlassBottomNavProps['activeTab'],
+): string {
+  if (role === 'supervisor') {
+    switch (activeTab) {
+      case 'leaderboard':
+        return 'AttendanceReports';
+      case 'reservation':
+        return 'ReservationSchedule';
+      case 'profile':
+        return 'MenuManagement';
+      case 'home':
+      default:
+        return 'SupervisorDashboard';
+    }
+  }
+  switch (activeTab) {
+    case 'leaderboard':
+      return 'Leaderboard';
+    case 'reservation':
+      return 'Reservation';
+    case 'profile':
+      return 'StudentComplaintHistory';
+    case 'home':
+    default:
+      return 'Home';
+  }
+}
+
 export const GlassBottomNav: React.FC<GlassBottomNavProps> = ({
+  role = 'student',
+  activeRoute,
+  onNavigate,
+  navigation,
   onHomePress,
   onLeaderboardPress,
   onCenterPress,
@@ -25,193 +122,168 @@ export const GlassBottomNav: React.FC<GlassBottomNavProps> = ({
   onProfilePress,
   activeTab = 'home',
 }) => {
-  const reducedMotion = useReducedMotion();
+  const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const centerScale = useRef(new Animated.Value(1)).current;
+  const tabs = role === 'supervisor' ? SUPERVISOR_TABS : STUDENT_TABS;
+  const resolvedActiveKey = activeRoute ?? resolveLegacyRoute(role, activeTab);
 
-  const quickActions: ShareBloomAction[] = [
-    { id: 'reserve', label: 'Reserve', iconText: '🍽️', onPress: onCenterPress },
-    { id: 'stats', label: 'Stats', iconText: '🏆', onPress: onLeaderboardPress },
-    { id: 'search', label: 'Find', iconText: '🔍', onPress: onSearchPress },
-    { id: 'profile', label: 'Profile', iconText: '👤', onPress: onProfilePress },
-  ];
+  const handleSelectRoute = (routeKey: string) => {
+    if (onNavigate) {
+      onNavigate(routeKey);
+      return;
+    }
+    if (navigation?.navigate) {
+      navigation.navigate(routeKey);
+      return;
+    }
 
-  const handleCenterIn = () => {
-    if (reducedMotion) return;
-    Animated.spring(centerScale, {
-      toValue: 0.92,
-      useNativeDriver: true,
-      speed: 60,
-      bounciness: 3,
-    }).start();
+    // Backwards-compatible callback routing
+    switch (routeKey) {
+      case 'Home':
+      case 'SupervisorDashboard':
+        onHomePress?.();
+        break;
+      case 'Reservation':
+      case 'ReservationSchedule':
+        onCenterPress?.();
+        break;
+      case 'Attendance':
+      case 'FeedbackReview':
+        onSearchPress?.();
+        break;
+      case 'Leaderboard':
+      case 'AttendanceReports':
+        onLeaderboardPress?.();
+        break;
+      case 'StudentComplaintHistory':
+      case 'MenuManagement':
+        onProfilePress?.();
+        break;
+      default:
+        onHomePress?.();
+        break;
+    }
   };
 
-  const handleCenterOut = () => {
-    if (reducedMotion) return;
-    Animated.spring(centerScale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 60,
-      bounciness: 3,
-    }).start();
-  };
+  const quickActions: ShareBloomAction[] = useMemo(() => {
+    if (role === 'supervisor') {
+      return [
+        {
+          id: 'schedule',
+          label: 'Schedule',
+          iconText: '📅',
+          onPress: () => handleSelectRoute('ReservationSchedule'),
+        },
+        {
+          id: 'feedback',
+          label: 'Feedback',
+          iconText: '💬',
+          onPress: () => handleSelectRoute('FeedbackReview'),
+        },
+        {
+          id: 'menu',
+          label: 'Menu',
+          iconText: '🍽️',
+          onPress: () => handleSelectRoute('MenuManagement'),
+        },
+        {
+          id: 'reports',
+          label: 'Reports',
+          iconText: '📊',
+          onPress: () => handleSelectRoute('AttendanceReports'),
+        },
+      ];
+    }
+
+    return [
+      {
+        id: 'reserve',
+        label: 'Reserve',
+        iconText: '🍽️',
+        onPress: () => (onCenterPress ? onCenterPress() : handleSelectRoute('Reservation')),
+      },
+      {
+        id: 'attend',
+        label: 'Attend',
+        iconText: '🪪',
+        onPress: () => (onSearchPress ? onSearchPress() : handleSelectRoute('Attendance')),
+      },
+      {
+        id: 'issues',
+        label: 'Issues',
+        iconText: '📋',
+        onPress: () =>
+          onProfilePress ? onProfilePress() : handleSelectRoute('StudentComplaintHistory'),
+      },
+      {
+        id: 'ranks',
+        label: 'Ranks',
+        iconText: '🏆',
+        onPress: () =>
+          onLeaderboardPress ? onLeaderboardPress() : handleSelectRoute('Leaderboard'),
+      },
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, onNavigate, navigation, onCenterPress, onSearchPress, onProfilePress, onLeaderboardPress]);
+
+  const snellColors: readonly [string, string, string] = isDark
+    ? ['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0.02)', 'rgba(255, 158, 87, 0.10)']
+    : ['rgba(255, 255, 255, 0.38)', 'rgba(255, 255, 255, 0.04)', 'rgba(242, 106, 33, 0.10)'];
 
   return (
     <View
       style={[styles.dockWrap, { bottom: Math.max(16, insets.bottom + 8) }]}
       pointerEvents="box-none"
     >
-      <View style={styles.dockContainer}>
-        {/* 1. Native Light BlurView */}
-        <BlurView
-          intensity={Platform.OS === 'android' ? 50 : 60}
-          tint="light"
-          style={StyleSheet.absoluteFill}
-        />
-
-        {/* 2. Translucent Frosted-Porcelain Surface */}
-        <View style={styles.dockTint} pointerEvents="none" />
-
-        {/* 3. Inner Top Highlight + Warm Peach Bottom Refraction */}
+      <View
+        style={[
+          styles.dockContainer,
+          isDark
+            ? {
+                backgroundColor: 'rgba(16, 14, 13, 0.64)',
+                borderWidth: 1.25,
+                borderTopColor: 'rgba(255, 255, 255, 0.34)',
+                borderLeftColor: 'rgba(255, 255, 255, 0.34)',
+                borderRightColor: 'rgba(255, 158, 87, 0.22)',
+                borderBottomColor: 'rgba(255, 158, 87, 0.22)',
+                shadowColor: '#000000',
+                shadowOpacity: 0.42,
+                elevation: 0,
+              }
+            : {
+                backgroundColor: 'rgba(255, 255, 255, 0.44)',
+                borderWidth: 1.25,
+                borderTopColor: 'rgba(255, 255, 255, 0.96)',
+                borderLeftColor: 'rgba(255, 255, 255, 0.96)',
+                borderRightColor: 'rgba(255, 255, 255, 0.42)',
+                borderBottomColor: 'rgba(255, 255, 255, 0.42)',
+                shadowColor: '#5C2818',
+                shadowOpacity: 0.16,
+                elevation: 0,
+              },
+        ]}
+      >
+        {/* Single Optical Sheen (diagonal specular glint + faint chromatic prism edge whisper) */}
         <LinearGradient
-          colors={[
-            'rgba(255, 255, 255, 0.55)',
-            'rgba(255, 255, 255, 0.06)',
-            'rgba(217, 119, 69, 0.18)',
-          ]}
-          locations={[0, 0.55, 1]}
-          start={{ x: 0.2, y: 0 }}
-          end={{ x: 0.8, y: 1 }}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
-
-        {/* 4. 1.5px Snell Specular Rim */}
-        <LinearGradient
-          colors={['rgba(255, 255, 255, 0.92)', 'rgba(255, 255, 255, 0.18)']}
+          colors={snellColors}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={styles.dockSnellRim}
+          style={StyleSheet.absoluteFillObject}
           pointerEvents="none"
         />
 
-        {/* 5. Warm Peach Bottom Inner Bevel */}
-        <View style={styles.dockBottomBevel} pointerEvents="none" />
-
-        {/* Dock Navigation Items (>= 48x48dp touch targets) */}
-        <TouchableOpacity
-          style={styles.dockItem}
-          onPress={() => {
-            safeHaptics.selection();
-            onHomePress();
-          }}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Home"
-          accessibilityState={{ selected: activeTab === 'home' }}
-        >
-          <Text style={[styles.dockIcon, activeTab === 'home' && styles.dockIconActive]}>🏠</Text>
-          {activeTab === 'home' && (
-            <MotiView
-              from={reducedMotion ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', damping: 14 }}
-              style={styles.activeDot}
-            />
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.dockItem}
-          onPress={() => {
-            safeHaptics.selection();
-            onLeaderboardPress();
-          }}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Leaderboard"
-          accessibilityState={{ selected: activeTab === 'leaderboard' }}
-        >
-          <Text style={[styles.dockIcon, activeTab === 'leaderboard' && styles.dockIconActive]}>📊</Text>
-          {activeTab === 'leaderboard' && (
-            <MotiView
-              from={reducedMotion ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', damping: 14 }}
-              style={styles.activeDot}
-            />
-          )}
-        </TouchableOpacity>
-
-        {/* Center Matte Obsidian Action Button */}
-        <TouchableOpacity
-          style={styles.centerBtnTouch}
-          onPress={() => {
-            safeHaptics.impactLight();
-            onCenterPress();
-          }}
-          onPressIn={handleCenterIn}
-          onPressOut={handleCenterOut}
-          activeOpacity={0.9}
-          accessibilityRole="button"
-          accessibilityLabel="Reserve Meal"
-        >
-          <Animated.View style={[styles.centerBtn, { transform: [{ scale: centerScale }] }]}>
-            <LinearGradient
-              colors={['rgba(255, 255, 255, 0.18)', 'rgba(255, 255, 255, 0.02)', 'transparent']}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 0.6 }}
-              style={[StyleSheet.absoluteFill, { height: '60%' }]}
-              pointerEvents="none"
-            />
-            <Text style={styles.centerBtnText}>+</Text>
-          </Animated.View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.dockItem}
-          onPress={() => {
-            safeHaptics.selection();
-            onSearchPress();
-          }}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Meal Schedule"
-          accessibilityState={{ selected: activeTab === 'reservation' }}
-        >
-          <Text style={[styles.dockIcon, activeTab === 'reservation' && styles.dockIconActive]}>🔍</Text>
-          {activeTab === 'reservation' && (
-            <MotiView
-              from={reducedMotion ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', damping: 14 }}
-              style={styles.activeDot}
-            />
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.dockItem}
-          onPress={() => {
-            safeHaptics.selection();
-            onProfilePress();
-          }}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Profile"
-          accessibilityState={{ selected: activeTab === 'profile' }}
-        >
-          <Text style={[styles.dockIcon, activeTab === 'profile' && styles.dockIconActive]}>👤</Text>
-          {activeTab === 'profile' && (
-            <MotiView
-              from={reducedMotion ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', damping: 14 }}
-              style={styles.activeDot}
-            />
-          )}
-        </TouchableOpacity>
+        {/* 6. Velocity-Stretched Mercury Capsule Role Navigation */}
+        <LiquidSegmentedTabs
+          tabs={tabs}
+          activeKey={resolvedActiveKey}
+          onChange={handleSelectRoute}
+          style={styles.segmentedDock}
+          accessibilityLabel={
+            role === 'supervisor' ? 'Supervisor navigation tabs' : 'Student navigation tabs'
+          }
+        />
       </View>
+
       <View
         style={styles.bloomDockSlot}
         accessibilityRole="button"
@@ -236,7 +308,7 @@ const styles = StyleSheet.create({
   bloomDockSlot: {
     position: 'absolute',
     right: 16,
-    bottom: 76,
+    bottom: 78,
     minWidth: 48,
     minHeight: 48,
     alignItems: 'center',
@@ -246,99 +318,45 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     width: '92%',
     maxWidth: 420,
-    height: 68,
+    minHeight: 64,
     borderRadius: 32,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    padding: 5,
     overflow: 'hidden',
     borderWidth: 1.5,
     borderTopColor: 'rgba(255, 255, 255, 0.92)',
     borderLeftColor: 'rgba(255, 255, 255, 0.72)',
-    borderRightColor: 'rgba(255, 255, 255, 0.28)',
-    borderBottomColor: 'rgba(217, 119, 69, 0.18)',
+    borderRightColor: 'rgba(242, 106, 33, 0.26)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.22)',
     shadowColor: '#5C2818',
-    shadowOffset: { width: 0, height: 12 },
+    shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.16,
     shadowRadius: 24,
     elevation: 10,
   },
   dockTint: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(255, 255, 255, 0.68)',
+    backgroundColor: 'rgba(255, 255, 255, 0.36)',
   },
-  dockSnellRim: {
-    ...StyleSheet.absoluteFillObject,
-    opacity: 0.18,
-  },
-  dockBottomBevel: {
+  dockTopMeniscus: {
     position: 'absolute',
-    bottom: 0,
+    top: 1,
     left: 24,
     right: 24,
     height: 1.5,
-    backgroundColor: 'rgba(217, 119, 69, 0.18)',
+    borderRadius: 1,
   },
-  dockItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 48,
-    minHeight: 48,
-    padding: 8,
+  dockBottomMeniscus: {
+    position: 'absolute',
+    bottom: 1,
+    left: 28,
+    right: 28,
+    height: 1.5,
+    borderRadius: 1,
   },
-  dockIcon: {
-    fontFamily: 'sans-serif',
-    fontSize: 20,
-    lineHeight: 24,
-    includeFontPadding: false,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    color: '#6A6663',
-  },
-  dockIconActive: {
-    color: '#1A1918',
-  },
-  activeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#E8531E',
-    marginTop: 4,
-  },
-  centerBtnTouch: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 48,
-    minHeight: 48,
-  },
-  centerBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#242426',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    borderWidth: 1.2,
-    borderTopColor: 'rgba(255, 255, 255, 0.25)',
-    borderBottomColor: 'rgba(26, 25, 24, 0.45)',
-    shadowColor: '#5C2818',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.20,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  centerBtnText: {
-    fontFamily: 'sans-serif',
-    fontSize: 24,
-    lineHeight: 28,
-    includeFontPadding: false,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    color: '#FFFFFF',
-    fontWeight: '800',
-    zIndex: 2,
+  segmentedDock: {
+    width: '100%',
   },
 });
 

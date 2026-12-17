@@ -1,5 +1,6 @@
 import { GlassCard } from "../components/GlassCard";
 import { GlassBackground } from "../components/GlassBackground";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import { LiquidSearchBar, LiquidSegmentedTabs } from "../components/liquid";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useState, useEffect, useMemo } from "react";
@@ -7,12 +8,13 @@ import {
   StyleSheet,
   Text,
   View,
-  ScrollView,
+  FlatList,
   ActivityIndicator,
   TouchableOpacity,
   Platform
 } from "react-native";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import axios from "axios";
 import CacheService from "../services/CacheService";
 
@@ -40,6 +42,13 @@ const MEAL_GATE_HOURS: Record<"breakfast" | "lunch" | "snacks" | "dinner", strin
 
 const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
+  const { isDark, colors } = useTheme();
+  const darkGlassPill = isDark
+    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    : undefined;
+  const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
+  const darkText = isDark ? { color: "#FFFFFF" } : undefined;
+  const darkSubtext = isDark ? { color: "#E7E5E4" } : undefined;
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [students, setStudents] = useState<any[]>([]);
@@ -96,39 +105,50 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <GlassBackground style={styles.container}>
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-    <ScrollView
+    <FlatList
       style={[styles.container, { backgroundColor: "transparent" }]}
       contentContainerStyle={[
         styles.contentContainer,
-        { paddingBottom: Math.max(insets.bottom + 24, 40) },
+        { paddingBottom: Math.max(insets.bottom + 110, 110) },
       ]}
+      data={loading ? [] : filteredStudents}
+      keyExtractor={(item, idx) => item.roll_number || String(idx)}
+      initialNumToRender={7}
+      maxToRenderPerBatch={5}
+      windowSize={5}
       showsVerticalScrollIndicator={false}
-    >
+      removeClippedSubviews={true}
+      keyboardShouldPersistTaps="handled"
+      overScrollMode="never"
+      nestedScrollEnabled={true}
+      decelerationRate="normal"
+      scrollEventThrottle={16}
+      ListHeaderComponent={
+        <>
       {/* Top Nav Bar */}
       <View style={styles.navBar}>
         <TouchableOpacity
-          style={styles.navCircleBtn}
+          style={[styles.navCircleBtn, darkGlassPill]}
           onPress={() => navigation?.goBack?.()}
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Back to Supervisor Dashboard"
         >
-          <Text style={styles.navArrowText}>‹</Text>
+          <Text style={[styles.navArrowText, darkText]}>‹</Text>
         </TouchableOpacity>
 
         <View style={styles.navTitleRow}>
-          <View style={styles.navPinkDot} />
-          <Text style={styles.navTitleText} accessibilityRole="header">No-Show List</Text>
+          <Text style={[styles.navTitleText, darkText]} accessibilityRole="header">No-Show List</Text>
         </View>
 
         <TouchableOpacity
-          style={styles.navCircleBtn}
+          style={[styles.navCircleBtn, darkGlassPill]}
           onPress={() => fetchNonAttending()}
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Refresh no-show list"
         >
-          <Text style={styles.navDotsText}>↻</Text>
+          <Text style={[styles.navDotsText, darkText]}>↻</Text>
         </TouchableOpacity>
       </View>
 
@@ -139,13 +159,13 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.greenDutyDot} />
             <Text style={styles.badgeText}>ATTENDANCE AUDIT</Text>
           </View>
-          <View style={styles.gatePill}>
+          <View style={[styles.gatePill, darkGlassPill]}>
             <Text style={styles.gateText}>Today • Gate #1</Text>
           </View>
         </View>
 
-        <Text style={styles.mainTitleWhite}>No-Show Tracking (Missed Meals)</Text>
-        <Text style={styles.mainSubTitle}>
+        <Text style={[styles.mainTitleWhite, darkHeading]}>No-Show Tracking (Missed Meals)</Text>
+        <Text style={[styles.mainSubTitle, darkSubtext]}>
           List of students who reserved a meal but did not scan entering the mess.
         </Text>
       </GlassCard>
@@ -197,62 +217,59 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
         accessibilityLabel="Filter non-attending students"
       />
 
-      {/* Absentees with Reservations Card */}
-      {loading ? (
-        <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#E8531E" />
-          <Text style={styles.loadingText}>Fetching attendance scan log...</Text>
-        </View>
-      ) : (
-        <GlassCard style={styles.absenteesCard}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Absentees with Reservations</Text>
-            <View style={styles.countBadge}>
-              <View style={styles.pinkBadgeDot} />
-              <Text style={styles.countBadgeText}>{filteredStudents.length} Students</Text>
-            </View>
-          </View>
-
-          {filteredStudents.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <EmptyRadarGraphic />
-
-              <Text style={styles.emptyTitle}>
-                {searchQuery.trim()
-                  ? "No matching students found."
-                  : "Awesome! No no-shows detected for this meal."}
-              </Text>
-              <Text style={styles.emptySubText}>
-                {searchQuery.trim()
-                  ? "Try clearing or refining your search query."
-                  : `All students who reserved ${mealType} verified their presence through NFC terminals at the dining hall gate.`}
-              </Text>
+          {loading ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="large" color="#E8531E" />
+              <Text style={styles.loadingText}>Fetching attendance scan log...</Text>
             </View>
           ) : (
-            <View style={styles.studentsList}>
-              {filteredStudents.map((student, idx) => (
-                <View key={idx} style={styles.studentRow}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>{student.student_name ? student.student_name[0] : "S"}</Text>
-                  </View>
-                  <View style={styles.studentInfo}>
-                    <Text style={styles.studentName}>{student.student_name}</Text>
-                    <Text style={styles.studentMeta}>
-                      Roll: {student.roll_number} • Dept: {student.department}
-                    </Text>
-                  </View>
-                  <View style={styles.hostelBadge}>
-                    <Text style={styles.hostelText}>{student.hostel_block || "Hostel"}</Text>
-                  </View>
+            <GlassCard style={styles.absenteesCard}>
+              <View style={styles.cardHeader}>
+                <Text style={[styles.cardTitle, darkHeading]}>Absentees with Reservations</Text>
+                <View style={styles.countBadge}>
+                  <Text style={styles.countBadgeText}>{filteredStudents.length} Students</Text>
                 </View>
-              ))}
-            </View>
-          )}
-        </GlassCard>
-      )}
+              </View>
 
-      <View style={{ height: 40 }} />
-    </ScrollView>
+              {filteredStudents.length === 0 && (
+                <View style={styles.emptyContainer}>
+                  <EmptyRadarGraphic />
+
+                  <Text style={[styles.emptyTitle, darkSubtext]}>
+                    {searchQuery.trim()
+                      ? "No matching students found."
+                      : "Awesome! No no-shows detected for this meal."}
+                  </Text>
+                  <Text style={styles.emptySubText}>
+                    {searchQuery.trim()
+                      ? "Try clearing or refining your search query."
+                      : `All students who reserved ${mealType} verified their presence through NFC terminals at the dining hall gate.`}
+                  </Text>
+                </View>
+              )}
+            </GlassCard>
+          )}
+        </>
+      }
+      renderItem={({ item: student }) => (
+        <View style={[styles.studentRow, { marginHorizontal: 16 }]}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{student.student_name ? student.student_name[0] : "S"}</Text>
+          </View>
+          <View style={styles.studentInfo}>
+            <Text style={[styles.studentName, darkText]}>{student.student_name}</Text>
+            <Text style={styles.studentMeta}>
+              Roll: {student.roll_number} • Dept: {student.department}
+            </Text>
+          </View>
+          <View style={[styles.hostelBadge, darkGlassPill]}>
+            <Text style={[styles.hostelText, darkText]}>{student.hostel_block || "Hostel"}</Text>
+          </View>
+        </View>
+      )}
+      ListFooterComponent={<View style={{ height: 40 }} />}
+    />
+    <GlassBottomNav role="supervisor" activeRoute="NonAttendingStudents" navigation={navigation} />
     </SafeAreaView>
     </GlassBackground>
   );
@@ -296,12 +313,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(14, 14, 14, 0.78)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#5C2818",
+    shadowColor: "#FFFFFF",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -361,9 +378,8 @@ const styles = StyleSheet.create({
   badgePill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 245, 238, 0.86)",
-    borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.24)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,
@@ -377,28 +393,22 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
-    fontSize: 10,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.7,
   },
   gatePill: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.95)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,
-    shadowColor: "#5C2818",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
   },
   gateText: {
     fontFamily: "sans-serif",
     color: "#524E4B",
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
@@ -413,7 +423,7 @@ const styles = StyleSheet.create({
   mainSubTitle: {
     fontFamily: "sans-serif",
     fontSize: 14,
-    color: "#5C2818",
+    color: "#1A1918",
     lineHeight: 20,
   },
 
@@ -445,9 +455,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   currentShiftBadge: {
-    backgroundColor: "rgba(232, 83, 30, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.28)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
@@ -483,9 +492,8 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   gateStatusBadge: {
-    backgroundColor: "rgba(255, 245, 238, 0.86)",
-    borderWidth: 1,
-    borderColor: "rgba(209, 59, 28, 0.25)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 999,
@@ -523,9 +531,8 @@ const styles = StyleSheet.create({
   countBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(209, 59, 28, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(209, 59, 28, 0.28)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 14,
@@ -556,25 +563,18 @@ const styles = StyleSheet.create({
     width: 124,
     height: 124,
     borderRadius: 62,
-    backgroundColor: "rgba(255, 255, 255, 0.56)",
-    borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 18,
-    shadowColor: "#5C2818",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    elevation: 2,
   },
   radarEmptyMid: {
     width: 82,
     height: 82,
     borderRadius: 41,
-    backgroundColor: "rgba(255, 245, 238, 0.86)",
-    borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.22)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -582,14 +582,10 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.96)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#5C2818",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
     shadowRadius: 10,
     elevation: 2,
   },
@@ -634,9 +630,8 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "rgba(232, 83, 30, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.35)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -670,9 +665,8 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   hostelBadge: {
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
-    borderWidth: 1,
-    borderColor: "rgba(26, 25, 24, 0.10)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,

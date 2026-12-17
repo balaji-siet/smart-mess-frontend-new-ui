@@ -14,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useReducedMotion } from 'react-native-reanimated';
 import { smartMessGlassTheme } from '../theme/smartMessGlassTheme';
 import { safeHaptics } from '../utils/haptics';
+import { useTheme } from '../context/ThemeContext';
 
 export type GoldButtonVariant = 'primary' | 'secondary' | 'danger';
 
@@ -43,6 +44,7 @@ export const GoldButton: React.FC<GoldButtonProps> = ({
   icon,
   accessibilityLabel,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
@@ -51,10 +53,11 @@ export const GoldButton: React.FC<GoldButtonProps> = ({
     safeHaptics.impactLight();
     if (reducedMotion) return;
     Animated.spring(scaleAnim, {
-      toValue: 0.96,
+      toValue: 0.97,
       useNativeDriver: true,
-      speed: 60,
-      bounciness: 3,
+      damping: 20,
+      stiffness: 400,
+      mass: 0.5,
     }).start();
   };
 
@@ -63,8 +66,9 @@ export const GoldButton: React.FC<GoldButtonProps> = ({
     Animated.spring(scaleAnim, {
       toValue: 1,
       useNativeDriver: true,
-      speed: 60,
-      bounciness: 3,
+      damping: 20,
+      stiffness: 400,
+      mass: 0.5,
     }).start();
   };
 
@@ -75,7 +79,13 @@ export const GoldButton: React.FC<GoldButtonProps> = ({
   const containerStyle = [
     styles.base,
     isPrimary && styles.primaryBase,
-    isSecondary && styles.secondaryBase,
+    isSecondary && [
+      styles.secondaryBase,
+      {
+        backgroundColor: isDark ? 'rgba(18, 18, 20, 0.82)' : 'rgba(255, 255, 255, 0.72)',
+        borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.85)',
+      },
+    ],
     isDanger && styles.dangerBase,
     (disabled || loading) && styles.disabled,
     style,
@@ -84,39 +94,58 @@ export const GoldButton: React.FC<GoldButtonProps> = ({
   const labelStyle = [
     styles.textBase,
     isPrimary && styles.primaryText,
-    isSecondary && styles.secondaryText,
+    isSecondary && [
+      styles.secondaryText,
+      { color: isDark ? '#FFFFFF' : '#D94514' },
+    ],
     isDanger && styles.dangerText,
     textStyle,
   ];
 
-  const spinnerColor = isSecondary ? '#1A1918' : '#FFFFFF';
+  const spinnerColor = '#FFFFFF';
 
   return (
     <TouchableWithoutFeedback
+      delayPressIn={0}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       onPress={disabled || loading ? undefined : onPress}
       disabled={disabled || loading}
+      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || title}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
     >
       <Animated.View style={[containerStyle, { transform: [{ scale: scaleAnim }] }]}>
-        {/* Primary Matte Obsidian Specular Top Sheen */}
+        {/* Primary Warm Ambient Orange Gradient + Specular Top Sheen */}
         {isPrimary && (
-          <LinearGradient
-            colors={['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0.02)', 'transparent']}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 0.6 }}
-            style={[StyleSheet.absoluteFill, { height: '60%' }]}
-            pointerEvents="none"
-          />
+          <>
+            <LinearGradient
+              colors={['#D94514', '#E8531E', '#F26A21']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <LinearGradient
+              colors={['rgba(255, 255, 255, 0.22)', 'rgba(255, 255, 255, 0.02)', 'transparent']}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 0.6 }}
+              style={[StyleSheet.absoluteFill, { height: '60%' }]}
+              pointerEvents="none"
+            />
+          </>
         )}
 
-        {/* Secondary Glossy White-Pearl Gradient */}
+        {/* Secondary Crystal-Clear Smoked Glass Gradient */}
         {isSecondary && (
           <LinearGradient
-            colors={['#FFFFFF', '#F5F2EE']}
+            colors={
+              isDark
+                ? ['rgba(28, 28, 32, 0.85)', 'rgba(18, 18, 20, 0.90)']
+                : ['rgba(255, 255, 255, 0.82)', 'rgba(255, 255, 255, 0.68)']
+            }
             start={{ x: 0, y: 0 }}
             end={{ x: 0, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -140,7 +169,11 @@ export const GoldButton: React.FC<GoldButtonProps> = ({
         ) : (
           <View style={styles.contentRow}>
             {icon ? <View style={styles.iconWrap}>{icon}</View> : null}
-            {title ? <Text style={labelStyle}>{title}</Text> : null}
+            {title ? (
+              <Text style={labelStyle} numberOfLines={1} ellipsizeMode="tail">
+                {title}
+              </Text>
+            ) : null}
             {children}
           </View>
         )}
@@ -153,7 +186,7 @@ const styles = StyleSheet.create({
   base: {
     borderRadius: smartMessGlassTheme.radius.lg,
     paddingVertical: 14,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
@@ -164,34 +197,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    width: '100%',
     zIndex: 2,
   },
   iconWrap: {
     marginRight: 8,
   },
   primaryBase: {
-    backgroundColor: '#242426',
+    backgroundColor: '#E8531E',
     borderWidth: 1.2,
-    borderTopColor: 'rgba(255, 255, 255, 0.22)',
-    borderLeftColor: 'rgba(255, 255, 255, 0.14)',
-    borderRightColor: 'rgba(26, 25, 24, 0.30)',
-    borderBottomColor: 'rgba(26, 25, 24, 0.45)',
-    shadowColor: '#5C2818',
+    borderTopColor: 'rgba(255, 255, 255, 0.28)',
+    borderLeftColor: 'rgba(255, 255, 255, 0.18)',
+    borderRightColor: 'rgba(217, 69, 20, 0.35)',
+    borderBottomColor: 'rgba(217, 69, 20, 0.50)',
+    shadowColor: '#D94514',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.24,
     shadowRadius: 14,
     elevation: 6,
   },
   secondaryBase: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderTopColor: 'rgba(255, 255, 255, 0.92)',
-    borderLeftColor: 'rgba(255, 255, 255, 0.75)',
-    borderRightColor: 'rgba(26, 25, 24, 0.08)',
-    borderBottomColor: 'rgba(217, 119, 69, 0.18)',
-    shadowColor: '#5C2818',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.10,
+    shadowOpacity: 0.25,
     shadowRadius: 10,
     elevation: 4,
   },
@@ -213,19 +244,21 @@ const styles = StyleSheet.create({
   },
   textBase: {
     fontFamily: 'sans-serif',
-    fontSize: 14,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 20,
     includeFontPadding: false,
     textAlignVertical: 'center',
     fontWeight: '800',
     letterSpacing: 0.2,
     textAlign: 'center',
+    flexShrink: 1,
   },
   primaryText: {
     color: '#FFFFFF',
   },
   secondaryText: {
-    color: '#1A1918',
+    color: '#D94514',
+    fontWeight: '700',
   },
   dangerText: {
     color: '#FFFFFF',

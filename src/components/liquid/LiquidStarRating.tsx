@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   PanResponder,
@@ -18,8 +18,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   clampValue,
+  CompletionOrangeAshes,
   LIQUID_SPRING,
   OpticalGlassSurface,
   WARM_LIQUID_PALETTE,
@@ -81,10 +83,14 @@ const StarNode: React.FC<StarNodeProps> = ({
   );
 };
 
+const CAPSULE_PAD_H = 14;
+
 /**
  * 6. LiquidStarRating (rate.js)
  * Pan-gesture Gaussian dome wave (lift * Math.exp(-(dx * dx) / 900))
- * raising stars smoothly under the user's finger.
+ * raising stars smoothly under the user's finger, with an upward-bulging
+ * circular glass dome sdCircle(px, py, wx, CY - 8 * lift, 24 + 6 * lift)
+ * and floating "X / 5" readout tracking the active/scrubbed star above the dome.
  */
 export const LiquidStarRating: React.FC<LiquidStarRatingProps> = ({
   value,
@@ -94,16 +100,36 @@ export const LiquidStarRating: React.FC<LiquidStarRatingProps> = ({
   style,
   accessibilityLabel = 'Meal rating',
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const [rowWidth, setRowWidth] = useState(240);
   const lastRatedRef = useRef(value);
 
   const fingerX = useSharedValue(-999);
   const isDragging = useSharedValue(0);
-
   const starSlotWidth = rowWidth / Math.max(maxStars, 1);
+  const initialDomeX =
+    value > 0
+      ? CAPSULE_PAD_H + clampValue(value - 1, 0, maxStars - 1) * starSlotWidth + starSlotWidth / 2
+      : CAPSULE_PAD_H + starSlotWidth / 2;
+  const domeX = useSharedValue(initialDomeX);
+  const activeFlag = useSharedValue(value > 0 ? 1 : 0);
+
+  useEffect(() => {
+    lastRatedRef.current = value;
+    activeFlag.value = value > 0 ? 1 : 0;
+    if (value > 0) {
+      const targetX =
+        CAPSULE_PAD_H + clampValue(value - 1, 0, maxStars - 1) * starSlotWidth + starSlotWidth / 2;
+      domeX.value = reducedMotion
+        ? withTiming(targetX, { duration: 0 })
+        : withSpring(targetX, LIQUID_SPRING);
+    }
+  }, [value, maxStars, starSlotWidth, reducedMotion, domeX, activeFlag]);
 
   const updateRatingFromX = (localX: number) => {
+    const clampedX = clampValue(localX, starSlotWidth / 2, rowWidth - starSlotWidth / 2);
+    domeX.value = CAPSULE_PAD_H + clampedX;
     const clamped = clampValue(Math.ceil(localX / starSlotWidth), 1, maxStars);
     if (clamped !== lastRatedRef.current) {
       lastRatedRef.current = clamped;
@@ -135,71 +161,124 @@ export const LiquidStarRating: React.FC<LiquidStarRatingProps> = ({
         },
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [disabled, starSlotWidth, maxStars, reducedMotion],
+    [disabled, starSlotWidth, maxStars, reducedMotion, rowWidth],
   );
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
-    if (w > 0) setRowWidth(w);
+    if (w > 0 && Math.abs(w - rowWidth) > 0.5) setRowWidth(w);
   };
 
+  const floatingReadoutStyle = useAnimatedStyle(() => {
+    const lift = Math.max(isDragging.value, activeFlag.value * 0.35);
+    const visible = activeFlag.value > 0 || isDragging.value > 0.05;
+    return {
+      opacity: visible ? 1 : 0,
+      transform: [
+        { translateX: domeX.value - 28 },
+        { translateY: -8 * lift },
+      ],
+    };
+  });
+
+  const displayRating = Math.max(1, Math.min(maxStars, Math.round(value || 1)));
+
   return (
-    <OpticalGlassSurface borderRadius={26} style={[styles.surface, style]}>
-      <View
-        style={styles.container}
-        accessibilityRole="adjustable"
-        accessibilityLabel={accessibilityLabel}
-      >
-        <View
-          style={styles.starsRow}
-          onLayout={handleLayout}
-          {...panResponder.panHandlers}
+    <View style={[styles.outerWrap, style]}>
+      <CompletionOrangeAshes trigger={value} />
+      {/* Floating "X / 5" readout tracking active/scrubbed star above the bulging dome */}
+      <Animated.View style={[styles.floatingReadoutWrap, floatingReadoutStyle]} pointerEvents="none">
+        <Text
+          style={[
+            styles.floatingReadout,
+            { color: isDark ? '#F26A21' : '#E8531E' },
+          ]}
+          numberOfLines={1}
         >
-          {Array.from({ length: maxStars }).map((_, idx) => (
-            <StarNode
-              key={idx}
-              index={idx}
-              starCenterX={idx * starSlotWidth + starSlotWidth / 2}
-              active={idx < value}
-              fingerX={fingerX}
-              isDragging={isDragging}
-              disabled={disabled}
-              onPress={() => {
-                safeHaptics.selection();
-                onChange(idx + 1);
-              }}
-            />
-          ))}
-        </View>
-        <Text style={styles.readout}>
-          {value.toFixed(1)} / {maxStars}
+          {displayRating} / {maxStars}
         </Text>
-      </View>
-    </OpticalGlassSurface>
+      </Animated.View>
+
+      <OpticalGlassSurface borderRadius={26} style={styles.surface}>
+        <View
+          style={styles.container}
+          accessibilityRole="adjustable"
+          accessibilityLabel={accessibilityLabel}
+        >
+          <View
+            style={styles.starsRow}
+            onLayout={handleLayout}
+            {...panResponder.panHandlers}
+          >
+            {Array.from({ length: maxStars }).map((_, idx) => (
+              <StarNode
+                key={idx}
+                index={idx}
+                starCenterX={idx * starSlotWidth + starSlotWidth / 2}
+                active={idx < value}
+                fingerX={fingerX}
+                isDragging={isDragging}
+                disabled={disabled}
+                onPress={() => {
+                  safeHaptics.selection();
+                  onChange(idx + 1);
+                }}
+              />
+            ))}
+          </View>
+        </View>
+      </OpticalGlassSurface>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  outerWrap: {
+    alignSelf: 'stretch',
+    paddingTop: 40,
+    overflow: 'visible',
+    position: 'relative',
+  },
+  floatingReadoutWrap: {
+    position: 'absolute',
+    top: 2,
+    left: 0,
+    width: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 5,
+  },
+  floatingReadout: {
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
   surface: {
     alignSelf: 'stretch',
+    zIndex: 2,
   },
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
+    justifyContent: 'center',
+    paddingHorizontal: CAPSULE_PAD_H,
     paddingVertical: 6,
     minHeight: 56,
   },
   starsRow: {
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
+    justifyContent: 'space-between',
   },
   starTouch: {
-    minWidth: 48,
+    flex: 1,
     minHeight: 48,
+    maxWidth: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -211,13 +290,6 @@ const styles = StyleSheet.create({
   },
   starInactive: {
     color: WARM_LIQUID_PALETTE.inkSecondary,
-  },
-  readout: {
-    marginLeft: 8,
-    fontSize: 13,
-    fontWeight: '700',
-    color: WARM_LIQUID_PALETTE.inkPrimary,
-    fontVariant: ['tabular-nums'],
   },
 });
 

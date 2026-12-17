@@ -1,8 +1,9 @@
 import { GlassCard } from "../components/GlassCard";
 import { LiquidCopyPill, SlideToConfirmPill } from "../components/liquid";
 import { GlassBackground } from "../components/GlassBackground";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useState, useEffect } from "react";
 import {
   StyleSheet,
@@ -17,6 +18,7 @@ import {
   Platform
 } from "react-native";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import axios from "axios";
 import CacheService from "../services/CacheService";
 import { safeHaptics } from "../utils/haptics";
@@ -41,6 +43,9 @@ const AwaitingShieldGraphic = () => (
 
 const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl, user, isSupervisor } = useAuth();
+  const { isDark, colors } = useTheme();
+  const accentInk = isDark ? "#FF9E57" : "#D94514";
+  const secondaryInk = isDark ? "#E7E5E4" : "#5C5855";
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<any>(null);
@@ -112,6 +117,12 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
             styles.contentContainer,
             { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom + 24, 40) },
           ]}
+          removeClippedSubviews={true}
+          keyboardShouldPersistTaps="handled"
+          overScrollMode="never"
+          nestedScrollEnabled={true}
+          decelerationRate="normal"
+          scrollEventThrottle={16}
         >
           <SkeletonCard height={80} style={{ marginBottom: 16 }} />
           <SkeletonCard height={140} style={{ marginBottom: 16 }} />
@@ -148,13 +159,20 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <GlassBackground style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
     <ScrollView
       style={[styles.container, { backgroundColor: "transparent" }]}
       contentContainerStyle={[
         styles.contentContainer,
-        { paddingTop: Math.max(insets.top, 16), paddingBottom: Math.max(insets.bottom + 24, 40) },
+        { paddingTop: 12, paddingBottom: Math.max(insets.bottom, 24) + 96 },
       ]}
       showsVerticalScrollIndicator={false}
+      removeClippedSubviews={true}
+      keyboardShouldPersistTaps="handled"
+      overScrollMode="never"
+      nestedScrollEnabled={true}
+      decelerationRate="normal"
+      scrollEventThrottle={16}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -167,32 +185,28 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
       {/* Top Nav Bar */}
       <View style={styles.navBar}>
         <View style={styles.navTitleCol}>
-          <View style={styles.navEyebrowRow}>
-            <View style={styles.navPurpleDot} />
-            <Text style={styles.navEyebrowText}>NFC GATE CHECK-IN</Text>
-          </View>
-          <Text style={styles.navTitleText} accessibilityRole="header">Mess Attendance</Text>
+          <Text style={[styles.navTitleText, { color: accentInk }]} accessibilityRole="header">Mess Attendance</Text>
         </View>
 
         <View style={styles.navRightWrap}>
           <TouchableOpacity
-            style={styles.navCircleBtn}
+            style={[styles.navCircleBtn, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
             onPress={() => navigation?.goBack?.()}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Text style={styles.navArrowText}>‹</Text>
+            <Text style={[styles.navArrowText, { color: accentInk }]}>‹</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.navCircleBtn}
+            style={[styles.navCircleBtn, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
             onPress={() => fetchAttendance()}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Refresh attendance"
           >
-            <Text style={styles.navDotsText}>↻</Text>
+            <Text style={[styles.navDotsText, { color: accentInk }]}>↻</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -206,13 +220,13 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
 
           <View style={styles.headerContent}>
             <View style={styles.headerTopRow}>
-              <Text style={styles.headerTitleText}>NFC Mess Attendance</Text>
+              <Text style={[styles.headerTitleText, { color: accentInk }]}>NFC Mess Attendance</Text>
               <View style={styles.readyBadge}>
                 <View style={styles.greenReadyDot} />
                 <Text style={styles.readyBadgeText}>Ready</Text>
               </View>
             </View>
-            <Text style={styles.headerSubtitleText}>
+            <Text style={[styles.headerSubtitleText, { color: secondaryInk }]}>
               {isSupervisor
                 ? "Attendance status and meal history of hostel students."
                 : "Tap your NFC-enabled ID card at the entrance to verify entry."}
@@ -236,12 +250,12 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
           </View>
 
           <View style={styles.searchRow}>
-            <View style={styles.inputWrapper}>
+            <View style={[styles.inputWrapper, { borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }]}>
               <Text style={styles.idCardPrefixIcon}>🪪</Text>
               <TextInput
-                style={styles.searchInput}
+                style={[styles.searchInput, { color: isDark ? "#FFFFFF" : "#1A1918" }]}
                 placeholder="e.g. RA1001"
-                placeholderTextColor="#6A6663"
+                placeholderTextColor={colors.textMuted}
                 value={searchRoll}
                 onChangeText={setSearchRoll}
                 autoCapitalize="characters"
@@ -269,13 +283,12 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
         <GlassCard style={styles.awaitingCard}>
           <AwaitingShieldGraphic />
 
-          <Text style={styles.awaitingTitle}>Awaiting Student Query</Text>
-          <Text style={styles.awaitingSubText}>
+          <Text style={[styles.awaitingTitle, { color: accentInk }]}>Awaiting Student Query</Text>
+          <Text style={[styles.awaitingSubText, { color: secondaryInk }]}>
             No student record selected. Enter a valid student roll number in the search bar above to view their details.
           </Text>
 
           <View style={styles.readerActiveBadge}>
-            <View style={styles.purpleBadgeDot} />
             <Text style={styles.readerActiveText}>
               NFC Reader Active & Paired
             </Text>
@@ -295,9 +308,9 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
                 </Text>
               </View>
               <View style={styles.studentInfoTextCol}>
-                <Text style={styles.studentInfoLabel}>VIEWING ATTENDANCE FOR</Text>
-                <Text style={styles.studentInfoName}>{data.student_name}</Text>
-                <Text style={styles.studentInfoRoll}>Roll Number: {searchedRoll || data.roll_number}</Text>
+                <Text style={[styles.studentInfoLabel, { color: secondaryInk }]}>VIEWING ATTENDANCE FOR</Text>
+                <Text style={[styles.studentInfoName, { color: accentInk }]}>{data.student_name}</Text>
+                <Text style={[styles.studentInfoRoll, { color: secondaryInk }]}>Roll Number: {searchedRoll || data.roll_number}</Text>
               </View>
             </View>
             <View style={{ marginTop: 12, gap: 10 }}>
@@ -335,17 +348,17 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
 
             {/* Attendance Rate Circular Ring Card */}
             <GlassCard style={[styles.statSection, styles.pctCard]}>
-              <Text style={styles.cardLabel}>ATTENDANCE RATE</Text>
+              <Text style={[styles.cardLabel, { color: secondaryInk }]}>ATTENDANCE RATE</Text>
               <View style={styles.progressCircle}>
-                <Text style={styles.pctText}>{pct}%</Text>
+                <Text style={[styles.pctText, { color: accentInk }]}>{pct}%</Text>
               </View>
-              <Text style={styles.pctSub}>Reserved vs Attended</Text>
+              <Text style={[styles.pctSub, { color: secondaryInk }]}>Reserved vs Attended</Text>
             </GlassCard>
           </View>
 
           {/* 4-Meal Attendance Status Cards */}
           <GlassCard style={styles.mealStatusGridCard}>
-            <Text style={styles.sectionTitle}>TODAY'S 4-MEAL CHECK-INS</Text>
+            <Text style={[styles.sectionTitle, { color: accentInk }]}>TODAY'S 4-MEAL CHECK-INS</Text>
             <View style={styles.mealStatusGrid}>
               {(["breakfast", "lunch", "snacks", "dinner"] as const).map((mealKey) => {
                 const mealStatus = getMealAttendanceStatus(mealKey);
@@ -353,7 +366,7 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
                 const label = mealKey.charAt(0).toUpperCase() + mealKey.slice(1);
                 return (
                   <View key={mealKey} style={styles.mealStatusTile}>
-                    <Text style={styles.mealStatusTileLabel}>{label}</Text>
+                    <Text style={[styles.mealStatusTileLabel, { color: accentInk }]}>{label}</Text>
                     <View style={[styles.statusBadge, isPresent ? styles.presentBadge : styles.absentBadge]}>
                       <Text style={[styles.statusBadgeText, isPresent ? styles.presentBadgeText : styles.absentBadgeText]}>
                         {mealStatus}
@@ -367,12 +380,12 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
 
           {/* History List */}
           <GlassCard style={styles.historyCard}>
-            <Text style={styles.sectionTitle}>ATTENDANCE HISTORY</Text>
+            <Text style={[styles.sectionTitle, { color: accentInk }]}>ATTENDANCE HISTORY</Text>
             {history.length === 0 ? (
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyIcon}>📋</Text>
-                <Text style={styles.emptyTitle}>No Attendance Records Yet</Text>
-                <Text style={styles.emptySubtitle}>
+                <Text style={[styles.emptyTitle, { color: accentInk }]}>No Attendance Records Yet</Text>
+                <Text style={[styles.emptySubtitle, { color: secondaryInk }]}>
                   Attendance check-in scans will be displayed here in real time.
                 </Text>
               </View>
@@ -387,8 +400,8 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
                   accessibilityLabel={`${item.date} ${item.meal_type} ${item.status}`}
                 >
                   <View>
-                    <Text style={styles.historyDate}>{item.date}</Text>
-                    <Text style={styles.historyMeal}>{item.meal_type?.toUpperCase()}</Text>
+                    <Text style={[styles.historyDate, { color: accentInk }]}>{item.date}</Text>
+                    <Text style={[styles.historyMeal, { color: secondaryInk }]}>{item.meal_type?.toUpperCase()}</Text>
                   </View>
                   <View style={[styles.statusBadge, item.status === "present" ? styles.presentBadge : styles.absentBadge]}>
                     <Text style={[styles.statusBadgeText, item.status === "present" ? styles.presentBadgeText : styles.absentBadgeText]}>
@@ -404,6 +417,8 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
 
       <View style={{ height: 40 }} />
     </ScrollView>
+    </SafeAreaView>
+    <GlassBottomNav role="student" activeRoute="Attendance" navigation={navigation} />
     </GlassBackground>
   );
 };
@@ -423,13 +438,13 @@ const styles = StyleSheet.create({
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: "#F7F4F0",
+    backgroundColor: "rgba(14, 14, 14, 0.78)",
     justifyContent: "center",
     alignItems: "center",
   },
   loadingText: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
+    color: "#A8A29E",
     marginTop: 12,
     fontSize: 13,
   },
@@ -456,19 +471,19 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.8,
-    color: "#5C2818",
+    color: "#A8A29E",
     textTransform: "uppercase",
   },
   navCircleBtn: {
     minWidth: 48,
     minHeight: 48,
     borderRadius: 9999,
-    backgroundColor: "rgba(255, 255, 255, 0.56)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#5C2818",
+    shadowColor: "#A8A29E",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.10,
     shadowRadius: 12,
@@ -523,10 +538,6 @@ const styles = StyleSheet.create({
   headerLeftIconBox: {
     width: 48,
     height: 48,
-    borderRadius: 18,
-    backgroundColor: "rgba(252, 213, 190, 0.72)",
-    borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.24)",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 14,
@@ -553,19 +564,18 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "700",
-    color: "#1A1918",
+    color: "#D94514",
   },
   readyBadge: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.95)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 10,
     height: 26,
     borderRadius: 9999,
-    shadowColor: "#5C2818",
+    shadowColor: "#A8A29E",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 6,
@@ -575,12 +585,12 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#15803D",
+    backgroundColor: "#22C55E",
     marginRight: 5,
   },
   readyBadgeText: {
     fontFamily: "sans-serif",
-    color: "#15803D",
+    color: "#22C55E",
     fontSize: 11,
     lineHeight: 14,
     includeFontPadding: false,
@@ -590,7 +600,7 @@ const styles = StyleSheet.create({
   headerSubtitleText: {
     fontFamily: "sans-serif",
     fontSize: 14,
-    color: "#5C2818",
+    color: "#A8A29E",
     lineHeight: 20,
   },
 
@@ -618,13 +628,13 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 9,
     fontWeight: "800",
-    color: "#6A6663",
+    color: "#A8A29E",
     letterSpacing: 0.5,
     lineHeight: 12,
   },
   searchQueryNote: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
+    color: "#A8A29E",
     fontSize: 11,
     fontWeight: "500",
   },
@@ -636,12 +646,13 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
-    borderRadius: 9999,
+    backgroundColor: "transparent",
+    borderRadius: 0,
     minHeight: 52,
-    paddingHorizontal: 16,
-    borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    paddingHorizontal: 4,
+    borderWidth: 0,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(26, 25, 24, 0.08)",
     marginRight: 10,
   },
   idCardPrefixIcon: {
@@ -708,9 +719,8 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 20,
-    backgroundColor: "rgba(232, 83, 30, 0.12)",
-    borderWidth: 1.5,
-    borderColor: "#E8531E",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -728,7 +738,7 @@ const styles = StyleSheet.create({
   },
   awaitingSubText: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
+    color: "#A8A29E",
     fontSize: 12,
     lineHeight: 18,
     textAlign: "center",
@@ -738,9 +748,8 @@ const styles = StyleSheet.create({
   readerActiveBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(232, 83, 30, 0.10)",
-    borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.28)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 14,
@@ -776,9 +785,8 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 9999,
-    backgroundColor: "rgba(252, 213, 190, 0.72)",
-    borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.24)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -786,7 +794,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 18,
     fontWeight: "700",
-    color: "#5C2818",
+    color: "#A8A29E",
   },
   studentInfoTextCol: {
     flex: 1,
@@ -828,10 +836,7 @@ const styles = StyleSheet.create({
   },
   mealStatusTile: {
     width: "48%",
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    backgroundColor: "transparent",
     padding: 12,
     minHeight: 48,
     flexDirection: "row",
@@ -870,7 +875,7 @@ const styles = StyleSheet.create({
   cardLabel: {
     fontFamily: "sans-serif",
     fontSize: 10,
-    color: "#6A6663",
+    color: "#A8A29E",
     fontWeight: "800",
     letterSpacing: 0.5,
     marginBottom: 8,
@@ -882,19 +887,18 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   presentText: {
-    color: "#15803D",
+    color: "#22C55E",
   },
   absentText: {
-    color: "#D13B1C",
+    color: "#F87171",
   },
   timeBadge: {
-    backgroundColor: "rgba(3, 105, 161, 0.10)",
+    backgroundColor: "transparent",
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     marginTop: 4,
-    borderWidth: 1,
-    borderColor: "rgba(3, 105, 161, 0.25)",
+    borderWidth: 0,
   },
   timeBadgeText: {
     fontFamily: "sans-serif",
@@ -908,7 +912,7 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 34,
     borderWidth: 6,
-    borderColor: "rgba(26, 25, 24, 0.08)",
+    borderColor: "rgba(255, 255, 255, 0.10)",
     borderTopColor: "#0369A1",
     justifyContent: "center",
     alignItems: "center",
@@ -924,7 +928,7 @@ const styles = StyleSheet.create({
   pctSub: {
     fontFamily: "sans-serif",
     fontSize: 10,
-    color: "#6A6663",
+    color: "#A8A29E",
     fontWeight: "600",
   },
 
@@ -937,7 +941,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 10,
     fontWeight: "800",
-    color: "#6A6663",
+    color: "#A8A29E",
     letterSpacing: 0.8,
     marginBottom: 14,
   },
@@ -961,13 +965,13 @@ const styles = StyleSheet.create({
   emptySubtitle: {
     fontFamily: 'sans-serif',
     fontSize: 11,
-    color: '#6A6663',
+    color: '#A8A29E',
     textAlign: 'center',
     paddingHorizontal: 20,
   },
   emptyText: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
+    color: "#A8A29E",
     fontSize: 12,
     textAlign: "center",
     marginVertical: 12,
@@ -980,7 +984,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     minHeight: 48,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(26, 25, 24, 0.08)",
+    borderBottomColor: "rgba(255, 255, 255, 0.10)",
   },
   historyDate: {
     fontFamily: "sans-serif",
@@ -1010,14 +1014,12 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   presentBadge: {
-    backgroundColor: "rgba(21, 128, 61, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(21, 128, 61, 0.30)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
   },
   absentBadge: {
-    backgroundColor: "rgba(209, 59, 28, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(209, 59, 28, 0.30)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
   },
   statusBadgeText: {
     fontFamily: "sans-serif",
@@ -1029,10 +1031,10 @@ const styles = StyleSheet.create({
     color: "#1A1918",
   },
   presentBadgeText: {
-    color: "#15803D",
+    color: "#22C55E",
   },
   absentBadgeText: {
-    color: "#D13B1C",
+    color: "#F87171",
   },
 });
 

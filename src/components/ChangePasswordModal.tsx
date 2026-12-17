@@ -1,5 +1,4 @@
 import { MotiView } from "moti";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useReducedMotion } from "react-native-reanimated";
 import React, { useState } from "react";
@@ -18,6 +17,7 @@ import {
 } from "react-native";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { isValidPassword } from "../utils/validationUtils";
 import { GoldButton } from "./GoldButton";
 
@@ -40,6 +40,7 @@ const LockGraphic = () => (
 const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentifier = "" }) => {
   const reducedMotion = useReducedMotion();
   const { apiUrl } = useAuth();
+  const { isDark, colors } = useTheme();
   const [identifier, setIdentifier] = useState(defaultIdentifier);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -118,10 +119,12 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
         style={styles.modalOverlay}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <BlurView
-          intensity={Platform.OS === "android" ? 40 : 50}
-          tint="light"
-          style={StyleSheet.absoluteFill}
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: isDark ? "rgba(10, 8, 7, 0.72)" : "rgba(255, 248, 242, 0.72)" },
+          ]}
         />
         <MotiView
           from={
@@ -131,17 +134,26 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
           }
           animate={{ opacity: 1, scale: 1, translateY: 0 }}
           transition={{ type: "timing", duration: reducedMotion ? 0 : 240 }}
-          style={styles.modalCard}
+          style={[
+            styles.modalCard,
+            {
+              backgroundColor: colors.cardLower,
+              borderTopColor: colors.inputBorder,
+              borderLeftColor: colors.inputBorder,
+            },
+          ]}
         >
-          <BlurView
-            intensity={Platform.OS === "android" ? 50 : 60}
-            tint="light"
-            style={StyleSheet.absoluteFill}
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: isDark ? "rgba(16, 14, 13, 0.84)" : "rgba(255, 255, 255, 0.72)" },
+            ]}
           />
           <LinearGradient
             colors={[
-              "rgba(255, 255, 255, 0.65)",
-              "rgba(255, 255, 255, 0.15)",
+              "rgba(255, 255, 255, 0.08)",
+              "rgba(255, 255, 255, 0.0)",
               "rgba(217, 119, 69, 0.14)",
             ]}
             start={{ x: 0.2, y: 0 }}
@@ -151,26 +163,14 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
           />
 
           <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-            {/* Hero Status Pills */}
-            <View style={styles.heroStatusRow}>
-              <View style={styles.securityPill}>
-                <View style={styles.securityDot} />
-                <Text style={styles.securityPillText}>ACCOUNT SECURITY</Text>
-              </View>
-              <View style={styles.syncedPill}>
-                <View style={styles.syncedDot} />
-                <Text style={styles.syncedPillText}>Synced</Text>
-              </View>
-            </View>
-
             {/* Hero Lock Squircle + Title & Subtitle */}
             <View style={styles.heroHeaderRow}>
-              <View style={styles.lockIconBox}>
+              <View style={[styles.lockIconBox, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}>
                 <LockGraphic />
               </View>
               <View style={styles.heroHeaderTextWrap}>
-                <Text style={styles.modalTitle} accessibilityRole="header">Change Password</Text>
-                <Text style={styles.modalSubtitle}>
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]} accessibilityRole="header">Change Password</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
                   Enter your current credentials and choose a secure new password.
                 </Text>
               </View>
@@ -178,12 +178,12 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
 
             {/* ROLL NUMBER / EMAIL */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>ROLL NUMBER / EMAIL</Text>
-              <View style={styles.inputBoxRow}>
+              <Text style={[styles.label, { color: colors.textMuted }]}>ROLL NUMBER / EMAIL</Text>
+              <View style={[styles.inputBoxRow, { backgroundColor: colors.inputBg, borderTopColor: colors.inputBorder, borderLeftColor: colors.inputBorder, borderRightColor: colors.inputBorder }]}>
                 <TextInput
-                  style={[styles.inputField, styles.tabularInput]}
+                  style={[styles.inputField, styles.tabularInput, { color: colors.textPrimary }]}
                   placeholder="Enter roll number or email"
-                  placeholderTextColor="#6A6663"
+                  placeholderTextColor={colors.textMuted}
                   value={identifier}
                   onChangeText={setIdentifier}
                   autoCapitalize="none"
@@ -198,12 +198,12 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
 
             {/* CURRENT PASSWORD */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>CURRENT PASSWORD</Text>
-              <View style={styles.inputBoxRow}>
+              <Text style={[styles.label, { color: colors.textMuted }]}>CURRENT PASSWORD</Text>
+              <View style={[styles.inputBoxRow, { backgroundColor: colors.inputBg, borderTopColor: colors.inputBorder, borderLeftColor: colors.inputBorder, borderRightColor: colors.inputBorder }]}>
                 <TextInput
-                  style={styles.inputField}
+                  style={[styles.inputField, { color: colors.textPrimary }]}
                   placeholder="Current Password"
-                  placeholderTextColor="#6A6663"
+                  placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showCurrentPassword}
                   value={currentPassword}
                   onChangeText={setCurrentPassword}
@@ -231,14 +231,14 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
             {/* NEW PASSWORD (min 8 chars) */}
             <View style={styles.inputGroup}>
               <View style={styles.labelRow}>
-                <Text style={styles.label}>NEW PASSWORD </Text>
-                <Text style={styles.labelSubText}>(MIN 8 CHARS)</Text>
+                <Text style={[styles.label, { color: colors.textMuted }]}>NEW PASSWORD </Text>
+                <Text style={[styles.labelSubText, { color: colors.textMuted }]}>(MIN 8 CHARS)</Text>
               </View>
-              <View style={styles.inputBoxRow}>
+              <View style={[styles.inputBoxRow, { backgroundColor: colors.inputBg, borderTopColor: colors.inputBorder, borderLeftColor: colors.inputBorder, borderRightColor: colors.inputBorder }]}>
                 <TextInput
-                  style={styles.inputField}
+                  style={[styles.inputField, { color: colors.textPrimary }]}
                   placeholder="New Password"
-                  placeholderTextColor="#6A6663"
+                  placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showNewPassword}
                   value={newPassword}
                   onChangeText={setNewPassword}
@@ -265,12 +265,12 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
 
             {/* CONFIRM NEW PASSWORD */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>CONFIRM NEW PASSWORD</Text>
-              <View style={styles.inputBoxRow}>
+              <Text style={[styles.label, { color: colors.textMuted }]}>CONFIRM NEW PASSWORD</Text>
+              <View style={[styles.inputBoxRow, { backgroundColor: colors.inputBg, borderTopColor: colors.inputBorder, borderLeftColor: colors.inputBorder, borderRightColor: colors.inputBorder }]}>
                 <TextInput
-                  style={styles.inputField}
+                  style={[styles.inputField, { color: colors.textPrimary }]}
                   placeholder="Confirm New Password"
-                  placeholderTextColor="#6A6663"
+                  placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showConfirmPassword}
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
@@ -326,7 +326,7 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(26, 25, 24, 0.30)",
+    backgroundColor: "rgba(5, 5, 5, 0.62)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
@@ -334,12 +334,12 @@ const styles = StyleSheet.create({
   modalCard: {
     width: "100%",
     maxWidth: 420,
-    backgroundColor: "rgba(255, 255, 255, 0.84)",
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
     borderRadius: 32,
     borderWidth: 1.5,
-    borderTopColor: "rgba(255, 255, 255, 0.92)",
-    borderLeftColor: "rgba(255, 255, 255, 0.72)",
-    borderRightColor: "rgba(255, 255, 255, 0.28)",
+    borderTopColor: "rgba(255, 255, 255, 0.18)",
+    borderLeftColor: "rgba(255, 255, 255, 0.18)",
+    borderRightColor: "rgba(232, 83, 30, 0.24)",
     borderBottomColor: "rgba(217, 119, 69, 0.18)",
     overflow: "hidden",
     shadowColor: "#5C2818",
@@ -362,7 +362,7 @@ const styles = StyleSheet.create({
   securityPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 245, 238, 0.86)",
+    backgroundColor: "rgba(232, 83, 30, 0.14)",
     borderWidth: 1,
     borderColor: "rgba(232, 83, 30, 0.24)",
     paddingHorizontal: 12,
@@ -386,9 +386,9 @@ const styles = StyleSheet.create({
   syncedPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.96)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 9999,
@@ -419,9 +419,9 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.95)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -467,7 +467,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "800",
-    color: "#1A1918",
+    color: "#FFFFFF",
     letterSpacing: -0.2,
     marginBottom: 4,
   },
@@ -509,11 +509,11 @@ const styles = StyleSheet.create({
   inputBoxRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.86)",
-    borderWidth: 1.5,
-    borderTopColor: "rgba(255, 255, 255, 0.96)",
-    borderLeftColor: "rgba(255, 255, 255, 0.82)",
-    borderRightColor: "rgba(26, 25, 24, 0.08)",
+    backgroundColor: "rgba(255, 255, 255, 0.62)",
+    borderWidth: 1,
+    borderTopColor: "rgba(255, 255, 255, 0.14)",
+    borderLeftColor: "rgba(255, 255, 255, 0.14)",
+    borderRightColor: "rgba(255, 255, 255, 0.14)",
     borderBottomColor: "rgba(217, 119, 69, 0.18)",
     borderRadius: 26,
     minHeight: 52,
@@ -525,7 +525,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     flex: 1,
     paddingHorizontal: 16,
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontSize: 14,
     lineHeight: 18,
     includeFontPadding: false,

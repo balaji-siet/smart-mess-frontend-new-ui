@@ -7,10 +7,12 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ScrollView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth, getApiUrl } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 
 const ServerConfigScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
   const { apiUrl, setCustomApiUrl } = useAuth();
+  const { isDark, colors } = useTheme();
   const [urlInput, setUrlInput] = useState(apiUrl);
   const [saving, setSaving] = useState(false);
 
@@ -49,42 +51,47 @@ const ServerConfigScreen = ({ navigation }: any) => {
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        removeClippedSubviews={true}
+        overScrollMode="never"
+        nestedScrollEnabled={true}
+        decelerationRate="normal"
+        scrollEventThrottle={16}
       >
         <View style={styles.headerRow}>
           {navigation?.canGoBack?.() ? (
             <TouchableOpacity
-              style={styles.backBtn}
+              style={[styles.backBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
               onPress={() => navigation.goBack()}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Text style={styles.backIcon}>‹</Text>
+              <Text style={[styles.backIcon, { color: colors.textPrimary }]}>‹</Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.backBtnPlaceholder} />
           )}
           <View style={styles.headerTitleWrap}>
             <Text style={styles.eyebrow}>NETWORK GATEWAY</Text>
-            <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
+            <Text style={[styles.title, { color: colors.textPrimary }]} accessibilityRole="header" numberOfLines={1}>
               Server Configuration
             </Text>
           </View>
           <View style={styles.backBtnPlaceholder} />
         </View>
 
-        <Text style={styles.description}>
+        <Text style={[styles.description, { color: colors.textSecondary }]}>
           Configure the Backend API base URL used for network requests throughout the SMART MESS application.
         </Text>
 
         <GlassCard style={styles.configCard} strong>
-          <Text style={styles.label}>BACKEND API BASE URL</Text>
+          <Text style={[styles.label, { color: colors.textMuted }]}>BACKEND API BASE URL</Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, { color: colors.textPrimary, borderBottomColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(26,25,24,0.08)' }]}
             value={urlInput}
             onChangeText={setUrlInput}
             placeholder="https://bava-backend.onrender.com/api"
-            placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+            placeholderTextColor={colors.textMuted}
             autoCapitalize="none"
             autoCorrect={false}
             cursorColor={smartMessGlassTheme.colors.warmOrange}
@@ -93,7 +100,7 @@ const ServerConfigScreen = ({ navigation }: any) => {
           />
 
           <View style={styles.defaultRow}>
-            <Text style={styles.hint} numberOfLines={2}>
+            <Text style={[styles.hint, { color: colors.textMuted }]} numberOfLines={2}>
               Default: {getApiUrl()}
             </Text>
             <LiquidCopyPill
@@ -149,12 +156,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.62)',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
     borderWidth: 1.5,
-    borderTopColor: 'rgba(255, 255, 255, 0.92)',
-    borderLeftColor: 'rgba(255, 255, 255, 0.72)',
-    borderRightColor: 'rgba(255, 255, 255, 0.28)',
-    borderBottomColor: 'rgba(217, 119, 69, 0.18)',
+    borderTopColor: '#FFFFFF',
+    borderLeftColor: 'rgba(255, 255, 255, 0.85)',
+    borderRightColor: 'rgba(255, 255, 255, 0.85)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.85)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -180,10 +187,10 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontFamily: 'sans-serif',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 1,
-    color: '#E8531E',
+    color: '#D94514',
     marginBottom: 2,
   },
   title: {
@@ -199,7 +206,7 @@ const styles = StyleSheet.create({
   description: {
     fontFamily: 'sans-serif',
     fontSize: 14,
-    color: '#6A6663',
+    color: '#A8A29E',
     marginBottom: 20,
     lineHeight: 20,
     textAlign: 'center',
@@ -210,18 +217,22 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: 'sans-serif',
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 12,
+    lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: 'center',
     fontWeight: '800',
     letterSpacing: 0.7,
-    color: '#6A6663',
+    color: '#A8A29E',
     marginBottom: 8,
   },
   input: {
     ...smartMessGlassTheme.input,
-    paddingHorizontal: 14,
+    backgroundColor: 'transparent',
+    color: '#1A1918',
+    borderWidth: 0,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 4,
     minHeight: 50,
     fontSize: 14,
     lineHeight: 18,
@@ -240,10 +251,10 @@ const styles = StyleSheet.create({
     flex: 1,
     flexShrink: 1,
     fontFamily: Platform.select({ android: 'monospace', ios: 'Courier', default: 'monospace' }),
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
     includeFontPadding: false,
-    color: '#6A6663',
+    color: '#A8A29E',
   },
   actionBtn: {
     marginBottom: 12,

@@ -12,7 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
-import { LIQUID_SPRING, WARM_LIQUID_PALETTE } from './liquidTheme';
+import { CompletionOrangeAshes, LIQUID_SPRING, WARM_LIQUID_PALETTE } from './liquidTheme';
 
 export interface BiometricLensButtonProps {
   onAuthenticate: () => Promise<boolean | void> | boolean | void;
@@ -42,6 +42,7 @@ export const BiometricLensButton: React.FC<BiometricLensButtonProps> = ({
   const reducedMotion = useReducedMotion();
   const [internalUnlocked, setInternalUnlocked] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [ashTrigger, setAshTrigger] = useState(0);
 
   const isUnlocked = controlledUnlocked ?? internalUnlocked;
   const isScanning = loading || scanning;
@@ -92,7 +93,7 @@ export const BiometricLensButton: React.FC<BiometricLensButtonProps> = ({
     const bg = interpolateColor(
       morphProgress.value,
       [0, 1],
-      [WARM_LIQUID_PALETTE.obsidian, WARM_LIQUID_PALETTE.emerald],
+      ['#242426', WARM_LIQUID_PALETTE.warmOrange],
     );
     return {
       width,
@@ -101,10 +102,20 @@ export const BiometricLensButton: React.FC<BiometricLensButtonProps> = ({
     };
   });
 
+  const unlockedGradientStyle = useAnimatedStyle(() => ({
+    opacity: morphProgress.value,
+  }));
+
   const laserStyle = useAnimatedStyle(() => ({
     opacity: isScanning && !isUnlocked ? 1 : 0,
     transform: [{ translateY: laserY.value * 44 }],
   }));
+
+  useEffect(() => {
+    if (isUnlocked) {
+      setAshTrigger((c) => c + 1);
+    }
+  }, [isUnlocked]);
 
   return (
     <Pressable
@@ -115,7 +126,16 @@ export const BiometricLensButton: React.FC<BiometricLensButtonProps> = ({
       accessibilityState={{ disabled, busy: isScanning }}
       style={[styles.touchTarget, style]}
     >
+      <CompletionOrangeAshes trigger={ashTrigger} />
       <Animated.View style={[styles.frame, frameStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFill, unlockedGradientStyle]} pointerEvents="none">
+          <LinearGradient
+            colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
         {!isUnlocked ? (
           <View style={styles.scanFrameInner}>
             <View style={[styles.corner, styles.tl]} />
@@ -174,14 +194,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 10,
     height: 10,
-    borderColor: WARM_LIQUID_PALETTE.porcelain,
+    borderColor: '#FFFFFF',
   },
   tl: { top: 10, left: 10, borderTopWidth: 2, borderLeftWidth: 2, borderTopLeftRadius: 3 },
   tr: { top: 10, right: 10, borderTopWidth: 2, borderRightWidth: 2, borderTopRightRadius: 3 },
   bl: { bottom: 10, left: 10, borderBottomWidth: 2, borderLeftWidth: 2, borderBottomLeftRadius: 3 },
   br: { bottom: 10, right: 10, borderBottomWidth: 2, borderRightWidth: 2, borderBottomRightRadius: 3 },
   scanGlyph: {
-    color: WARM_LIQUID_PALETTE.porcelain,
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },
@@ -197,7 +217,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   unlockedText: {
-    color: WARM_LIQUID_PALETTE.porcelain,
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800',
     letterSpacing: 0.3,

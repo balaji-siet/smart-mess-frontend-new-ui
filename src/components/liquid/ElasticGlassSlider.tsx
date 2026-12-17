@@ -90,7 +90,7 @@ export const ElasticGlassSlider: React.FC<ElasticGlassSliderProps> = ({
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
-    if (w > 0) setMeasuredWidth(w);
+    if (w > 0 && Math.abs(w - measuredWidth) > 0.5) setMeasuredWidth(w);
   };
 
   const elasticStyle = useAnimatedStyle(() => {

@@ -1,5 +1,4 @@
 import { MotiView } from "moti";
-import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { useReducedMotion } from "react-native-reanimated";
 import React, { useState, useEffect } from "react";
@@ -18,6 +17,7 @@ import {
 } from "react-native";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { formatSyncTimestamp } from "../utils/dateUtils";
 import { GoldButton } from "./GoldButton";
 import { LiquidSegmentedTabs } from "./liquid";
@@ -45,6 +45,7 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
 }) => {
   const reducedMotion = useReducedMotion();
   const { apiUrl, token } = useAuth();
+  const { isDark, colors } = useTheme();
   const [activeTab, setActiveTab] = useState<"feed" | "broadcast">("broadcast");
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -126,10 +127,12 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.modalOverlay}
       >
-        <BlurView
-          intensity={Platform.OS === "android" ? 40 : 50}
-          tint="light"
-          style={StyleSheet.absoluteFill}
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: isDark ? "rgba(10, 8, 7, 0.72)" : "rgba(255, 248, 242, 0.72)" },
+          ]}
         />
         <MotiView
           from={
@@ -139,17 +142,26 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
           }
           animate={{ opacity: 1, scale: 1, translateY: 0 }}
           transition={{ type: "timing", duration: reducedMotion ? 0 : 240 }}
-          style={styles.modalContent}
+          style={[
+            styles.modalContent,
+            {
+              backgroundColor: colors.cardLower,
+              borderTopColor: colors.inputBorder,
+              borderLeftColor: colors.inputBorder,
+            },
+          ]}
         >
-          <BlurView
-            intensity={Platform.OS === "android" ? 50 : 60}
-            tint="light"
-            style={StyleSheet.absoluteFill}
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: isDark ? "rgba(16, 14, 13, 0.84)" : "rgba(255, 255, 255, 0.72)" },
+            ]}
           />
           <LinearGradient
             colors={[
-              "rgba(255, 255, 255, 0.65)",
-              "rgba(255, 255, 255, 0.15)",
+              "rgba(255, 255, 255, 0.08)",
+              "rgba(255, 255, 255, 0.0)",
               "rgba(217, 119, 69, 0.14)",
             ]}
             start={{ x: 0.2, y: 0 }}
@@ -161,31 +173,30 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
           {/* Header */}
           <View style={styles.modalHeader}>
             <View style={styles.headerLeft}>
-              <View style={styles.headerGlowDot} />
-              <Text style={styles.headerTitle} numberOfLines={1}>
+              <Text style={[styles.headerTitle, { color: colors.textPrimary }]} numberOfLines={1}>
                 Supervisor Notifications
               </Text>
             </View>
 
             <TouchableOpacity
-              style={styles.closeCircleBtn}
+              style={[styles.closeCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
               onPress={onClose}
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Close notifications"
             >
-              <Text style={styles.closeIcon}>✕</Text>
+              <Text style={[styles.closeIcon, { color: colors.textPrimary }]}>✕</Text>
             </TouchableOpacity>
           </View>
 
           {/* Floating Hero Broadcast Card */}
-          <View style={styles.heroBroadcastCard}>
+          <View style={[styles.heroBroadcastCard, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}>
             <View style={styles.iconBox}>
               <Text style={styles.megaphoneEmoji}>📣</Text>
             </View>
             <View style={styles.headerTextWrap}>
-              <Text style={styles.heroTitle}>Operational Broadcasts</Text>
-              <Text style={styles.headerSubtitle}>
+              <Text style={[styles.heroTitle, { color: colors.textPrimary }]}>Operational Broadcasts</Text>
+              <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
                 Operational broadcasts & mess alert logs
               </Text>
             </View>
@@ -211,14 +222,10 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
             <View style={styles.feedContainer}>
               <View style={styles.feedControls}>
                 <View style={styles.feedTitleWrap}>
-                  <Text style={styles.feedPanelTitle}>Dispatched Alert Logs</Text>
-                  <View style={styles.syncedPill}>
-                    <View style={styles.syncedDot} />
-                    <Text style={styles.syncedText}>Synced</Text>
-                  </View>
+                  <Text style={[styles.feedPanelTitle, { color: colors.textPrimary }]}>Dispatched Alert Logs</Text>
                 </View>
                 <TouchableOpacity
-                  style={styles.refreshBtn}
+                  style={[styles.refreshBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
                   onPress={fetchNotifications}
                   activeOpacity={0.7}
                   accessibilityRole="button"
@@ -231,24 +238,24 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
               {loading ? (
                 <View style={styles.centerContainer}>
                   <ActivityIndicator size="large" color={smartMessGlassTheme.colors.warmOrange} />
-                  <Text style={styles.loadingText}>Fetching active broadcasts...</Text>
+                  <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Fetching active broadcasts...</Text>
                 </View>
               ) : notifications.length === 0 ? (
                 <View style={styles.emptyContainer}>
-                  <View style={styles.emptyIconCircle}>
+                  <View style={[styles.emptyIconCircle, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}>
                     <Text style={styles.emptyEmoji}>📭</Text>
                   </View>
-                  <Text style={styles.emptyTitle}>No Active Notices</Text>
-                  <Text style={styles.emptySubtitle}>
+                  <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No Active Notices</Text>
+                  <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
                     Create a new notice to broadcast operational updates to staff or students.
                   </Text>
                 </View>
               ) : (
                 <ScrollView style={styles.listScroll} showsVerticalScrollIndicator={false}>
                   {notifications.map((item) => (
-                    <View key={item.id} style={styles.noticeCard}>
+                    <View key={item.id} style={[styles.noticeCard, { backgroundColor: colors.secondaryPillBg, borderColor: colors.hairline }]}>
                       <View style={styles.noticeCardHeader}>
-                        <Text style={styles.noticeTitle} numberOfLines={1}>
+                        <Text style={[styles.noticeTitle, { color: colors.textPrimary }]} numberOfLines={1}>
                           {item.title}
                         </Text>
                         <View style={styles.audienceBadge}>
@@ -257,9 +264,9 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
                           </Text>
                         </View>
                       </View>
-                      <Text style={styles.noticeMessage}>{item.message}</Text>
+                      <Text style={[styles.noticeMessage, { color: colors.textSecondary }]}>{item.message}</Text>
                       {item.created_at && (
-                        <Text style={styles.noticeDate}>
+                        <Text style={[styles.noticeDate, { color: colors.textMuted }]}>
                           🕒 {formatSyncTimestamp(item.created_at)}
                         </Text>
                       )}
@@ -275,36 +282,40 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              <Text style={styles.formIntro}>
+              <Text style={[styles.formIntro, { color: colors.textSecondary }]}>
                 Broadcast an operational announcement to staff, students, or all mess members.
               </Text>
 
               {/* Notice Title Field */}
-              <Text style={styles.inputLabel}>NOTICE TITLE</Text>
-              <View style={styles.titleInputWrap}>
+              <Text style={[styles.inputLabel, { color: colors.textMuted }]}>NOTICE TITLE</Text>
+              <View style={[styles.titleInputWrap, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
                 <TextInput
-                  style={styles.titleInput}
+                  style={[styles.titleInput, { color: colors.textPrimary }]}
                   value={title}
                   onChangeText={(txt) => {
                     setTitle(txt);
                     if (dispatchStatusText) setDispatchStatusText(null);
                   }}
                   placeholder="e.g. Lunch Cutoff Extended 15 Mins"
-                  placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Notice Title"
                 />
                 <Text style={styles.inputTrailingIcon}>🔔</Text>
               </View>
 
               {/* Target Audience Segmented Pill Selector */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>TARGET AUDIENCE</Text>
+              <Text style={[styles.inputLabel, { marginTop: 14, color: colors.textMuted }]}>TARGET AUDIENCE</Text>
               <View style={styles.audienceRow} accessibilityRole="radiogroup" accessibilityLabel="Target Audience">
                 {(["supervisors", "all", "students"] as const).map((aud) => {
                   const isSelected = audience === aud;
                   return (
                     <TouchableOpacity
                       key={aud}
-                      style={[styles.audienceOptionBtn, isSelected && styles.audienceOptionBtnActive]}
+                      style={[
+                        styles.audienceOptionBtn,
+                        !isSelected && { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder },
+                        isSelected && styles.audienceOptionBtnActive,
+                      ]}
                       onPress={() => {
                         safeHaptics.selection();
                         setAudience(aud);
@@ -317,6 +328,7 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
                       <Text
                         style={[
                           styles.audienceOptionText,
+                          !isSelected && { color: colors.textSecondary },
                           isSelected && styles.audienceOptionTextActive,
                         ]}
                       >
@@ -328,16 +340,16 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
               </View>
 
               {/* Message Details Field */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>MESSAGE DETAILS</Text>
+              <Text style={[styles.inputLabel, { marginTop: 14, color: colors.textMuted }]}>MESSAGE DETAILS</Text>
               <TextInput
-                style={styles.textAreaInput}
+                style={[styles.textAreaInput, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.textPrimary }]}
                 value={message}
                 onChangeText={(txt) => {
                   setMessage(txt);
                   if (dispatchStatusText) setDispatchStatusText(null);
                 }}
                 placeholder="Enter details of the operational notice..."
-                placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+                placeholderTextColor={colors.textMuted}
                 multiline
                 numberOfLines={4}
                 accessibilityLabel="Message Details"
@@ -380,7 +392,7 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(26, 25, 24, 0.30)",
+    backgroundColor: "rgba(5, 5, 5, 0.62)",
     justifyContent: "center",
     alignItems: "center",
     padding: 16,
@@ -389,11 +401,11 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 440,
     maxHeight: "90%",
-    backgroundColor: "rgba(255, 255, 255, 0.84)",
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
     borderWidth: 1.5,
-    borderTopColor: "rgba(255, 255, 255, 0.92)",
-    borderLeftColor: "rgba(255, 255, 255, 0.72)",
-    borderRightColor: "rgba(255, 255, 255, 0.28)",
+    borderTopColor: "rgba(255, 255, 255, 0.18)",
+    borderLeftColor: "rgba(255, 255, 255, 0.18)",
+    borderRightColor: "rgba(232, 83, 30, 0.24)",
     borderBottomColor: "rgba(217, 119, 69, 0.18)",
     borderRadius: 32,
     padding: 20,
@@ -432,7 +444,7 @@ const styles = StyleSheet.create({
   heroBroadcastCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.52)",
+    backgroundColor: "rgba(255, 255, 255, 0.68)",
     borderRadius: 24,
     borderWidth: 1.5,
     borderTopColor: "rgba(255, 255, 255, 0.96)",
@@ -469,7 +481,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 20,
     fontWeight: "800",
-    color: "#1A1918",
+    color: "#FFFFFF",
     letterSpacing: -0.3,
     flexShrink: 1,
   },
@@ -477,7 +489,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 16,
     fontWeight: "700",
-    color: "#1A1918",
+    color: "#FFFFFF",
     letterSpacing: -0.1,
   },
   headerSubtitle: {
@@ -491,9 +503,9 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(255, 255, 255, 0.62)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#5C2818",
@@ -504,7 +516,7 @@ const styles = StyleSheet.create({
   },
   closeIcon: {
     fontFamily: "sans-serif",
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "700",
   },
@@ -529,7 +541,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 15,
     fontWeight: "700",
-    color: "#1A1918",
+    color: "#FFFFFF",
   },
   syncedPill: {
     flexDirection: "row",
@@ -538,7 +550,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 9999,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.9)",
   },
@@ -558,7 +570,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     minHeight: 48,
     borderRadius: 9999,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.2,
     borderColor: "rgba(26, 25, 24, 0.10)",
     alignItems: "center",
@@ -566,7 +578,7 @@ const styles = StyleSheet.create({
   },
   refreshBtnText: {
     fontFamily: "sans-serif",
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontSize: 12,
     fontWeight: "800",
   },
@@ -586,7 +598,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 28,
     paddingHorizontal: 20,
-    backgroundColor: "rgba(255, 255, 255, 0.56)",
+    backgroundColor: "rgba(255, 255, 255, 0.68)",
     borderRadius: 24,
     borderWidth: 1.5,
     borderColor: "rgba(255, 255, 255, 0.88)",
@@ -608,7 +620,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontFamily: "sans-serif",
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "700",
   },
@@ -627,7 +639,7 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 8,
     borderRadius: 20,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(255, 255, 255, 0.62)",
     borderWidth: 1.5,
     borderColor: "rgba(255, 255, 255, 0.90)",
   },
@@ -645,7 +657,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "700",
-    color: "#1A1918",
+    color: "#FFFFFF",
     flex: 1,
     marginRight: 8,
   },
@@ -703,9 +715,9 @@ const styles = StyleSheet.create({
   titleInputWrap: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    backgroundColor: "rgba(255, 255, 255, 0.68)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     borderRadius: 9999,
     minHeight: 52,
     paddingHorizontal: 16,
@@ -718,7 +730,7 @@ const styles = StyleSheet.create({
   titleInput: {
     fontFamily: "sans-serif",
     flex: 1,
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontSize: 14,
     lineHeight: 20,
     includeFontPadding: false,
@@ -732,11 +744,11 @@ const styles = StyleSheet.create({
   },
   audienceRow: {
     flexDirection: "row",
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(255, 255, 255, 0.62)",
     borderRadius: 9999,
     padding: 4,
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     gap: 4,
   },
   audienceOptionBtn: {
@@ -747,7 +759,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   audienceOptionBtnActive: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.96)",
     shadowColor: "#5C2818",
@@ -765,18 +777,18 @@ const styles = StyleSheet.create({
   },
   audienceOptionTextActive: {
     fontFamily: "sans-serif",
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontWeight: "700",
   },
   textAreaInput: {
     fontFamily: "sans-serif",
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    backgroundColor: "rgba(255, 255, 255, 0.68)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     borderRadius: 24,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontSize: 14,
     minHeight: 112,
     textAlignVertical: "top",
@@ -800,7 +812,7 @@ const styles = StyleSheet.create({
   dispatchStatusText: {
     fontFamily: "sans-serif",
     fontSize: 13,
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontWeight: "600",
     flex: 1,
   },

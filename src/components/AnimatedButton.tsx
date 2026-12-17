@@ -45,6 +45,7 @@ const AnimatedButton: React.FC<AnimatedButtonProps> = ({
 
   return (
     <TouchableWithoutFeedback
+      delayPressIn={0}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       onPress={disabled ? undefined : onPress}

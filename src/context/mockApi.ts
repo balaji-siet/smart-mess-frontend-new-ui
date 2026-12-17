@@ -152,14 +152,9 @@ const demoDataReady = isLocalPreview ? seedInitialDemoData() : Promise.resolve()
 const defaultAdapter = axios.defaults.adapter;
 
 // Use the in-memory demo API only for the local web preview.
-axios.defaults.adapter = async (config) => {
-  if (!isLocalPreview) {
-    if (!defaultAdapter) {
-      throw new Error('No network adapter is available for the configured backend.');
-    }
-    return (defaultAdapter as any)(config);
-  }
-  await demoDataReady;
+if (isLocalPreview) {
+  axios.defaults.adapter = async (config) => {
+    await demoDataReady;
   const url = config.url || '';
   const method = (config.method || 'GET').toUpperCase();
   const data = config.data
@@ -888,3 +883,4 @@ axios.defaults.adapter = async (config) => {
     throw err;
   }
 };
+}

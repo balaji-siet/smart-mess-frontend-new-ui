@@ -1,18 +1,18 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   Animated,
+  Platform,
   StyleSheet,
   StyleProp,
   ViewStyle,
   TouchableOpacity,
   View,
-  Platform,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useReducedMotion } from 'react-native-reanimated';
 import { smartMessGlassTheme } from '../theme/smartMessGlassTheme';
 import { safeHaptics } from '../utils/haptics';
+import { useTheme } from '../context/ThemeContext';
 
 export interface GlassCardProps {
   children: React.ReactNode;
@@ -54,6 +54,7 @@ export const GlassCard: React.FC<GlassCardProps> = ({
   variant,
   accessibilityLabel,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const fadeAnim = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
   const slideAnim = useRef(new Animated.Value(reducedMotion ? 0 : 12)).current;
@@ -85,66 +86,74 @@ export const GlassCard: React.FC<GlassCardProps> = ({
   const { outer, inner } = splitGlassStyle(style);
   const cardRadius = isCompact ? smartMessGlassTheme.radius.lg : smartMessGlassTheme.radius.card;
 
+  const containerThemeStyle = useMemo<ViewStyle>(
+    () =>
+      isDark
+        ? {
+            backgroundColor: 'rgba(16, 14, 13, 0.64)',
+            borderWidth: 1.25,
+            borderTopColor: 'rgba(255, 255, 255, 0.34)',
+            borderLeftColor: 'rgba(255, 255, 255, 0.34)',
+            borderRightColor: 'rgba(255, 158, 87, 0.22)',
+            borderBottomColor: 'rgba(255, 158, 87, 0.22)',
+            shadowColor: '#000000',
+            shadowOpacity: isStrong ? 0.42 : 0.34,
+            ...(Platform.OS === 'android' ? { shadowOpacity: 0, elevation: 0 } : {}),
+          }
+        : {
+            backgroundColor: 'rgba(255, 255, 255, 0.44)',
+            borderWidth: 1.25,
+            borderTopColor: 'rgba(255, 255, 255, 0.96)',
+            borderLeftColor: 'rgba(255, 255, 255, 0.96)',
+            borderRightColor: 'rgba(255, 255, 255, 0.42)',
+            borderBottomColor: 'rgba(255, 255, 255, 0.42)',
+            shadowColor: '#5C2818',
+            shadowOpacity: isStrong ? 0.16 : 0.12,
+            ...(Platform.OS === 'android' ? { shadowOpacity: 0, elevation: 0 } : {}),
+          },
+    [isDark, isStrong]
+  );
+
+  const radiusStyle = useMemo<ViewStyle>(() => ({ borderRadius: cardRadius }), [cardRadius]);
+
   const cardStyle = [
     styles.base,
-    { borderRadius: cardRadius },
+    radiusStyle,
+    containerThemeStyle,
     isStrong ? styles.strongBase : styles.normalBase,
     outer,
   ];
 
+  const snellColors = useMemo<readonly [string, string, string]>(
+    () =>
+      isDark
+        ? ['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0.02)', 'rgba(255, 158, 87, 0.10)']
+        : ['rgba(255, 255, 255, 0.38)', 'rgba(255, 255, 255, 0.04)', 'rgba(242, 106, 33, 0.10)'],
+    [isDark]
+  );
+
   const content = (
     <>
-      {/* 1. Native Light BlurView */}
-      <BlurView
-        intensity={Platform.OS === 'android' ? (isStrong ? 50 : 36) : (isStrong ? 60 : 42)}
-        tint="light"
-        style={StyleSheet.absoluteFill}
-      />
-
-      {/* 2. Translucent Frosted-Porcelain Core */}
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          isStrong ? styles.strongTint : styles.normalTint,
-        ]}
-        pointerEvents="none"
-      />
-
-      {/* 3. Inner Top Highlight + Warm Peach Bottom Refraction Bevel */}
+      {/* Single Optical Sheen (diagonal specular glint + faint chromatic prism edge whisper) */}
       <LinearGradient
-        colors={[
-          'rgba(255, 255, 255, 0.55)',
-          'rgba(255, 255, 255, 0.06)',
-          'rgba(217, 119, 69, 0.18)',
-        ]}
-        locations={[0, 0.55, 1]}
-        start={{ x: 0.2, y: 0 }}
-        end={{ x: 0.8, y: 1 }}
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-      />
-
-      {/* 4. 1.5px Snell Specular Rim (IOR 1.50) */}
-      <LinearGradient
-        colors={['rgba(255, 255, 255, 0.92)', 'rgba(255, 255, 255, 0.18)']}
+        colors={snellColors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={[styles.snellRimOuter, { borderRadius: cardRadius }]}
+        style={StyleSheet.absoluteFillObject}
         pointerEvents="none"
+      />
+
+      {/* Card Content (single continuous glass surface, transparent wrapper) */}
+      <View
+        style={[
+          styles.contentWrap,
+          { backgroundColor: 'transparent', borderWidth: 0 },
+          inner,
+          isCompact && { flex: 1 },
+        ]}
       >
-        <View
-          style={[
-            styles.snellRimMask,
-            { borderRadius: Math.max(0, cardRadius - 1.5) },
-          ]}
-        />
-      </LinearGradient>
-
-      {/* 5. Warm Peach Inner Bottom Bevel Line */}
-      <View style={styles.bottomPeachBevel} pointerEvents="none" />
-
-      {/* 6. Card Content */}
-      <View style={[styles.contentWrap, inner, isCompact && { flex: 1 }]}>{children}</View>
+        {children}
+      </View>
     </>
   );
 
@@ -194,48 +203,41 @@ const styles = StyleSheet.create({
   base: {
     borderRadius: 32,
     overflow: 'hidden',
-    borderWidth: 1.5,
+    borderWidth: 1.25,
     borderTopColor: 'rgba(255, 255, 255, 0.92)',
     borderLeftColor: 'rgba(255, 255, 255, 0.72)',
-    borderRightColor: 'rgba(255, 255, 255, 0.28)',
-    borderBottomColor: 'rgba(217, 119, 69, 0.18)',
+    borderRightColor: 'rgba(242, 106, 33, 0.26)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.22)',
     shadowColor: '#5C2818',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.12,
     shadowRadius: 24,
-    elevation: 6,
+    elevation: 0,
     zIndex: 10,
   },
   normalBase: {},
   strongBase: {
     shadowColor: '#5C2818',
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.16,
     shadowRadius: 28,
-    elevation: 8,
+    elevation: 0,
   },
-  normalTint: {
-    backgroundColor: 'rgba(255, 255, 255, 0.44)',
-  },
-  strongTint: {
-    backgroundColor: 'rgba(255, 255, 255, 0.68)',
-  },
-  snellRimOuter: {
-    ...StyleSheet.absoluteFillObject,
-    padding: 1.5,
-    opacity: 0.55,
-  },
-  snellRimMask: {
-    flex: 1,
-    backgroundColor: 'transparent',
-  },
-  bottomPeachBevel: {
+  topMeniscusSheen: {
     position: 'absolute',
-    bottom: 0,
+    top: 1,
+    left: 20,
+    right: 20,
+    height: 1.5,
+    borderRadius: 1,
+  },
+  bottomMeniscusSheen: {
+    position: 'absolute',
+    bottom: 1,
     left: 24,
     right: 24,
     height: 1.5,
-    backgroundColor: 'rgba(217, 119, 69, 0.18)',
+    borderRadius: 1,
   },
   contentWrap: {
     width: '100%',

@@ -1,9 +1,10 @@
 import { MotiView } from "moti";
 import { Animated } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReducedMotion } from "react-native-reanimated";
 import { GlassBackground } from "../components/GlassBackground";
 import { GlassCard } from "../components/GlassCard";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import {
   LiquidSegmentedTabs,
   MagneticSavePill,
@@ -26,9 +27,11 @@ import {
   RefreshControl,
   Alert,
   Platform,
-  TouchableOpacity
+  TouchableOpacity,
+  InteractionManager
 } from "react-native";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import axios from "axios";
 import { TimePickerField } from "../components/TimePickerField";
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
@@ -72,9 +75,34 @@ export function parseMealCount(primary: any, fallback?: any): number | null {
 
 type MealStatus = "CONFIRMED" | "NOT_RESERVED" | "PENDING_SYNC" | "CANCELLATION_PENDING" | "SYNC_FAILED";
 
+interface ReservationMealCardProps {
+  meal: "breakfast" | "lunch" | "snacks" | "dinner";
+  title: string;
+  hoursInfo: string;
+  isReserved: boolean;
+  isOpen: boolean;
+  isOfflineMode: boolean;
+  saving: boolean;
+  isDark: boolean;
+  reducedMotion: boolean | null;
+  pickupTime: string;
+  targetDate: string;
+  isFavorite: boolean;
+  statusText: string;
+  countdownText: string | null;
+  accentInk: string;
+  secondaryInk: string;
+  onToggle: (meal: "breakfast" | "lunch" | "snacks" | "dinner") => void;
+  onPickupTimeChange: (meal: "breakfast" | "lunch" | "snacks" | "dinner", display: string) => void;
+  onFavoriteToggle: (meal: "breakfast" | "lunch" | "snacks" | "dinner", next: boolean) => void;
+}
+
 const ReservationScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const { apiUrl, user } = useAuth();
+  const { isDark, colors } = useTheme();
+  const accentInk = isDark ? "#FFFFFF" : "#D94514";
+  const secondaryInk = isDark ? "#D6D3D1" : "#5C5855";
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
 
@@ -432,9 +460,12 @@ const ReservationScreen: React.FC = () => {
 
   useFocusEffect(
     React.useCallback(() => {
-      // Load cached reservations first for instant render
-      loadCachedReservations().catch(() => {});
-      fetchReservations(Boolean(reservations));
+      const task = InteractionManager.runAfterInteractions(() => {
+        // Load cached reservations first for instant render
+        loadCachedReservations().catch(() => {});
+        fetchReservations(Boolean(reservations));
+      });
+      return () => task.cancel();
     }, [activeTab, customDate, devBypass, apiUrl])
   );
 
@@ -638,6 +669,20 @@ const ReservationScreen: React.FC = () => {
     return "Not Reserved";
   };
 
+  const handlePickupTimeChange = React.useCallback(
+    (meal: "breakfast" | "lunch" | "snacks" | "dinner", display: string) => {
+      setPickupTimes(prev => ({ ...prev, [meal]: display }));
+    },
+    []
+  );
+
+  const handleFavoriteToggle = React.useCallback(
+    (meal: "breakfast" | "lunch" | "snacks" | "dinner", next: boolean) => {
+      setFavoriteMeals(prev => ({ ...prev, [meal]: next }));
+    },
+    []
+  );
+
   const renderMealItem = (
     meal: "breakfast" | "lunch" | "snacks" | "dinner",
     title: string,
@@ -646,180 +691,51 @@ const ReservationScreen: React.FC = () => {
     const isReserved = reservations[meal];
     const isOpen = devBypass || windows[meal] || isOfflineMode;
     const currentStatus = mealStatuses[meal];
-
-    // Warm Liquid-Glass meal accent configuration
-    const config = meal === "breakfast"
-      ? {
-          cardBorder: "#E8531E",
-          iconBg: "rgba(232, 83, 30, 0.12)",
-          iconColor: "#E8531E",
-          iconChar: "🍳",
-          defaultTime: "08:00 AM"
-        }
-      : meal === "lunch"
-        ? {
-            cardBorder: "#E8531E",
-            iconBg: "rgba(232, 83, 30, 0.12)",
-            iconColor: "#E8531E",
-            iconChar: "🍛",
-            defaultTime: "01:00 PM"
-          }
-        : meal === "snacks"
-          ? {
-              cardBorder: "#B45309",
-              iconBg: "rgba(180, 83, 9, 0.12)",
-              iconColor: "#B45309",
-              iconChar: "🥪",
-              defaultTime: "04:30 PM"
-            }
-          : {
-              cardBorder: "#15803D",
-              iconBg: "rgba(21, 128, 61, 0.12)",
-              iconColor: "#15803D",
-              iconChar: "🍲",
-              defaultTime: "08:00 PM"
-            };
-
-    const statusBadge = isReserved
-      ? { label: "✓ RESERVED", bg: "rgba(21, 128, 61, 0.12)", border: "rgba(21, 128, 61, 0.32)", color: "#15803D" }
-      : isOpen
-        ? { label: "OPEN", bg: "rgba(232, 83, 30, 0.12)", border: "rgba(232, 83, 30, 0.30)", color: "#E8531E" }
-        : { label: "CLOSED", bg: "rgba(209, 59, 28, 0.12)", border: "rgba(209, 59, 28, 0.30)", color: "#D13B1C" };
-
     const countdownText = getCutoffCountdown(meal, isOpen);
 
-      const delay = meal === "breakfast" ? 60 : meal === "lunch" ? 120 : meal === "snacks" ? 180 : 240;
     return (
-      <MotiView
-        from={reducedMotion ? undefined : { opacity: 0, translateY: 14, scale: 0.985 }}
-        animate={{ opacity: 1, translateY: 0, scale: 1 }}
-        transition={{ type: "timing", duration: reducedMotion ? 0 : 320, delay: reducedMotion ? 0 : delay }}
-      >
-        <GlassCard
-          style={[
-            styles.mealCard,
-            {
-              borderLeftColor: isReserved ? "#15803D" : config.cardBorder,
-              borderLeftWidth: isReserved ? 5 : 4,
-              borderColor: isReserved ? "rgba(21, 128, 61, 0.35)" : "rgba(255, 255, 255, 0.78)",
-              borderWidth: 1.5,
-            }
-          ]}
-        >
-
-        {/* Meal Header */}
-        <View style={styles.mealHeader}>
-          <View style={styles.mealMeta}>
-            <View style={[styles.mealIconBox, { backgroundColor: config.iconBg, borderColor: config.cardBorder }]}>
-              <Text style={styles.mealIconEmoji}>{config.iconChar}</Text>
-            </View>
-            <View style={styles.mealTitleWrap}>
-              <Text style={styles.mealTitle}>{title}</Text>
-              <Text style={styles.mealHours}>{hoursInfo}</Text>
-              {countdownText && (
-                <View style={[styles.countdownBadge, !isOpen && styles.countdownBadgeClosed]}>
-                  <Text style={[styles.countdownText, !isOpen && styles.countdownTextClosed]}>
-                    ⏱️ {countdownText}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-
-          <View style={[styles.statusBadge, { backgroundColor: statusBadge.bg, borderColor: statusBadge.border }]}>
-            <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>
-              {statusBadge.label}
-            </Text>
-          </View>
-        </View>
-
-        {/* Pickup Info Row (Frosted Porcelain Sub-Row) */}
-        <View style={styles.pickupInfoRow}>
-          <View style={styles.infoCol}>
-            <Text style={styles.infoLabel}>📍 Pickup:</Text>
-            <Text style={styles.infoValue}>{formatDisplayDate(targetDate)}</Text>
-          </View>
-          <View style={styles.pickupTimeChip}>
-            <Text style={styles.infoValue}>{pickupTimes[meal] || config.defaultTime}</Text>
-          </View>
-        </View>
-
-        {/* Bottom Actions Row */}
-        <View style={styles.bottomActionsRow}>
-          <View style={styles.timeSelectorWrap}>
-            <Text style={styles.timePrefixIcon}>🕒 Pickup Time:</Text>
-            <TimePickerField
-              value={pickupTimes[meal] || config.defaultTime}
-              onChange={(canonical, display) => {
-                setPickupTimes(prev => ({ ...prev, [meal]: display }));
-              }}
-              disabled={saving || (!isOpen && !isOfflineMode)}
-              placeholder="Select Time"
-              style={styles.timePickerContainer}
-            />
-          </View>
-
-          <View style={styles.switchContainer}>
-            <Text style={[styles.statusSlantedText, isReserved && styles.statusSlantedReserved]}>
-              {getStatusText(currentStatus, isOpen, isReserved)}
-            </Text>
-            <Switch
-              value={isReserved}
-              onValueChange={() => handleToggle(meal)}
-              disabled={saving || (!isOpen && !isOfflineMode)}
-              trackColor={{ false: "rgba(26, 25, 24, 0.18)", true: "#15803D" }}
-              thumbColor="#FFFFFF"
-              accessibilityRole="switch"
-              accessibilityLabel={`${title} reservation toggle, currently ${isReserved ? "reserved" : "not reserved"}`}
-            />
-          </View>
-        </View>
-
-        <View style={{ marginTop: 12, gap: 10 }}>
-          <MagneticSavePill
-            saved={!!favoriteMeals[meal]}
-            onToggle={(next) => setFavoriteMeals(prev => ({ ...prev, [meal]: next }))}
-            label="Save Favorite"
-            savedLabel="Favorited"
-            collectionLabel={title}
-          />
-          {!isReserved && (isOpen || isOfflineMode) ? (
-            <SlideToConfirmPill
-              label={`Slide to Lock In ${title}`}
-              confirmedLabel="Locked In ✓"
-              onConfirm={() => handleToggle(meal)}
-              disabled={saving}
-              resetOnConfirm
-            />
-          ) : isReserved && (isOpen || isOfflineMode) ? (
-            <SplitConfirmPill
-              label={`Cancel ${title}`}
-              cancelLabel="Keep"
-              confirmLabel="Cancel"
-              confirmedLabel="Cancelled"
-              onConfirm={() => handleToggle(meal)}
-              disabled={saving}
-            />
-          ) : null}
-        </View>
-
-      </GlassCard>
-      </MotiView>
+      <ReservationMealCard
+        meal={meal}
+        title={title}
+        hoursInfo={hoursInfo}
+        isReserved={isReserved}
+        isOpen={isOpen}
+        isOfflineMode={isOfflineMode}
+        saving={saving}
+        isDark={isDark}
+        reducedMotion={reducedMotion}
+        pickupTime={pickupTimes[meal]}
+        targetDate={targetDate}
+        isFavorite={!!favoriteMeals[meal]}
+        statusText={getStatusText(currentStatus, isOpen, isReserved)}
+        countdownText={countdownText}
+        accentInk={accentInk}
+        secondaryInk={secondaryInk}
+        onToggle={handleToggle}
+        onPickupTimeChange={handlePickupTimeChange}
+        onFavoriteToggle={handleFavoriteToggle}
+      />
     );
   };
 
   return (
     <GlassBackground style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
     <ScrollView
       style={[styles.container, { backgroundColor: "transparent" }]}
       contentContainerStyle={[
         styles.contentContainer,
         {
-          paddingTop: Math.max(insets.top, 16),
-          paddingBottom: Math.max(insets.bottom + 24, 40),
+          paddingTop: 12,
+          paddingBottom: Math.max(insets.bottom, 24) + 96,
         },
       ]}
       keyboardShouldPersistTaps="handled"
+      overScrollMode="never"
+      nestedScrollEnabled={true}
+      decelerationRate="normal"
+      removeClippedSubviews={true}
+      scrollEventThrottle={16}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -833,26 +749,22 @@ const ReservationScreen: React.FC = () => {
       {/* Top Header */}
       <View style={styles.topBar}>
         <View style={styles.topTitleCol}>
-          <View style={styles.topEyebrowRow}>
-            <View style={styles.topNeonDot} />
-            <Text style={styles.topEyebrowText}>MESS RESERVATION</Text>
-          </View>
-          <Text style={styles.topBarTitle} accessibilityRole="header">Meal Reservation</Text>
+          <Text style={[styles.topBarTitle, { color: accentInk }]} accessibilityRole="header">Meal Reservation</Text>
         </View>
 
         <View style={styles.topRightActions}>
           <View style={styles.messBadge}>
-            <Text style={styles.messBadgeText}>SMART MESS</Text>
+            <Text style={[styles.messBadgeText, !isDark && { color: "#D94514" }]}>SMART MESS</Text>
           </View>
           <TouchableOpacity
-            style={styles.backBtn}
+            style={[styles.backBtn, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
             onPress={() => navigation.goBack()}
             activeOpacity={0.7}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Text style={styles.backIcon}>‹</Text>
+            <Text style={[styles.backIcon, { color: accentInk }]}>‹</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -874,34 +786,32 @@ const ReservationScreen: React.FC = () => {
           transition={{ type: "spring", damping: 18 }}
         >
           <View style={styles.statusAlertCard}>
-            <Text style={styles.statusAlertText}>{statusMessage}</Text>
+            <Text style={[styles.statusAlertText, { color: accentInk }]}>{statusMessage}</Text>
           </View>
         </MotiView>
       )}
 
       {/* 1. Floating Reservation Date Selector Hero Card */}
       <GlassCard style={styles.dateHeroCard}>
-        <Text style={styles.dateSectionTitle}>SELECT RESERVATION / PICKUP DATE</Text>
+        <Text style={[styles.dateSectionTitle, { color: secondaryInk }]}>SELECT RESERVATION / PICKUP DATE</Text>
 
         {/* Target Date Card */}
         <TouchableOpacity
-          style={styles.targetDateCard}
+          style={[styles.targetDateCard, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
           onPress={() => setShowDatePicker(true)}
           activeOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel={`Select target reservation date, currently ${formatDisplayDate(targetDate)}`}
         >
           <View style={styles.targetDateLeft}>
-            <View style={styles.calendarIconBox}>
-              <Text style={styles.calendarIconText}>🗓️</Text>
-            </View>
+            <Text style={[styles.calendarIconText, { marginRight: 12 }]}>🗓️</Text>
             <View style={styles.targetDateTextWrap}>
-              <Text style={styles.targetDateSubLabel}>TARGET DATE</Text>
-              <Text style={styles.targetDateValue}>{formatDisplayDate(targetDate)}</Text>
+              <Text style={[styles.targetDateSubLabel, { color: secondaryInk }]}>TARGET DATE</Text>
+              <Text style={[styles.targetDateValue, { color: accentInk }]}>{formatDisplayDate(targetDate)}</Text>
             </View>
           </View>
           <View style={styles.chevronBox}>
-            <Text style={styles.chevronText}>⌵</Text>
+            <Text style={[styles.chevronText, { color: accentInk }]}>⌵</Text>
           </View>
         </TouchableOpacity>
 
@@ -980,7 +890,7 @@ const ReservationScreen: React.FC = () => {
         >
         <GlassCard strong={true} style={styles.countsCard}>
           <View style={styles.countsHeaderRow}>
-            <Text style={styles.countsTitle}>Live Total Reservation Counts for {formatDisplayDate(counts.date || targetDate)}</Text>
+            <Text style={[styles.countsTitle, { color: accentInk }]}>Live Total Reservation Counts for {formatDisplayDate(counts.date || targetDate)}</Text>
             {counts.isStale && (
               <View style={styles.cachedBadge}>
                 <Text style={styles.cachedBadgeText}>🕒 Cached</Text>
@@ -989,34 +899,34 @@ const ReservationScreen: React.FC = () => {
           </View>
           <View style={styles.countsRow}>
             <View style={styles.countItem}>
-              <Text style={styles.countNumber}>
+              <Text style={[styles.countNumber, { color: accentInk }]}>
                 {counts.breakfast !== null ? counts.breakfast : "—"}
               </Text>
-              <Text style={styles.countLabel}>
+              <Text style={[styles.countLabel, { color: secondaryInk }]}>
                 {counts.breakfast !== null ? "Breakfast" : "Breakfast (Unavailable)"}
               </Text>
             </View>
             <View style={styles.countItem}>
-              <Text style={styles.countNumber}>
+              <Text style={[styles.countNumber, { color: accentInk }]}>
                 {counts.lunch !== null ? counts.lunch : "—"}
               </Text>
-              <Text style={styles.countLabel}>
+              <Text style={[styles.countLabel, { color: secondaryInk }]}>
                 {counts.lunch !== null ? "Lunch" : "Lunch (Unavailable)"}
               </Text>
             </View>
             <View style={styles.countItem}>
-              <Text style={styles.countNumber}>
+              <Text style={[styles.countNumber, { color: accentInk }]}>
                 {counts.snacks !== null ? counts.snacks : "—"}
               </Text>
-              <Text style={styles.countLabel}>
+              <Text style={[styles.countLabel, { color: secondaryInk }]}>
                 {counts.snacks !== null ? "Snacks" : "Snacks (Unavailable)"}
               </Text>
             </View>
             <View style={styles.countItem}>
-              <Text style={styles.countNumber}>
+              <Text style={[styles.countNumber, { color: accentInk }]}>
                 {counts.dinner !== null ? counts.dinner : "—"}
               </Text>
-              <Text style={styles.countLabel}>
+              <Text style={[styles.countLabel, { color: secondaryInk }]}>
                 {counts.dinner !== null ? "Dinner" : "Dinner (Unavailable)"}
               </Text>
             </View>
@@ -1058,9 +968,187 @@ const ReservationScreen: React.FC = () => {
       </TouchableOpacity>
 
     </ScrollView>
+    </SafeAreaView>
+    <GlassBottomNav role="student" activeRoute="Reservation" navigation={navigation} />
     </GlassBackground>
   );
 };
+
+const ReservationMealCard = React.memo<ReservationMealCardProps>(({
+  meal,
+  title,
+  hoursInfo,
+  isReserved,
+  isOpen,
+  isOfflineMode,
+  saving,
+  isDark,
+  reducedMotion,
+  pickupTime,
+  targetDate,
+  isFavorite,
+  statusText,
+  countdownText,
+  accentInk,
+  secondaryInk,
+  onToggle,
+  onPickupTimeChange,
+  onFavoriteToggle,
+}) => {
+  const config = meal === "breakfast"
+    ? {
+        cardBorder: "#E8531E",
+        iconBg: "rgba(232, 83, 30, 0.12)",
+        iconColor: "#E8531E",
+        iconChar: "🍳",
+        defaultTime: "08:00 AM",
+      }
+    : meal === "lunch"
+      ? {
+          cardBorder: "#E8531E",
+          iconBg: "rgba(232, 83, 30, 0.12)",
+          iconColor: "#E8531E",
+          iconChar: "🍛",
+          defaultTime: "01:00 PM",
+        }
+      : meal === "snacks"
+        ? {
+            cardBorder: "#B45309",
+            iconBg: "rgba(180, 83, 9, 0.12)",
+            iconColor: "#B45309",
+            iconChar: "🥪",
+            defaultTime: "04:30 PM",
+          }
+        : {
+            cardBorder: "#22C55E",
+            iconBg: "rgba(21, 128, 61, 0.12)",
+            iconColor: "#22C55E",
+            iconChar: "🍲",
+            defaultTime: "08:00 PM",
+          };
+
+  const statusBadge = isReserved
+    ? { label: "✓ RESERVED", bg: "rgba(21, 128, 61, 0.12)", border: "rgba(21, 128, 61, 0.32)", color: "#22C55E" }
+    : isOpen
+      ? { label: "OPEN", bg: "rgba(232, 83, 30, 0.12)", border: "rgba(232, 83, 30, 0.30)", color: "#E8531E" }
+      : { label: "CLOSED", bg: "rgba(209, 59, 28, 0.12)", border: "rgba(209, 59, 28, 0.30)", color: "#F87171" };
+
+  const delay = meal === "breakfast" ? 60 : meal === "lunch" ? 120 : meal === "snacks" ? 180 : 240;
+
+  return (
+      <MotiView
+        from={reducedMotion ? undefined : { opacity: 0, translateY: 14, scale: 0.985 }}
+        animate={{ opacity: 1, translateY: 0, scale: 1 }}
+        transition={{ type: "timing", duration: reducedMotion ? 0 : 320, delay: reducedMotion ? 0 : delay }}
+      >
+        <GlassCard
+          style={[
+            styles.mealCard,
+            {
+              borderLeftColor: isReserved ? "#22C55E" : config.cardBorder,
+              borderLeftWidth: isReserved ? 5 : 4,
+              borderColor: isReserved ? "rgba(21, 128, 61, 0.35)" : isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(217, 69, 20, 0.22)",
+              borderWidth: 1.5,
+            }
+          ]}
+        >
+
+        {/* Meal Header */}
+        <View style={styles.mealHeader}>
+          <View style={styles.mealMeta}>
+            <Text style={[styles.mealIconEmoji, { marginRight: 12 }]}>{config.iconChar}</Text>
+            <View style={styles.mealTitleWrap}>
+              <Text style={[styles.mealTitle, { color: accentInk }]}>{title}</Text>
+              <Text style={[styles.mealHours, { color: secondaryInk }]}>{hoursInfo}</Text>
+              {countdownText && (
+                <View style={[styles.countdownBadge, !isOpen && styles.countdownBadgeClosed]}>
+                  <Text style={[styles.countdownText, !isOpen && styles.countdownTextClosed]}>
+                    ⏱️ {countdownText}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          <View style={[styles.statusBadge, { backgroundColor: "transparent", borderWidth: 0 }]}>
+            <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>
+              {statusBadge.label}
+            </Text>
+          </View>
+        </View>
+
+        {/* Pickup Info Row (Frosted Porcelain Sub-Row) */}
+        <View style={styles.pickupInfoRow}>
+          <View style={styles.infoCol}>
+            <Text style={[styles.infoLabel, { color: secondaryInk }]}>📍 Pickup:</Text>
+            <Text style={[styles.infoValue, { color: accentInk }]}>{formatDisplayDate(targetDate)}</Text>
+          </View>
+          <View style={styles.pickupTimeChip}>
+            <Text style={[styles.infoValue, { color: accentInk }]}>{pickupTime || config.defaultTime}</Text>
+          </View>
+        </View>
+
+        {/* Bottom Actions Row */}
+        <View style={[styles.bottomActionsRow, !isDark && { borderTopColor: "rgba(26, 25, 24, 0.08)" }]}>
+          <View style={styles.timeSelectorWrap}>
+            <Text style={[styles.timePrefixIcon, { color: secondaryInk }]}>🕒 Pickup Time:</Text>
+            <TimePickerField
+              value={pickupTime || config.defaultTime}
+              onChange={(_canonical, display) => onPickupTimeChange(meal, display)}
+              disabled={saving || (!isOpen && !isOfflineMode)}
+              placeholder="Select Time"
+              style={styles.timePickerContainer}
+            />
+          </View>
+
+          <View style={styles.switchContainer}>
+            <Text style={[styles.statusSlantedText, { color: secondaryInk }, isReserved && styles.statusSlantedReserved]}>
+              {statusText}
+            </Text>
+            <Switch
+              value={isReserved}
+              onValueChange={() => onToggle(meal)}
+              disabled={saving || (!isOpen && !isOfflineMode)}
+              trackColor={{ false: isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(26, 25, 24, 0.18)", true: "#22C55E" }}
+              thumbColor="#FFFFFF"
+              accessibilityRole="switch"
+              accessibilityLabel={`${title} reservation toggle, currently ${isReserved ? "reserved" : "not reserved"}`}
+            />
+          </View>
+        </View>
+
+        <View style={{ marginTop: 12, gap: 10 }}>
+          <MagneticSavePill
+            saved={isFavorite}
+            onToggle={(next) => onFavoriteToggle(meal, next)}
+            label="Save Favorite"
+            savedLabel="Favorited"
+            collectionLabel={title}
+          />
+          {!isReserved && (isOpen || isOfflineMode) ? (
+            <SlideToConfirmPill
+              label={`Slide to Lock In ${title}`}
+              confirmedLabel="Locked In ✓"
+              onConfirm={() => onToggle(meal)}
+              disabled={saving}
+              resetOnConfirm
+            />
+          ) : isReserved && (isOpen || isOfflineMode) ? (
+            <SplitConfirmPill
+              label={`Cancel ${title}`}
+              cancelLabel="Keep"
+              confirmLabel="Cancel"
+              confirmedLabel="Cancelled"
+              onConfirm={() => onToggle(meal)}
+              disabled={saving}
+            />
+          ) : null}
+        </View>
+
+      </GlassCard>
+      </MotiView>
+  );
+});
 
 const styles = StyleSheet.create({
   container: {
@@ -1100,7 +1188,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.8,
-    color: "#5C2818",
+    color: "#A8A29E",
     textTransform: "uppercase",
   },
   topRightActions: {
@@ -1112,12 +1200,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 9999,
-    backgroundColor: "rgba(255, 255, 255, 0.56)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
-    shadowColor: "#5C2818",
+    borderColor: "rgba(255, 255, 255, 0.16)",
+    shadowColor: "#A8A29E",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.10,
     shadowRadius: 12,
@@ -1130,7 +1218,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlign: "center",
     textAlignVertical: "center",
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontWeight: "500",
   },
   topBarTitle: {
@@ -1140,7 +1228,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "700",
-    color: "#1A1918",
+    color: "#FFFFFF",
     letterSpacing: -0.5,
   },
   topNeonDot: {
@@ -1159,7 +1247,7 @@ const styles = StyleSheet.create({
   },
   messBadgeText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
+    color: "#A8A29E",
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.6,
@@ -1176,7 +1264,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 11,
     fontWeight: "700",
-    color: "#5C2818",
+    color: "#A8A29E",
     letterSpacing: 0.8,
     textTransform: "uppercase",
   },
@@ -1186,9 +1274,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "rgba(255, 255, 255, 0.44)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.88)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     borderRadius: 24,
     padding: 12,
     minHeight: 68,
@@ -1217,7 +1305,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 11,
     fontWeight: "700",
-    color: "#5C2818",
+    color: "#A8A29E",
     letterSpacing: 0.6,
     marginBottom: 2,
   },
@@ -1225,7 +1313,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 18,
     fontWeight: "700",
-    color: "#1A1918",
+    color: "#FFFFFF",
     letterSpacing: -0.2,
     fontVariant: ["tabular-nums"],
   },
@@ -1233,16 +1321,16 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 12,
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(26, 25, 24, 0.08)",
+    borderColor: "rgba(255, 255, 255, 0.10)",
   },
   chevronText: {
     fontFamily: "sans-serif",
     fontSize: 16,
-    color: "#5C2818",
+    color: "#A8A29E",
     fontWeight: "700",
   },
 
@@ -1296,7 +1384,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "800",
-    color: "#1A1918",
+    color: "#FFFFFF",
   },
   mealHours: {
     fontFamily: "sans-serif",
@@ -1304,7 +1392,7 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     includeFontPadding: false,
     textAlignVertical: "center",
-    color: "#6A6663",
+    color: "#A8A29E",
     marginTop: 2,
     fontVariant: ["tabular-nums"],
   },
@@ -1331,23 +1419,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    backgroundColor: "transparent",
+    borderRadius: 0,
+    borderWidth: 0,
     paddingHorizontal: 14,
     paddingVertical: 10,
     minHeight: 44,
     marginBottom: 12,
   },
   pickupTimeChip: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "transparent",
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 9999,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.95)",
-    shadowColor: "#5C2818",
+    borderWidth: 0,
+    shadowColor: "#A8A29E",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 6,
@@ -1363,7 +1449,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: "center",
-    color: "#6A6663",
+    color: "#A8A29E",
     marginRight: 4,
   },
   infoValue: {
@@ -1373,7 +1459,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "700",
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontVariant: ["tabular-nums"],
   },
 
@@ -1383,18 +1469,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderTopWidth: 1,
-    borderTopColor: "rgba(26, 25, 24, 0.08)",
+    borderTopColor: "rgba(255, 255, 255, 0.10)",
     paddingTop: 12,
     minHeight: 48,
   },
   timeSelectorWrap: {
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
   },
   timePrefixIcon: {
     fontFamily: "sans-serif",
     fontSize: 11,
-    color: "#6A6663",
+    color: "#A8A29E",
     marginRight: 6,
   },
   timePickerContainer: {
@@ -1404,6 +1493,9 @@ const styles = StyleSheet.create({
   switchContainer: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    marginLeft: 12,
     minHeight: 48,
   },
   statusSlantedText: {
@@ -1413,12 +1505,12 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontStyle: "italic",
-    color: "#6A6663",
+    color: "#A8A29E",
     marginRight: 8,
   },
   statusSlantedReserved: {
     fontFamily: "sans-serif",
-    color: "#15803D",
+    color: "#22C55E",
     fontWeight: "700",
   },
 
@@ -1434,7 +1526,7 @@ const styles = StyleSheet.create({
   },
   offlineNoticeText: {
     fontFamily: "sans-serif",
-    color: "#D13B1C",
+    color: "#F87171",
     fontSize: 11,
     fontWeight: "700",
     textAlign: "center",
@@ -1451,7 +1543,7 @@ const styles = StyleSheet.create({
   },
   statusAlertText: {
     fontFamily: "sans-serif",
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontSize: 12,
     fontWeight: "700",
     textAlign: "center",
@@ -1528,7 +1620,7 @@ const styles = StyleSheet.create({
   },
   countsTitle: {
     fontFamily: "sans-serif",
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "800",
     textAlign: "center",
@@ -1545,13 +1637,13 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     fontSize: 20,
     fontWeight: "800",
-    color: "#1A1918",
+    color: "#FFFFFF",
     fontVariant: ["tabular-nums"],
   },
   countLabel: {
     fontFamily: "sans-serif",
     fontSize: 10,
-    color: "#6A6663",
+    color: "#A8A29E",
     marginTop: 2,
   },
 
@@ -1593,15 +1685,15 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   countdownTextClosed: {
-    color: '#D13B1C',
+    color: '#F87171',
   },
   submitButtonSuccess: {
-    backgroundColor: '#15803D',
-    shadowColor: '#15803D',
+    backgroundColor: '#22C55E',
+    shadowColor: '#22C55E',
   },
   submitButtonError: {
-    backgroundColor: '#D13B1C',
-    shadowColor: '#D13B1C',
+    backgroundColor: '#F87171',
+    shadowColor: '#F87171',
   },
   submitButtonText: {
     fontFamily: "sans-serif",

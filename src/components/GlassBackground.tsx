@@ -1,5 +1,7 @@
 import React from 'react';
 import { View, Image, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { useTheme } from '../context/ThemeContext';
+import { RisingOrangeEmbers } from './liquid/liquidTheme';
 
 interface GlassBackgroundProps {
   children?: React.ReactNode;
@@ -7,20 +9,32 @@ interface GlassBackgroundProps {
 }
 
 /**
- * GlassBackground: Renders the stationary Layer 0 warm ambient canvas
- * (`warm_ambient_bg.png`) behind frosted porcelain liquid-glass surfaces.
+ * GlassBackground: Renders the stationary Layer 0 ambient canvas
+ * (`dark_ambient_bg.png` in Dark Mode, `warm_ambient_bg.png` in Light Mode)
+ * behind liquid-glass surfaces.
  */
 export const GlassBackground: React.FC<GlassBackgroundProps> = ({ children, style }) => {
+  const { isDark, colors } = useTheme();
   return (
-    <View style={[styles.root, style]}>
+    <View style={[styles.root, { backgroundColor: colors.canvas }, style]}>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <Image
-          source={require('../../assets/warm_ambient_bg.png')}
+          source={
+            isDark
+              ? require('../../assets/dark_ambient_bg.png')
+              : require('../../assets/warm_ambient_bg.png')
+          }
           resizeMode="cover"
           style={StyleSheet.absoluteFill}
         />
       </View>
       {children}
+      <View
+        style={[StyleSheet.absoluteFill, styles.embersOverlay]}
+        pointerEvents="none"
+      >
+        <RisingOrangeEmbers active={true} count={14} />
+      </View>
     </View>
   );
 };
@@ -30,6 +44,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F7F4F0',
     position: 'relative',
+  },
+  embersOverlay: {
+    zIndex: 999,
+    elevation: 999,
   },
 });
 

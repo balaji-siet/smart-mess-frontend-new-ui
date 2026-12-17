@@ -27,7 +27,7 @@ export interface DynamicLiveStatusPillProps {
 
 /**
  * 14. DynamicLiveStatusPill (call.js)
- * Live emerald waveform/timer chamber paired via smin with a detached ruby cancel/end orb
+ * Live warm orange waveform/timer chamber paired via smin with a detached ruby cancel/end orb
  * for active NFC/QR scan or live cutoff countdown sessions.
  */
 export const DynamicLiveStatusPill: React.FC<DynamicLiveStatusPillProps> = ({
@@ -77,7 +77,7 @@ export const DynamicLiveStatusPill: React.FC<DynamicLiveStatusPillProps> = ({
 
   return (
     <View style={[styles.row, style]}>
-      <OpticalGlassSurface borderRadius={26} tone="emerald" style={styles.chamberWrap}>
+      <OpticalGlassSurface borderRadius={26} tone="orange" style={styles.chamberWrap}>
         <View
           style={styles.chamber}
           accessibilityRole="text"
@@ -88,10 +88,12 @@ export const DynamicLiveStatusPill: React.FC<DynamicLiveStatusPillProps> = ({
             <Animated.View style={[styles.waveBar, barStyle2]} />
             <Animated.View style={[styles.waveBar, barStyle3]} />
           </View>
-          <Text style={styles.label} numberOfLines={1}>
+          <Text style={styles.label} numberOfLines={1} ellipsizeMode="tail">
             {label}
           </Text>
-          <Text style={styles.timer}>{timerText}</Text>
+          <Text style={styles.timer} numberOfLines={1}>
+            {timerText}
+          </Text>
         </View>
       </OpticalGlassSurface>
 
@@ -122,6 +124,7 @@ const styles = StyleSheet.create({
   },
   chamberWrap: {
     flex: 1,
+    minWidth: 0,
   },
   chamber: {
     minHeight: 52,
@@ -135,23 +138,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
     height: 20,
+    flexShrink: 0,
   },
   waveBar: {
     width: 3,
     height: 16,
     borderRadius: 2,
-    backgroundColor: WARM_LIQUID_PALETTE.emerald,
+    backgroundColor: '#F26A21',
   },
   label: {
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     fontSize: 13,
     fontWeight: '700',
     color: WARM_LIQUID_PALETTE.inkPrimary,
   },
   timer: {
+    flexShrink: 0,
     fontSize: 14,
     fontWeight: '800',
-    color: WARM_LIQUID_PALETTE.emerald,
+    color: '#E8531E',
     fontVariant: ['tabular-nums'],
   },
   endOrb: {
@@ -170,7 +177,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   endGlyph: {
-    color: WARM_LIQUID_PALETTE.porcelain,
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '800',
   },

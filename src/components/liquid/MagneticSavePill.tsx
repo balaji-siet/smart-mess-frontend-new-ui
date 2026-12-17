@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -7,8 +7,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
 import {
+  CompletionOrangeAshes,
   LIQUID_SPRING,
   OpticalGlassSurface,
   smin,
@@ -38,7 +40,20 @@ export const MagneticSavePill: React.FC<MagneticSavePillProps> = ({
   style,
 }) => {
   const reducedMotion = useReducedMotion();
+  const [ashTrigger, setAshTrigger] = useState(0);
   const gravityPull = useSharedValue(saved ? 1 : 0);
+  const pressScale = useSharedValue(1);
+  const pressScaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pressScale.value }],
+  }));
+  const handlePressIn = () => {
+    if (reducedMotion) return;
+    pressScale.value = withSpring(0.97, { damping: 20, stiffness: 400, mass: 0.5 });
+  };
+  const handlePressOut = () => {
+    if (reducedMotion) return;
+    pressScale.value = withSpring(1, { damping: 20, stiffness: 400, mass: 0.5 });
+  };
 
   useEffect(() => {
     const target = saved ? 1 : 0;
@@ -59,21 +74,38 @@ export const MagneticSavePill: React.FC<MagneticSavePillProps> = ({
   });
 
   return (
-    <View style={[styles.wrap, style]}>
+    <Animated.View style={[styles.wrap, style, pressScaleStyle]}>
+      <CompletionOrangeAshes trigger={ashTrigger} />
       <OpticalGlassSurface
         borderRadius={25}
         tone={saved ? 'obsidian' : 'porcelain'}
       >
         <Pressable
+          unstable_pressDelay={0}
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
           onPress={() => {
             safeHaptics.selection();
+            if (!saved) {
+              setAshTrigger((c) => c + 1);
+            }
             onToggle(!saved);
           }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
           accessibilityRole="button"
           accessibilityLabel={saved ? `${savedLabel} in ${collectionLabel}` : label}
           accessibilityState={{ selected: saved }}
           style={styles.pill}
         >
+          {saved && (
+            <LinearGradient
+              colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
           <Text style={[styles.icon, saved && styles.savedText]}>
             {saved ? '★' : '☆'}
           </Text>
@@ -90,7 +122,7 @@ export const MagneticSavePill: React.FC<MagneticSavePillProps> = ({
           </View>
         </OpticalGlassSurface>
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 };
 
@@ -118,7 +150,7 @@ const styles = StyleSheet.create({
     color: WARM_LIQUID_PALETTE.inkPrimary,
   },
   savedText: {
-    color: WARM_LIQUID_PALETTE.porcelain,
+    color: '#FFFFFF',
   },
   chipWrap: {
     marginTop: 2,

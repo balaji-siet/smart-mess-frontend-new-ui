@@ -274,6 +274,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw err;
     }
     console.log("Current API URL (Login):", `${apiUrl}/login`);
+    // Clear any stale cached role/session state before issuing the new /login request
+    delete axios.defaults.headers.common['Authorization'];
+    setToken(null);
+    setUser(null);
+    setCachedAuthToken(null);
     try {
       const payload: Record<string, any> = {
         roll_number: rollNumber.trim(),
@@ -301,6 +306,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const errMsg = 'Login rejected: server did not return a valid role.';
         setError(errMsg);
         throw new Error(errMsg);
+      }
+
+      if (role && role.trim()) {
+        const expectedRole = normalizeRole(role);
+        if (expectedRole !== 'unknown' && canonicalRole !== expectedRole) {
+          delete axios.defaults.headers.common['Authorization'];
+          setToken(null);
+          setUser(null);
+          setCachedAuthToken(null);
+          const errMsg = `Account belongs to ${canonicalRole} portal. Please switch to the ${canonicalRole} tab.`;
+          setError(errMsg);
+          throw new Error(errMsg);
+        }
       }
 
       const userObject: User = {

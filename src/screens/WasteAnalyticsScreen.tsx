@@ -6,12 +6,15 @@ import {
   ScrollView,
   ActivityIndicator,
   TouchableOpacity,
+  InteractionManager,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import CacheService from "../services/CacheService";
 import { GlassBackground } from "../components/GlassBackground";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GlassCard } from "../components/GlassCard";
 import { GoldButton } from "../components/GoldButton";
 import { ElasticGlassSlider, LiquidStepperPill } from "../components/liquid";
@@ -36,7 +39,7 @@ const HexRadarChart = () => (
           width: 170,
           height: 170,
           borderRadius: 85,
-          borderColor: "rgba(26, 25, 24, 0.16)",
+          borderColor: "rgba(255, 255, 255, 0.16)",
         },
       ]}
     />
@@ -47,7 +50,7 @@ const HexRadarChart = () => (
           width: 120,
           height: 120,
           borderRadius: 60,
-          borderColor: "rgba(26, 25, 24, 0.12)",
+          borderColor: "rgba(255, 255, 255, 0.16)",
         },
       ]}
     />
@@ -58,7 +61,7 @@ const HexRadarChart = () => (
           width: 70,
           height: 70,
           borderRadius: 35,
-          borderColor: "rgba(26, 25, 24, 0.08)",
+          borderColor: "rgba(255, 255, 255, 0.16)",
         },
       ]}
     />
@@ -102,6 +105,12 @@ const HexRadarChart = () => (
 
 const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
+  const { isDark, colors } = useTheme();
+  const darkGlassPill = isDark
+    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    : undefined;
+  const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
+  const darkText = isDark ? { color: "#FFFFFF" } : undefined;
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
@@ -127,18 +136,21 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   useEffect(() => {
-    (async () => {
-      try {
-        const cached = await CacheService.get("WASTE_ANALYTICS_CACHE");
-        if (cached) {
-          setData(cached);
-          setLoading(false);
-          fetchWasteStats(true);
-          return;
-        }
-      } catch (_) {}
-      fetchWasteStats(false);
-    })();
+    const task = InteractionManager.runAfterInteractions(() => {
+      (async () => {
+        try {
+          const cached = await CacheService.get("WASTE_ANALYTICS_CACHE");
+          if (cached) {
+            setData(cached);
+            setLoading(false);
+            fetchWasteStats(true);
+            return;
+          }
+        } catch (_) {}
+        fetchWasteStats(false);
+      })();
+    });
+    return () => task.cancel();
   }, []);
 
   const wastePct = data?.food_waste_percentage ?? 0;
@@ -158,41 +170,43 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
           style={styles.scrollView}
           contentContainerStyle={[
             styles.contentContainer,
-            { paddingBottom: Math.max(insets.bottom, 24) + 20 },
+            { paddingBottom: Math.max(insets.bottom + 110, 110) },
           ]}
           showsVerticalScrollIndicator={false}
+          removeClippedSubviews={true}
+          keyboardShouldPersistTaps="handled"
+          overScrollMode="never"
+          nestedScrollEnabled={true}
+          decelerationRate="normal"
+          scrollEventThrottle={16}
         >
           {/* Frameless Top Header (Glowing Orange Dot + SYSTEM INTELLIGENCE + Waste Analytics + 48x48 Buttons) */}
           <View style={styles.navBar}>
             <View style={styles.navLeftWrap}>
-              <View style={styles.navEyebrowRow}>
-                <View style={styles.navAccentDot} />
-                <Text style={styles.navEyebrowText}>SYSTEM INTELLIGENCE</Text>
-              </View>
-              <Text style={styles.navMainTitle} accessibilityRole="header">
+              <Text style={[styles.navMainTitle, darkText]} accessibilityRole="header" numberOfLines={1}>
                 Waste Analytics
               </Text>
             </View>
 
             <View style={styles.navButtonsRow}>
               <TouchableOpacity
-                style={styles.navCircleBtn}
+                style={[styles.navCircleBtn, darkGlassPill]}
                 onPress={() => navigation?.goBack?.()}
                 activeOpacity={0.75}
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
               >
-                <Text style={styles.navArrowText}>‹</Text>
+                <Text style={[styles.navArrowText, darkText]}>‹</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.navCircleBtn}
+                style={[styles.navCircleBtn, darkGlassPill]}
                 onPress={() => fetchWasteStats(false)}
                 activeOpacity={0.75}
                 accessibilityRole="button"
                 accessibilityLabel="Refresh waste analytics"
               >
-                <Text style={styles.navRefreshText}>↻</Text>
+                <Text style={[styles.navRefreshText, darkText]}>↻</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -224,13 +238,12 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
               <GlassCard style={styles.mapCard}>
                 <View style={styles.mapHeaderRow}>
                   <View style={styles.mapTitleWrap}>
-                    <Text style={styles.mapTitle}>Mess Efficiency Map</Text>
+                    <Text style={[styles.mapTitle, darkHeading]}>Mess Efficiency Map</Text>
                     <Text style={styles.mapSubtitle}>
                       Multi-axis operational performance
                     </Text>
                   </View>
                   <View style={styles.realtimePill}>
-                    <View style={styles.realtimeDot} />
                     <Text style={styles.realtimeText}>Realtime AI</Text>
                   </View>
                 </View>
@@ -249,10 +262,10 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                     <View
                       style={[
                         styles.legendDot,
-                        { backgroundColor: "#5C2818" },
+                        { backgroundColor: "rgba(14, 14, 14, 0.78)" },
                       ]}
                     />
-                    <Text style={[styles.legendText, { color: "#5C2818" }]}>
+                    <Text style={[styles.legendText, { color: colors.textSecondary }]}>
                       Last Week
                     </Text>
                   </View>
@@ -278,8 +291,8 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                         styles.statusBadgeDot,
                         {
                           backgroundColor: isWithinTarget
-                            ? smartMessGlassTheme.colors.emerald
-                            : smartMessGlassTheme.colors.vermilion,
+                            ? "#15803D"
+                            : "#D13B1C",
                         },
                       ]}
                     />
@@ -288,8 +301,8 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                         styles.statusBadgeText,
                         {
                           color: isWithinTarget
-                            ? smartMessGlassTheme.colors.emerald
-                            : smartMessGlassTheme.colors.vermilion,
+                            ? "#15803D"
+                            : "#D13B1C",
                         },
                       ]}
                     >
@@ -313,8 +326,8 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                       styles.kpiVal,
                       {
                         color: isWithinTarget
-                          ? smartMessGlassTheme.colors.emerald
-                          : smartMessGlassTheme.colors.vermilion,
+                          ? "#15803D"
+                          : "#D13B1C",
                       },
                     ]}
                   >
@@ -325,8 +338,8 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                       styles.targetCompareText,
                       {
                         color: isWithinTarget
-                          ? smartMessGlassTheme.colors.emerald
-                          : smartMessGlassTheme.colors.vermilion,
+                          ? "#15803D"
+                          : "#D13B1C",
                       },
                     ]}
                   >
@@ -338,7 +351,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
 
                 <View style={styles.formulaBox}>
                   <Text style={styles.formulaHeader}>FORMULA APPLIED</Text>
-                  <Text style={styles.formulaText}>
+                  <Text style={[styles.formulaText, darkText]}>
                     ((Reserved [{reservedCount}] - Actual [{actualAttendance}]) / Reserved [{reservedCount}]) × 100
                   </Text>
                 </View>
@@ -346,8 +359,8 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 {/* ElasticGlassSlider for Portion / Waste Alert Threshold */}
                 <View style={styles.sliderSection}>
                   <View style={styles.sliderHeaderRow}>
-                    <Text style={styles.sliderTitle}>Waste Alert Sensitivity</Text>
-                    <View style={styles.thresholdChip}>
+                    <Text style={[styles.sliderTitle, darkHeading]}>Waste Alert Sensitivity</Text>
+                    <View style={[styles.thresholdChip, darkGlassPill]}>
                       <Text style={styles.thresholdChipText}>{thresholdPct}%</Text>
                     </View>
                   </View>
@@ -379,7 +392,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
               {/* 3. Activity Log & Savings (All 4 Meal Windows: Breakfast, Lunch, Snacks, Dinner) */}
               <View style={styles.activitySection}>
                 <GlassCard strong style={styles.activityHeaderBar}>
-                  <Text style={styles.sectionTitle}>Activity Log & Savings</Text>
+                  <Text style={[styles.sectionTitle, darkHeading]}>Activity Log & Savings</Text>
                   <Text style={styles.accuracySummary}>
                     {accuracy}% Accuracy
                   </Text>
@@ -388,12 +401,12 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 {/* Breakfast Audit */}
                 <GlassCard strong style={styles.mealDispatchCard}>
                   <View style={styles.mealDispatchLeft}>
-                    <View style={styles.activityTimeBox}>
-                      <Text style={styles.activityTime}>08:20 AM</Text>
+                    <View style={[styles.activityTimeBox, darkGlassPill]}>
+                      <Text style={[styles.activityTime, darkText]}>08:20 AM</Text>
                       <Text style={styles.activityPeriod}>MORNING</Text>
                     </View>
                     <View style={styles.activityContent}>
-                      <Text style={styles.activityTitle}>Breakfast Audit</Text>
+                      <Text style={[styles.activityTitle, darkText]}>Breakfast Audit</Text>
                       <Text style={styles.activityDesc}>
                         Reserved but absent: {missedMeals}
                       </Text>
@@ -403,7 +416,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                     <Text
                       style={[
                         styles.activityBadgeText,
-                        { color: smartMessGlassTheme.colors.emerald },
+                        { color: "#15803D" },
                       ]}
                     >
                       Accuracy: {accuracy}%
@@ -414,12 +427,12 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 {/* Lunch Allocation */}
                 <GlassCard strong style={styles.mealDispatchCard}>
                   <View style={styles.mealDispatchLeft}>
-                    <View style={styles.activityTimeBox}>
-                      <Text style={styles.activityTime}>11:15 AM</Text>
+                    <View style={[styles.activityTimeBox, darkGlassPill]}>
+                      <Text style={[styles.activityTime, darkText]}>11:15 AM</Text>
                       <Text style={styles.activityPeriod}>NOON</Text>
                     </View>
                     <View style={styles.activityContent}>
-                      <Text style={styles.activityTitle}>Lunch Allocation</Text>
+                      <Text style={[styles.activityTitle, darkText]}>Lunch Allocation</Text>
                       <Text style={styles.activityDesc}>
                         AI demand forecast applied
                       </Text>
@@ -429,7 +442,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                     <Text
                       style={[
                         styles.activityBadgeText,
-                        { color: smartMessGlassTheme.colors.emerald },
+                        { color: "#15803D" },
                       ]}
                     >
                       Optimized
@@ -440,12 +453,12 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 {/* Snacks Prep Check */}
                 <GlassCard strong style={styles.mealDispatchCard}>
                   <View style={styles.mealDispatchLeft}>
-                    <View style={styles.activityTimeBox}>
-                      <Text style={styles.activityTime}>04:15 PM</Text>
+                    <View style={[styles.activityTimeBox, darkGlassPill]}>
+                      <Text style={[styles.activityTime, darkText]}>04:15 PM</Text>
                       <Text style={styles.activityPeriod}>EVENING</Text>
                     </View>
                     <View style={styles.activityContent}>
-                      <Text style={styles.activityTitle}>Snacks Prep Check</Text>
+                      <Text style={[styles.activityTitle, darkText]}>Snacks Prep Check</Text>
                       <Text style={styles.activityDesc}>
                         Portion variance: {snacksVariance}%
                       </Text>
@@ -455,7 +468,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                     <Text
                       style={[
                         styles.activityBadgeText,
-                        { color: "#5C2818" },
+                        { color: "#D94514" },
                       ]}
                     >
                       Balanced
@@ -466,12 +479,12 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 {/* Dinner Cutoff Dispatch */}
                 <GlassCard strong style={styles.mealDispatchCard}>
                   <View style={styles.mealDispatchLeft}>
-                    <View style={styles.activityTimeBox}>
-                      <Text style={styles.activityTime}>06:30 PM</Text>
+                    <View style={[styles.activityTimeBox, darkGlassPill]}>
+                      <Text style={[styles.activityTime, darkText]}>06:30 PM</Text>
                       <Text style={styles.activityPeriod}>NIGHT</Text>
                     </View>
                     <View style={styles.activityContent}>
-                      <Text style={styles.activityTitle}>
+                      <Text style={[styles.activityTitle, darkText]}>
                         Dinner Cutoff Dispatch
                       </Text>
                       <Text style={styles.activityDesc}>
@@ -498,7 +511,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                   <View style={styles.advisoryIconBox} accessibilityElementsHidden>
                     <Text style={styles.advisoryIconGlyph}>💡</Text>
                   </View>
-                  <Text style={styles.advisoryTitle}>Waste Optimization Tips</Text>
+                  <Text style={[styles.advisoryTitle, darkHeading]}>Waste Optimization Tips</Text>
                 </View>
 
                 <View style={styles.tipRow}>
@@ -528,6 +541,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
             </>
           )}
         </ScrollView>
+        <GlassBottomNav role="supervisor" activeRoute="WasteAnalytics" navigation={navigation} />
       </SafeAreaView>
     </GlassBackground>
   );
@@ -578,13 +592,13 @@ const styles = StyleSheet.create({
     backgroundColor: smartMessGlassTheme.colors.warmOrange,
   },
   navEyebrowText: {
-    color: "#5C2818",
+    color: "#1A1918",
     fontSize: 10.5,
     fontWeight: "800",
     letterSpacing: 0.7,
   },
   navMainTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 26,
     fontWeight: "800",
     letterSpacing: -0.4,
@@ -610,13 +624,13 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   navArrowText: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 24,
     lineHeight: 28,
     fontWeight: "700",
   },
   navRefreshText: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 18,
     fontWeight: "800",
   },
@@ -632,9 +646,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   badgePill: {
-    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
@@ -649,9 +662,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: smartMessGlassTheme.colors.greenPillBg,
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.greenPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
@@ -660,21 +672,21 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: smartMessGlassTheme.colors.emerald,
+    backgroundColor: "#15803D",
   },
   realtimeText: {
-    color: smartMessGlassTheme.colors.emerald,
+    color: "#15803D",
     fontSize: 11,
     fontWeight: "800",
   },
   mainTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 22,
     fontWeight: "800",
     letterSpacing: -0.3,
   },
   mainSubTitle: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 13,
     lineHeight: 19,
     fontWeight: "500",
@@ -688,12 +700,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 13,
     fontWeight: "600",
   },
   errorText: {
-    color: smartMessGlassTheme.colors.vermilion,
+    color: "#D13B1C",
     fontSize: 13,
     fontWeight: "700",
     textAlign: "center",
@@ -714,7 +726,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   kpiLabel: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.6,
@@ -723,7 +735,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    borderWidth: 1,
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -734,12 +746,10 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   statusBadgeOptimal: {
-    backgroundColor: smartMessGlassTheme.colors.greenPillBg,
-    borderColor: smartMessGlassTheme.colors.greenPillBorder,
+    backgroundColor: "transparent",
   },
   statusBadgeAlert: {
-    backgroundColor: smartMessGlassTheme.colors.redPillBg,
-    borderColor: smartMessGlassTheme.colors.redPillBorder,
+    backgroundColor: "transparent",
   },
   statusBadgeText: {
     fontSize: 11,
@@ -756,27 +766,27 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   targetCompareText: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 13,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
   formulaBox: {
-    backgroundColor: "rgba(255, 255, 255, 0.56)",
-    borderRadius: 18,
-    borderWidth: 1.2,
-    borderColor: smartMessGlassTheme.colors.snellRimStart,
-    padding: 14,
+    backgroundColor: "transparent",
+    borderRadius: 0,
+    borderWidth: 0,
+    paddingVertical: 10,
+    paddingHorizontal: 0,
     gap: 4,
   },
   formulaHeader: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.6,
   },
   formulaText: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 12,
     lineHeight: 18,
     fontWeight: "600",
@@ -795,14 +805,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sliderTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 15,
     fontWeight: "800",
   },
   thresholdChip: {
-    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -814,7 +823,7 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   sliderSub: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 12,
     lineHeight: 18,
   },
@@ -841,12 +850,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   mapTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 17,
     fontWeight: "800",
   },
   mapSubtitle: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 12,
   },
   legendRow: {
@@ -896,8 +905,8 @@ const styles = StyleSheet.create({
   },
   radarLabel: {
     position: "absolute",
-    color: smartMessGlassTheme.colors.textSecondary,
-    fontSize: 9.5,
+    color: "#5C5855",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.4,
   },
@@ -933,12 +942,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   sectionTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
-    fontSize: 15,
+    color: "#1A1918",
+    fontSize: 16,
     fontWeight: "800",
   },
   accuracySummary: {
-    color: smartMessGlassTheme.colors.emerald,
+    color: "#15803D",
     fontSize: 12,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
@@ -962,20 +971,19 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 6,
     borderRadius: 12,
-    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     alignItems: "center",
     gap: 2,
   },
   activityTime: {
-    color: "#5C2818",
+    color: "#1A1918",
     fontSize: 11,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
   activityPeriod: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 9,
     fontWeight: "700",
     letterSpacing: 0.4,
@@ -985,28 +993,26 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   activityTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 14,
     fontWeight: "800",
   },
   activityDesc: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 12,
     fontVariant: ["tabular-nums"],
   },
   badge: {
-    borderWidth: 1,
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
   },
   badgeEmerald: {
-    backgroundColor: smartMessGlassTheme.colors.greenPillBg,
-    borderColor: smartMessGlassTheme.colors.greenPillBorder,
+    backgroundColor: "transparent",
   },
   badgePeach: {
-    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
-    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    backgroundColor: "transparent",
   },
   activityBadgeText: {
     fontSize: 11,
@@ -1028,10 +1034,6 @@ const styles = StyleSheet.create({
   advisoryIconBox: {
     width: 44,
     height: 44,
-    borderRadius: 14,
-    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.goldPillBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1039,7 +1041,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
   },
   advisoryTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 16,
     fontWeight: "800",
   },
@@ -1057,7 +1059,7 @@ const styles = StyleSheet.create({
   },
   tipText: {
     flex: 1,
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 13,
     lineHeight: 19,
   },

@@ -59,6 +59,10 @@ const AppNavigator = () => {
   return (
     <Stack.Navigator
       screenOptions={{
+        headerShown: false,
+        animation: 'fade',
+        animationDuration: 180,
+        freezeOnBlur: true,
         headerStyle: {
           backgroundColor: '#F7F4F0',
         },
@@ -222,7 +226,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#6A6663',
+    color: '#1A1918',
     marginTop: 12,
     fontSize: 14,
     fontWeight: '600',

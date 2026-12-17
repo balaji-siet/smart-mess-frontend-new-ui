@@ -1,18 +1,21 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   StyleSheet,
   Text,
   View,
-  ScrollView,
+  FlatList,
   ActivityIndicator,
   TouchableOpacity,
   RefreshControl,
+  InteractionManager,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import ApiService from "../services/ApiService";
 import CacheService from "../services/CacheService";
 import { GlassBackground } from "../components/GlassBackground";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GlassCard } from "../components/GlassCard";
 import { GoldButton } from "../components/GoldButton";
 import { LiquidSearchBar, LiquidSegmentedTabs, LiquidCopyPill } from "../components/liquid";
@@ -38,12 +41,129 @@ interface StudentItem {
   nfc_card_id?: string | null;
 }
 
+interface StudentRowCardProps {
+  student: StudentItem;
+  colors: ReturnType<typeof useTheme>["colors"];
+}
+
+const StudentRowCard = React.memo<StudentRowCardProps>(({ student: std, colors }) => {
+  const initial = (std.name || std.roll_number || "S")[0].toUpperCase();
+  const isActive = (std.status || "active").toLowerCase() === "active";
+  const pointsCount = parseMealCount(std.points, 0) ?? 0;
+
+  return (
+    <GlassCard
+      strong
+      style={styles.studentCard}
+      accessibilityLabel={`${std.name || std.roll_number || "Student"}, roll ${std.roll_number || "unassigned"}, department ${std.department || "General"}, hostel ${std.hostel_block || "A-Block"}, ${pointsCount} points, ${isActive ? "Active" : "Inactive"}`}
+    >
+      {/* Header Row */}
+      <View style={styles.cardHeader}>
+        <View style={[styles.avatarRing, { backgroundColor: "transparent", borderWidth: 0 }]}>
+          <Text style={[styles.avatarText, { color: colors.textPrimary }]}>{initial}</Text>
+        </View>
+
+        <View style={styles.studentDetails}>
+          <Text style={[styles.studentName, { color: colors.textPrimary }]} numberOfLines={1}>
+            {std.name || std.roll_number || "Student"}
+          </Text>
+          <Text style={[styles.studentRoll, { color: colors.textMuted }]} numberOfLines={1}>
+            {std.roll_number || "No Roll Number"}
+          </Text>
+          {std.roll_number ? (
+            <View style={{ marginTop: 6, alignSelf: "flex-start" }}>
+              <LiquidCopyPill
+                valueToCopy={std.roll_number}
+                label="Copy ID"
+                copiedLabel="✓ Copied"
+              />
+            </View>
+          ) : null}
+          <View style={{ marginTop: 6, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: colors.textMuted }}>
+              NFC UID: {std.nfc_card_id ? std.nfc_card_id : "Unassigned"}
+            </Text>
+            {std.nfc_card_id ? (
+              <LiquidCopyPill
+                valueToCopy={std.nfc_card_id}
+                label="Copy NFC"
+                copiedLabel="✓ Copied"
+              />
+            ) : null}
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.statusPill,
+            !isActive && styles.statusPillInactive,
+          ]}
+        >
+          <View
+            style={[
+              styles.statusDot,
+              {
+                backgroundColor: isActive
+                  ? "#15803D"
+                  : smartMessGlassTheme.colors.warmOrange,
+              },
+            ]}
+          />
+          <Text
+            style={[
+              styles.statusPillText,
+              !isActive && styles.statusPillTextInactive,
+            ]}
+          >
+            {isActive ? "ACTIVE" : "INACTIVE"}
+          </Text>
+        </View>
+      </View>
+
+      {/* 3-Column Meta Info Grid (DEPT / HOSTEL / POINTS) */}
+      <View style={styles.metaGrid}>
+        <View style={styles.metaTile}>
+          <Text style={[styles.metaLabel, { color: colors.textMuted }]}>DEPT</Text>
+          <Text
+            style={[styles.metaValue, { color: colors.textPrimary }]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {std.department || "General"}
+          </Text>
+        </View>
+
+        <View style={styles.metaTile}>
+          <Text style={[styles.metaLabel, { color: colors.textMuted }]}>HOSTEL</Text>
+          <Text style={[styles.metaValue, { color: colors.textPrimary }]} numberOfLines={1}>
+            {std.hostel_block || "A-Block"}
+          </Text>
+        </View>
+
+        <View style={[styles.metaTile, styles.pointsTile]}>
+          <Text style={styles.pointsLabel}>POINTS</Text>
+          <Text style={[styles.pointsValue, { color: colors.textPrimary }]} numberOfLines={1}>
+            🏆 {pointsCount} XP
+          </Text>
+        </View>
+      </View>
+    </GlassCard>
+  );
+});
+
 interface Props {
   navigation?: any;
 }
 
 export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
+  const { isDark, colors } = useTheme();
+  const darkGlassPill = isDark
+    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    : undefined;
+  const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
+  const darkText = isDark ? { color: "#FFFFFF" } : undefined;
+  const darkSubtext = isDark ? { color: "#E7E5E4" } : undefined;
   const insets = useSafeAreaInsets();
 
   const [loading, setLoading] = useState(true);
@@ -74,50 +194,87 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   useEffect(() => {
-    (async () => {
-      try {
-        const cached = await CacheService.get<StudentItem[]>("STUDENTS_CACHE");
-        if (cached && Array.isArray(cached) && cached.length > 0) {
-          setStudents(cached);
-          setLoading(false);
-          fetchStudents(true);
-          return;
-        }
-      } catch (_) {}
-      fetchStudents(false);
-    })();
+    const task = InteractionManager.runAfterInteractions(() => {
+      (async () => {
+        try {
+          const cached = await CacheService.get<StudentItem[]>("STUDENTS_CACHE");
+          if (cached && Array.isArray(cached) && cached.length > 0) {
+            setStudents(cached);
+            setLoading(false);
+            fetchStudents(true);
+            return;
+          }
+        } catch (_) {}
+        fetchStudents(false);
+      })();
+    });
+    return () => task.cancel();
   }, []);
 
-  const onRefresh = () => {
+  const onRefresh = useCallback(() => {
     setRefreshing(true);
     fetchStudents(false);
-  };
+  }, []);
 
   const query = search.trim().toLowerCase();
-  const filtered = students.filter((s) => {
-    const hostelVal = (s.hostel_block || "A-Block").toLowerCase();
-    const matchesHostel =
-      hostelFilter === "all" || hostelVal.includes(hostelFilter.toLowerCase());
-    if (!matchesHostel) return false;
-    if (!query) return true;
-    return (
-      (s.name && s.name.toLowerCase().includes(query)) ||
-      (s.roll_number && s.roll_number.toLowerCase().includes(query)) ||
-      (s.department && s.department.toLowerCase().includes(query)) ||
-      (s.hostel_block && s.hostel_block.toLowerCase().includes(query))
-    );
-  });
+  const filtered = useMemo(
+    () =>
+      students.filter((s) => {
+        const hostelVal = (s.hostel_block || "A-Block").toLowerCase();
+        const matchesHostel =
+          hostelFilter === "all" || hostelVal.includes(hostelFilter.toLowerCase());
+        if (!matchesHostel) return false;
+        if (!query) return true;
+        return (
+          (s.name && s.name.toLowerCase().includes(query)) ||
+          (s.roll_number && s.roll_number.toLowerCase().includes(query)) ||
+          (s.department && s.department.toLowerCase().includes(query)) ||
+          (s.hostel_block && s.hostel_block.toLowerCase().includes(query))
+        );
+      }),
+    [students, hostelFilter, query]
+  );
+
+  const keyExtractor = useCallback(
+    (item: StudentItem, idx: number) =>
+      String(item.roll_number || item.id || item._id || idx),
+    []
+  );
+
+  const renderStudentItem = useCallback(
+    ({ item }: { item: StudentItem }) => (
+      <View style={styles.studentItemWrap}>
+        <StudentRowCard student={item} colors={colors} />
+      </View>
+    ),
+    [colors]
+  );
+
+  const listData =
+    (error && students.length === 0) || loading ? [] : filtered;
 
   return (
     <GlassBackground style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-        <ScrollView
+        <FlatList
+          data={listData}
+          keyExtractor={keyExtractor}
+          renderItem={renderStudentItem}
           style={styles.scrollView}
           contentContainerStyle={[
             styles.contentContainer,
-            { paddingBottom: Math.max(insets.bottom, 24) + 20 },
+            { paddingBottom: Math.max(insets.bottom + 110, 110) },
           ]}
           showsVerticalScrollIndicator={false}
+          initialNumToRender={7}
+          maxToRenderPerBatch={5}
+          windowSize={5}
+          removeClippedSubviews={true}
+          keyboardShouldPersistTaps="handled"
+          overScrollMode="never"
+          nestedScrollEnabled={true}
+          decelerationRate="normal"
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -125,7 +282,8 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
               tintColor={smartMessGlassTheme.colors.warmOrange}
             />
           }
-        >
+          ListHeaderComponent={
+            <>
           {/* Frameless Top Header (Glowing Orange Dot + SUPERVISOR DIRECTORY + Student Directory + 48x48 Buttons) */}
           <View style={styles.navBar}>
             <View style={styles.navLeftWrap}>
@@ -133,30 +291,30 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.navAccentDot} />
                 <Text style={styles.navEyebrowText}>SUPERVISOR DIRECTORY</Text>
               </View>
-              <Text style={styles.navMainTitle} accessibilityRole="header">
+              <Text style={[styles.navMainTitle, darkText]} accessibilityRole="header">
                 Student Directory
               </Text>
             </View>
 
             <View style={styles.navButtonsRow}>
               <TouchableOpacity
-                style={styles.navCircleBtn}
+                style={[styles.navCircleBtn, darkGlassPill]}
                 onPress={() => navigation?.goBack?.()}
                 activeOpacity={0.75}
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
               >
-                <Text style={styles.navArrowText}>‹</Text>
+                <Text style={[styles.navArrowText, darkText]}>‹</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.navCircleBtn}
+                style={[styles.navCircleBtn, darkGlassPill]}
                 onPress={onRefresh}
                 activeOpacity={0.75}
                 accessibilityRole="button"
                 accessibilityLabel="Refresh student directory"
               >
-                <Text style={styles.navRefreshText}>↻</Text>
+                <Text style={[styles.navRefreshText, darkText]}>↻</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -165,7 +323,7 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
           <GlassCard style={styles.headerCard}>
             <View style={styles.rosterSummaryRow}>
               <View style={styles.rosterTitleWrap}>
-                <Text style={styles.headerTitle}>Student Directory & Roster</Text>
+                <Text style={[styles.headerTitle, darkHeading]}>Student Directory & Roster</Text>
                 <Text style={styles.countLabel}>Total Registered Active</Text>
               </View>
               <View
@@ -212,9 +370,13 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
               />
               <Text style={styles.loadingText}>Loading student directory...</Text>
             </GlassCard>
-          ) : filtered.length === 0 ? (
+          ) : null}
+            </>
+          }
+          ListEmptyComponent={
+            !(error && students.length === 0) && !loading ? (
             <GlassCard strong style={styles.stateCard}>
-              <Text style={styles.emptyTitle}>No Matching Students</Text>
+              <Text style={[styles.emptyTitle, darkSubtext]}>No Matching Students</Text>
               <Text style={styles.emptyText}>
                 {query || hostelFilter !== "all"
                   ? "Try another name, roll number, or hostel block."
@@ -233,116 +395,10 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
                 />
               )}
             </GlassCard>
-          ) : (
-            <View style={styles.studentCardsStack}>
-              {filtered.map((std, idx) => {
-                const initial = (std.name || std.roll_number || "S")[0].toUpperCase();
-                const isActive = (std.status || "active").toLowerCase() === "active";
-                const pointsCount = parseMealCount(std.points, 0) ?? 0;
-
-                return (
-                  <GlassCard
-                    key={std.roll_number || std.id || std._id || idx}
-                    strong
-                    style={styles.studentCard}
-                    accessibilityLabel={`${std.name || std.roll_number || "Student"}, roll ${std.roll_number || "unassigned"}, department ${std.department || "General"}, hostel ${std.hostel_block || "A-Block"}, ${pointsCount} points, ${isActive ? "Active" : "Inactive"}`}
-                  >
-                    {/* Header Row */}
-                    <View style={styles.cardHeader}>
-                      <View style={styles.avatarRing}>
-                        <Text style={styles.avatarText}>{initial}</Text>
-                      </View>
-
-                      <View style={styles.studentDetails}>
-                        <Text style={styles.studentName} numberOfLines={1}>
-                          {std.name || std.roll_number || "Student"}
-                        </Text>
-                        <Text style={styles.studentRoll} numberOfLines={1}>
-                          {std.roll_number || "No Roll Number"}
-                        </Text>
-                        {std.roll_number ? (
-                          <View style={{ marginTop: 6, alignSelf: "flex-start" }}>
-                            <LiquidCopyPill
-                              valueToCopy={std.roll_number}
-                              label="Copy ID"
-                              copiedLabel="✓ Copied"
-                            />
-                          </View>
-                        ) : null}
-                        <View style={{ marginTop: 6, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-                          <Text style={{ fontSize: 11, fontWeight: "600", color: "#64748B" }}>
-                            NFC UID: {std.nfc_card_id ? std.nfc_card_id : "Unassigned"}
-                          </Text>
-                          {std.nfc_card_id ? (
-                            <LiquidCopyPill
-                              valueToCopy={std.nfc_card_id}
-                              label="Copy NFC"
-                              copiedLabel="✓ Copied"
-                            />
-                          ) : null}
-                        </View>
-                      </View>
-
-                      <View
-                        style={[
-                          styles.statusPill,
-                          !isActive && styles.statusPillInactive,
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.statusDot,
-                            {
-                              backgroundColor: isActive
-                                ? smartMessGlassTheme.colors.emerald
-                                : smartMessGlassTheme.colors.warmOrange,
-                            },
-                          ]}
-                        />
-                        <Text
-                          style={[
-                            styles.statusPillText,
-                            !isActive && styles.statusPillTextInactive,
-                          ]}
-                        >
-                          {isActive ? "ACTIVE" : "INACTIVE"}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {/* 3-Column Meta Info Grid (DEPT / HOSTEL / POINTS) */}
-                    <View style={styles.metaGrid}>
-                      <View style={styles.metaTile}>
-                        <Text style={styles.metaLabel}>DEPT</Text>
-                        <Text
-                          style={styles.metaValue}
-                          numberOfLines={1}
-                          ellipsizeMode="tail"
-                        >
-                          {std.department || "General"}
-                        </Text>
-                      </View>
-
-                      <View style={styles.metaTile}>
-                        <Text style={styles.metaLabel}>HOSTEL</Text>
-                        <Text style={styles.metaValue} numberOfLines={1}>
-                          {std.hostel_block || "A-Block"}
-                        </Text>
-                      </View>
-
-                      <View style={[styles.metaTile, styles.pointsTile]}>
-                        <Text style={styles.pointsLabel}>POINTS</Text>
-                        <Text style={styles.pointsValue} numberOfLines={1}>
-                          🏆 {pointsCount} XP
-                        </Text>
-                      </View>
-                    </View>
-                  </GlassCard>
-                );
-              })}
-            </View>
-          )}
-        </ScrollView>
+            ) : null
+          }
+        />
+        <GlassBottomNav role="supervisor" activeRoute="StudentManagement" navigation={navigation} />
       </SafeAreaView>
     </GlassBackground>
   );
@@ -393,13 +449,13 @@ const styles = StyleSheet.create({
     backgroundColor: smartMessGlassTheme.colors.warmOrange,
   },
   navEyebrowText: {
-    color: "#5C2818",
-    fontSize: 10.5,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.7,
   },
   navMainTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 26,
     fontWeight: "800",
     letterSpacing: -0.4,
@@ -425,13 +481,13 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   navArrowText: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 24,
     lineHeight: 28,
     fontWeight: "700",
   },
   navRefreshText: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 18,
     fontWeight: "800",
   },
@@ -452,26 +508,25 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   headerTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 19,
     fontWeight: "800",
     letterSpacing: -0.3,
   },
   countLabel: {
-    color: "#5C2818",
-    fontSize: 13,
+    color: "#5C5855",
+    fontSize: 14,
     fontWeight: "500",
   },
   countBadge: {
-    backgroundColor: "rgba(255, 255, 255, 0.90)",
-    borderWidth: 1.2,
-    borderColor: smartMessGlassTheme.colors.snellRimStart,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
   },
   countBadgeText: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#D94514",
     fontSize: 15,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
@@ -485,23 +540,23 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   loadingText: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 13,
     fontWeight: "600",
   },
   errorText: {
-    color: smartMessGlassTheme.colors.vermilion,
+    color: "#D13B1C",
     fontSize: 13,
     fontWeight: "700",
     textAlign: "center",
   },
   emptyTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 16,
     fontWeight: "800",
   },
   emptyText: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 13,
     textAlign: "center",
     lineHeight: 19,
@@ -514,6 +569,9 @@ const styles = StyleSheet.create({
   // Student Directory Cards (Detached Lower Porcelain Cards)
   studentCardsStack: {
     gap: 12,
+  },
+  studentItemWrap: {
+    marginBottom: 12,
   },
   studentCard: {
     padding: 18,
@@ -528,14 +586,13 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
-    borderWidth: 1.2,
-    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     justifyContent: "center",
     alignItems: "center",
   },
   avatarText: {
-    color: "#5C2818",
+    color: "#1A1918",
     fontSize: 17,
     fontWeight: "800",
   },
@@ -544,13 +601,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   studentName: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 16,
     fontWeight: "800",
   },
   studentRoll: {
-    color: smartMessGlassTheme.colors.textSecondary,
-    fontSize: 13,
+    color: "#5C5855",
+    fontSize: 14,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
@@ -558,9 +615,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "rgba(255, 255, 255, 0.88)",
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.greenPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
@@ -574,8 +630,8 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   statusPillText: {
-    color: smartMessGlassTheme.colors.emerald,
-    fontSize: 10.5,
+    color: "#15803D",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.5,
   },
@@ -590,39 +646,35 @@ const styles = StyleSheet.create({
   },
   metaTile: {
     flex: 1,
-    backgroundColor: "rgba(255, 255, 255, 0.56)",
-    borderRadius: 14,
-    borderWidth: 1.2,
-    borderColor: smartMessGlassTheme.colors.snellRimStart,
+    backgroundColor: "transparent",
     paddingVertical: 10,
     paddingHorizontal: 8,
     alignItems: "center",
     gap: 3,
   },
   pointsTile: {
-    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
-    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    backgroundColor: "transparent",
   },
   metaLabel: {
-    color: smartMessGlassTheme.colors.textSecondary,
-    fontSize: 9.5,
+    color: "#5C5855",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.6,
   },
   metaValue: {
-    color: smartMessGlassTheme.colors.textPrimary,
-    fontSize: 12.5,
+    color: "#1A1918",
+    fontSize: 14,
     fontWeight: "700",
   },
   pointsLabel: {
-    color: "#5C2818",
-    fontSize: 9.5,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.6,
   },
   pointsValue: {
-    color: smartMessGlassTheme.colors.textPrimary,
-    fontSize: 12.5,
+    color: "#1A1918",
+    fontSize: 14,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },

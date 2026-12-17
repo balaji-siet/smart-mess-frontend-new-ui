@@ -9,12 +9,15 @@ import {
   Platform,
   Share,
   Alert,
+  InteractionManager,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import CacheService from "../services/CacheService";
 import { GlassBackground } from "../components/GlassBackground";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GlassCard } from "../components/GlassCard";
 import { GoldButton } from "../components/GoldButton";
 import {
@@ -88,6 +91,13 @@ const TurnoutRing: React.FC<TurnoutRingProps> = ({ percentage }) => {
 
 const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl, token } = useAuth();
+  const { isDark, colors } = useTheme();
+  const darkGlassPill = isDark
+    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    : undefined;
+  const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
+  const darkText = isDark ? { color: "#FFFFFF" } : undefined;
+  const darkSubtext = isDark ? { color: "#E7E5E4" } : undefined;
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -119,18 +129,21 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
   useEffect(() => {
     setDownloadStatus("idle");
     setDownloadProgress(0);
-    (async () => {
-      try {
-        const cached = await CacheService.get(`REPORTS_CACHE_${reportMode}`);
-        if (cached) {
-          setStats(cached);
-          setLoading(false);
-          fetchReports(true);
-          return;
-        }
-      } catch (_) {}
-      fetchReports(false);
-    })();
+    const task = InteractionManager.runAfterInteractions(() => {
+      (async () => {
+        try {
+          const cached = await CacheService.get(`REPORTS_CACHE_${reportMode}`);
+          if (cached) {
+            setStats(cached);
+            setLoading(false);
+            fetchReports(true);
+            return;
+          }
+        } catch (_) {}
+        fetchReports(false);
+      })();
+    });
+    return () => task.cancel();
   }, [reportMode]);
 
   const handleExport = async () => {
@@ -243,8 +256,8 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
     return (
       <GlassCard strong style={styles.chartCard}>
         <View style={styles.chartHeaderRow}>
-          <Text style={styles.chartTitle}>Historical Trend</Text>
-          <View style={styles.syncChip}>
+          <Text style={[styles.chartTitle, darkHeading]}>Historical Trend</Text>
+          <View style={[styles.syncChip, darkGlassPill]}>
             <View style={styles.syncChipDot} />
             <Text style={styles.chartSyncTag}>Sync OK</Text>
           </View>
@@ -265,7 +278,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                   style={styles.barGroup}
                   accessibilityLabel={`${dateLabel}: ${count} scanned entries`}
                 >
-                  <Text style={styles.barVal}>{count}</Text>
+                  <Text style={[styles.barVal, darkText]}>{count}</Text>
                   <View style={[styles.bar, { height }]} />
                   <Text style={styles.barLabel}>{dateLabel}</Text>
                 </View>
@@ -283,55 +296,49 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
           style={styles.scrollView}
           contentContainerStyle={[
             styles.contentContainer,
-            { paddingBottom: Math.max(insets.bottom, 24) + 20 },
+            { paddingBottom: Math.max(insets.bottom + 110, 110) },
           ]}
           showsVerticalScrollIndicator={false}
+          removeClippedSubviews={true}
+          keyboardShouldPersistTaps="handled"
+          overScrollMode="never"
+          nestedScrollEnabled={true}
+          decelerationRate="normal"
+          scrollEventThrottle={16}
         >
           {/* Top Nav Bar */}
           <View style={styles.navBar}>
             <TouchableOpacity
-              style={styles.navCircleBtn}
+              style={[styles.navCircleBtn, darkGlassPill]}
               onPress={() => navigation?.goBack?.()}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Text style={styles.navArrowText}>‹</Text>
+              <Text style={[styles.navArrowText, darkText]}>‹</Text>
             </TouchableOpacity>
 
             <View style={styles.navTitleRow}>
-              <View style={styles.navAccentDot} />
-              <Text style={styles.navTitleText}>SMART MESS</Text>
+              <Text style={[styles.navTitleText, darkText]} numberOfLines={1}>SMART MESS</Text>
             </View>
 
             <TouchableOpacity
-              style={styles.navCircleBtn}
+              style={[styles.navCircleBtn, darkGlassPill]}
               onPress={() => fetchReports(false)}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel="Refresh attendance reports"
             >
-              <Text style={styles.navRefreshText}>↻</Text>
+              <Text style={[styles.navRefreshText, darkText]}>↻</Text>
             </TouchableOpacity>
           </View>
 
           {/* Upper-Porcelain Header Summary Card over Molten Orange Glow */}
           <GlassCard style={styles.headerCard}>
-            <View style={styles.headerTagRow}>
-              <View style={styles.badgePill}>
-                <View style={styles.badgeDot} />
-                <Text style={styles.badgeText}>SUPERVISOR PORTAL</Text>
-              </View>
-              <View style={styles.liveSyncBadge}>
-                <View style={styles.greenSyncDot} />
-                <Text style={styles.liveSyncText}>Synced</Text>
-              </View>
-            </View>
-
-            <Text style={styles.mainTitle} accessibilityRole="header">
+            <Text style={[styles.mainTitle, darkHeading]} accessibilityRole="header">
               Mess Attendance & Entry Reports
             </Text>
-            <Text style={styles.mainSubTitle}>
+            <Text style={[styles.mainSubTitle, darkSubtext]}>
               View historical trends and export daily/weekly attendance sheets.
             </Text>
           </GlassCard>
@@ -387,7 +394,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                         <Text style={styles.metricLabel}>TOTAL STUDENTS</Text>
                       </View>
                       <View style={styles.metricValueRow}>
-                        <Text style={styles.metricNumber}>{totalStudents}</Text>
+                        <Text style={[styles.metricNumber, darkText]}>{totalStudents}</Text>
                         <Text style={styles.metricSubtitle}>registered members</Text>
                       </View>
                     </View>
@@ -407,13 +414,13 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                         <View
                           style={[
                             styles.bulletDot,
-                            { backgroundColor: smartMessGlassTheme.colors.emerald },
+                            { backgroundColor: "#15803D" },
                           ]}
                         />
                         <Text
                           style={[
                             styles.metricLabel,
-                            { color: smartMessGlassTheme.colors.emerald },
+                            { color: "#15803D" },
                           ]}
                         >
                           PRESENT TODAY
@@ -423,7 +430,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                         <Text
                           style={[
                             styles.metricNumber,
-                            { color: smartMessGlassTheme.colors.emerald },
+                            { color: "#15803D" },
                           ]}
                         >
                           {presentStudents}
@@ -435,7 +442,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                       <Text
                         style={[
                           styles.metricIconGlyph,
-                          { color: smartMessGlassTheme.colors.emerald },
+                          { color: "#15803D" },
                         ]}
                       >
                         ✓
@@ -454,13 +461,13 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                         <View
                           style={[
                             styles.bulletDot,
-                            { backgroundColor: smartMessGlassTheme.colors.vermilion },
+                            { backgroundColor: "#D13B1C" },
                           ]}
                         />
                         <Text
                           style={[
                             styles.metricLabel,
-                            { color: smartMessGlassTheme.colors.vermilion },
+                            { color: "#D13B1C" },
                           ]}
                         >
                           ABSENT TODAY
@@ -470,7 +477,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                         <Text
                           style={[
                             styles.metricNumber,
-                            { color: smartMessGlassTheme.colors.vermilion },
+                            { color: "#D13B1C" },
                           ]}
                         >
                           {absentStudents}
@@ -482,7 +489,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                       <Text
                         style={[
                           styles.metricIconGlyph,
-                          { color: smartMessGlassTheme.colors.vermilion },
+                          { color: "#D13B1C" },
                         ]}
                       >
                         ✕
@@ -507,7 +514,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                         <Text style={styles.metricLabel}>ATTENDANCE PERCENTAGE</Text>
                       </View>
                       <View style={styles.metricValueRow}>
-                        <Text style={styles.metricNumber}>{attendancePercentage}%</Text>
+                        <Text style={[styles.metricNumber, darkText]}>{attendancePercentage}%</Text>
                         <Text style={styles.metricSubtitle}>turn-out ratio</Text>
                       </View>
                     </View>
@@ -517,8 +524,8 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                   {/* Card 5: 4 Meal Windows Breakdown */}
                   <GlassCard strong style={styles.breakdownCard}>
                     <View style={styles.breakdownHeader}>
-                      <Text style={styles.breakdownTitle}>Meal Window Breakdown</Text>
-                      <View style={styles.windowsChip}>
+                      <Text style={[styles.breakdownTitle, darkHeading]}>Meal Window Breakdown</Text>
+                      <View style={[styles.windowsChip, darkGlassPill]}>
                         <Text style={styles.windowsChipText}>4 Windows</Text>
                       </View>
                     </View>
@@ -534,7 +541,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                           >
                             <Text style={styles.breakdownMealLabel}>{meal.label}</Text>
                             <View style={styles.breakdownValueRow}>
-                              <Text style={styles.breakdownCount}>
+                              <Text style={[styles.breakdownCount, darkText]}>
                                 {count}/{totalNum}
                               </Text>
                               <Text style={styles.breakdownPct}>{pct}%</Text>
@@ -556,7 +563,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                     <Text style={styles.metricIconGlyph}>📄</Text>
                   </View>
                   <View style={styles.exportHeaderText}>
-                    <Text style={styles.exportTitle}>
+                    <Text style={[styles.exportTitle, darkHeading]}>
                       {Platform.OS === "web"
                         ? "Download Consolidated Report"
                         : "Share Attendance Report"}
@@ -601,6 +608,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
             </>
           )}
         </ScrollView>
+        <GlassBottomNav role="supervisor" activeRoute="AttendanceReports" navigation={navigation} />
       </SafeAreaView>
     </GlassBackground>
   );
@@ -650,13 +658,13 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   navArrowText: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 24,
     lineHeight: 28,
     fontWeight: "700",
   },
   navRefreshText: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 18,
     fontWeight: "800",
   },
@@ -672,7 +680,7 @@ const styles = StyleSheet.create({
     backgroundColor: smartMessGlassTheme.colors.warmOrange,
   },
   navTitleText: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 15,
     fontWeight: "800",
     letterSpacing: 0.4,
@@ -692,9 +700,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
@@ -706,17 +713,16 @@ const styles = StyleSheet.create({
     backgroundColor: smartMessGlassTheme.colors.warmOrange,
   },
   badgeText: {
-    color: smartMessGlassTheme.colors.warmOrange,
-    fontSize: 10,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.6,
   },
   liveSyncBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: smartMessGlassTheme.colors.greenPillBg,
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.greenPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
@@ -726,23 +732,23 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: smartMessGlassTheme.colors.emerald,
+    backgroundColor: "#15803D",
   },
   liveSyncText: {
-    color: smartMessGlassTheme.colors.emerald,
-    fontSize: 11,
+    color: "#15803D",
+    fontSize: 12,
     fontWeight: "800",
   },
   mainTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 22,
     fontWeight: "800",
     letterSpacing: -0.3,
   },
   mainSubTitle: {
-    color: smartMessGlassTheme.colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
+    color: "#5C5855",
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "500",
   },
 
@@ -753,7 +759,7 @@ const styles = StyleSheet.create({
     borderColor: smartMessGlassTheme.colors.redPillBorder,
   },
   errorText: {
-    color: smartMessGlassTheme.colors.vermilion,
+    color: "#D13B1C",
     fontSize: 13,
     fontWeight: "700",
     textAlign: "center",
@@ -769,7 +775,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 13,
     fontWeight: "600",
   },
@@ -801,8 +807,8 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
   },
   metricLabel: {
-    color: smartMessGlassTheme.colors.textSecondary,
-    fontSize: 11,
+    color: "#5C5855",
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.6,
   },
@@ -812,30 +818,21 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   metricNumber: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 28,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
   metricSubtitle: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 12,
     fontWeight: "500",
   },
   metricIconBox: {
     width: 48,
     height: 48,
-    borderRadius: 16,
-    backgroundColor: "rgba(255, 255, 255, 0.88)",
-    borderWidth: 1.2,
-    borderColor: smartMessGlassTheme.colors.snellRimStart,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: smartMessGlassTheme.colors.shadowWarm,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
   },
   metricIconGlyph: {
     fontSize: 20,
@@ -858,7 +855,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     borderWidth: 3.5,
     borderColor: "rgba(92, 40, 24, 0.14)",
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    backgroundColor: "transparent",
   },
   turnoutHalfRight: {
     position: "absolute",
@@ -920,21 +917,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   breakdownTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 16,
     fontWeight: "800",
   },
   windowsChip: {
-    backgroundColor: smartMessGlassTheme.colors.goldPillBg,
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.goldPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
   },
   windowsChipText: {
-    color: smartMessGlassTheme.colors.warmOrange,
-    fontSize: 11,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "800",
   },
   breakdownGrid: {
@@ -945,16 +941,13 @@ const styles = StyleSheet.create({
   },
   breakdownTile: {
     width: "48%",
-    backgroundColor: "rgba(255, 255, 255, 0.88)",
-    borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: smartMessGlassTheme.colors.snellRimStart,
+    backgroundColor: "transparent",
     padding: 12,
     gap: 4,
   },
   breakdownMealLabel: {
-    color: smartMessGlassTheme.colors.textSecondary,
-    fontSize: 11,
+    color: "#5C5855",
+    fontSize: 12,
     fontWeight: "700",
   },
   breakdownValueRow: {
@@ -964,14 +957,14 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   breakdownCount: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 16,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
   breakdownPct: {
-    color: smartMessGlassTheme.colors.warmOrange,
-    fontSize: 11,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
@@ -987,7 +980,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   chartTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 16,
     fontWeight: "800",
   },
@@ -995,9 +988,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: smartMessGlassTheme.colors.greenPillBg,
-    borderWidth: 1,
-    borderColor: smartMessGlassTheme.colors.greenPillBorder,
+    backgroundColor: "transparent",
+    borderWidth: 0,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 10,
@@ -1006,15 +998,15 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: smartMessGlassTheme.colors.emerald,
+    backgroundColor: "#15803D",
   },
   chartSyncTag: {
-    color: smartMessGlassTheme.colors.emerald,
+    color: "#15803D",
     fontSize: 11,
     fontWeight: "700",
   },
   emptyChartText: {
-    color: smartMessGlassTheme.colors.textSecondary,
+    color: "#6A6663",
     fontSize: 13,
     lineHeight: 19,
   },
@@ -1033,8 +1025,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   barVal: {
-    color: smartMessGlassTheme.colors.textPrimary,
-    fontSize: 11,
+    color: "#1A1918",
+    fontSize: 12,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
@@ -1046,8 +1038,8 @@ const styles = StyleSheet.create({
     backgroundColor: smartMessGlassTheme.colors.warmOrange,
   },
   barLabel: {
-    color: smartMessGlassTheme.colors.textSecondary,
-    fontSize: 10,
+    color: "#5C5855",
+    fontSize: 12,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
@@ -1067,14 +1059,14 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   exportTitle: {
-    color: smartMessGlassTheme.colors.textPrimary,
+    color: "#1A1918",
     fontSize: 16,
     fontWeight: "800",
   },
   exportSubtitle: {
-    color: smartMessGlassTheme.colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
+    color: "#5C5855",
+    fontSize: 14,
+    lineHeight: 20,
   },
   downloadPill: {
     alignSelf: "stretch",

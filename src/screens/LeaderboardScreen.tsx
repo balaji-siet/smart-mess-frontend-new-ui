@@ -1,5 +1,6 @@
 import { GlassBackground } from "../components/GlassBackground";
 import { GlassCard } from "../components/GlassCard";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GoldButton } from "../components/GoldButton";
 import { DemoBadge } from "../components/DemoBadge";
 import { ShareBloomMenu } from "../components/liquid";
@@ -9,13 +10,15 @@ import {
   StyleSheet,
   Text,
   View,
-  ScrollView,
+  FlatList,
   RefreshControl,
   Share,
   TouchableOpacity,
+  InteractionManager,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import ApiService from '../services/ApiService';
 import AnimatedCard from '../components/AnimatedCard';
 import { safeHaptics } from '../utils/haptics';
@@ -36,6 +39,9 @@ interface LeaderboardItem {
 export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const { apiUrl, user } = useAuth();
+  const { isDark, colors } = useTheme();
+  const accentInk = isDark ? '#FF9E57' : '#D94514';
+  const secondaryInk = isDark ? '#E7E5E4' : '#5C5855';
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -79,18 +85,21 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
   };
 
   useEffect(() => {
-    (async () => {
-      try {
-        const cached = await CacheService.get<LeaderboardItem[]>("LEADERBOARD_CACHE");
-        if (cached && Array.isArray(cached) && cached.length > 0) {
-          setLeaderboard(cached);
-          setLoading(false);
-          fetchLeaderboard(true);
-          return;
-        }
-      } catch (_) {}
-      fetchLeaderboard(false);
-    })();
+    const task = InteractionManager.runAfterInteractions(() => {
+      (async () => {
+        try {
+          const cached = await CacheService.get<LeaderboardItem[]>("LEADERBOARD_CACHE");
+          if (cached && Array.isArray(cached) && cached.length > 0) {
+            setLeaderboard(cached);
+            setLoading(false);
+            fetchLeaderboard(true);
+            return;
+          }
+        } catch (_) {}
+        fetchLeaderboard(false);
+      })();
+    });
+    return () => task.cancel();
   }, []);
 
   const onRefresh = () => {
@@ -101,15 +110,27 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
 
   return (
     <GlassBackground style={styles.container}>
-      <ScrollView
+      <SafeAreaView style={styles.container} edges={['top']}>
+      <FlatList
         style={[styles.container, { backgroundColor: "transparent" }]}
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: Math.max(insets.top + 16, 28),
-            paddingBottom: Math.max(insets.bottom + 28, 40),
+            paddingTop: 12,
+            paddingBottom: Math.max(insets.bottom, 24) + 96,
           },
         ]}
+        data={loading || (fetchError && leaderboard.length === 0) ? [] : leaderboard}
+        keyExtractor={(item, idx) => item.roll_number || String(idx)}
+        initialNumToRender={7}
+        maxToRenderPerBatch={5}
+        windowSize={5}
+        removeClippedSubviews={true}
+        keyboardShouldPersistTaps="handled"
+        overScrollMode="never"
+        nestedScrollEnabled={true}
+        decelerationRate="normal"
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -118,38 +139,38 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
           />
         }
         showsVerticalScrollIndicator={false}
-      >
+        ListHeaderComponent={
+          <>
         <View style={styles.navBar}>
           <TouchableOpacity
-            style={styles.navCircleBtn}
+            style={[styles.navCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
             onPress={() => navigation?.goBack?.()}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Text style={styles.navArrowText}>‹</Text>
+            <Text style={[styles.navArrowText, { color: colors.textPrimary }]}>‹</Text>
           </TouchableOpacity>
 
           <View style={styles.navTitleWrap}>
             <View style={styles.navTitleRow}>
-              <View style={styles.navOrangeDot} />
-              <Text style={styles.navTitleText} numberOfLines={1} accessibilityRole="header">
+              <Text style={[styles.navTitleText, { color: colors.textPrimary }]} numberOfLines={1} accessibilityRole="header">
                 Hostel XP
               </Text>
             </View>
-            <Text style={styles.navSubtitleText} numberOfLines={1}>
+            <Text style={[styles.navSubtitleText, { color: colors.textMuted }]} numberOfLines={1}>
               SMART MESS XP RANKINGS
             </Text>
           </View>
 
           <TouchableOpacity
-            style={styles.navCircleBtn}
+            style={[styles.navCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
             onPress={onRefresh}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Refresh leaderboard"
           >
-            <Text style={styles.navRefreshText}>↻</Text>
+            <Text style={[styles.navRefreshText, { color: colors.textPrimary }]}>↻</Text>
           </TouchableOpacity>
         </View>
 
@@ -199,14 +220,7 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
             <View style={styles.badgePill}>
               <Text style={styles.badge}>🌱 SUSTAINABILITY RECOGNITION</Text>
             </View>
-            {isDemo ? (
-              <DemoBadge />
-            ) : (
-              <View style={styles.syncedPill}>
-                <View style={styles.syncedDot} />
-                <Text style={styles.syncedText}>Synced</Text>
-              </View>
-            )}
+            {isDemo ? <DemoBadge /> : null}
           </View>
 
           <View style={styles.heroTitleRow}>
@@ -214,10 +228,10 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
               <Text style={styles.heroTrophyIcon}>🏆</Text>
             </View>
             <View style={styles.heroTitleTextWrap}>
-              <Text style={styles.title} accessibilityRole="header">
+              <Text style={[styles.title, { color: accentInk }]} accessibilityRole="header">
                 Hostel XP Leaderboard
               </Text>
-              <Text style={styles.subtitle}>
+              <Text style={[styles.subtitle, { color: secondaryInk }]}>
                 Top student rankings awarded for consistent mess attendance & zero-wastage compliance.
               </Text>
             </View>
@@ -227,16 +241,16 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
             <View style={styles.heroMetaPill}>
               <View style={styles.heroMetaLabelRow}>
                 <View style={styles.syncedDot} />
-                <Text style={styles.heroMetaLabel}>COMPLIANCE PERIOD</Text>
+                <Text style={[styles.heroMetaLabel, { color: secondaryInk }]}>COMPLIANCE PERIOD</Text>
               </View>
-              <Text style={styles.heroMetaValue}>Current Semester</Text>
+              <Text style={[styles.heroMetaValue, { color: accentInk }]}>Current Semester</Text>
             </View>
             <View style={styles.heroMetaPill}>
               <View style={styles.heroMetaLabelRow}>
                 <Text style={styles.heroMetaBolt}>⚡</Text>
-                <Text style={styles.heroMetaLabel}>XP ALGORITHM</Text>
+                <Text style={[styles.heroMetaLabel, { color: secondaryInk }]}>XP ALGORITHM</Text>
               </View>
-              <Text style={styles.heroMetaValue}>Zero-Waste Engine</Text>
+              <Text style={[styles.heroMetaValue, { color: accentInk }]}>Zero-Waste Engine</Text>
             </View>
           </View>
         </AnimatedCard>
@@ -251,8 +265,8 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
         ) : fetchError && leaderboard.length === 0 ? (
           <GlassCard style={styles.emptyCard} strong>
             <Text style={styles.emptyEmoji}>⚠️</Text>
-            <Text style={styles.emptyTitle}>Could Not Load Rankings</Text>
-            <Text style={styles.emptyDesc}>{fetchError}</Text>
+            <Text style={[styles.emptyTitle, { color: accentInk }]}>Could Not Load Rankings</Text>
+            <Text style={[styles.emptyDesc, { color: secondaryInk }]}>{fetchError}</Text>
             <GoldButton
               title="Retry"
               onPress={() => fetchLeaderboard(false)}
@@ -264,8 +278,8 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
         ) : leaderboard.length === 0 ? (
           <AnimatedCard style={styles.emptyCard} delay={100}>
             <Text style={styles.emptyEmoji}>🏆</Text>
-            <Text style={styles.emptyTitle}>No Leaderboard Records Yet</Text>
-            <Text style={styles.emptyDesc}>
+            <Text style={[styles.emptyTitle, { color: accentInk }]}>No Leaderboard Records Yet</Text>
+            <Text style={[styles.emptyDesc, { color: secondaryInk }]}>
               Rankings update dynamically as students confirm attendance.
             </Text>
           </AnimatedCard>
@@ -273,66 +287,71 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
           <View style={styles.rankedSection}>
             <View style={styles.sectionHeaderRow}>
               <View style={styles.sectionHeaderLeft}>
-                <Text style={styles.sectionHeaderTitle}>Ranked Students</Text>
+                <Text style={[styles.sectionHeaderTitle, { color: accentInk }]}>Ranked Students</Text>
                 <View style={styles.totalCountPill}>
                   <Text style={styles.totalCountText}>{leaderboard.length} Total</Text>
                 </View>
               </View>
               <Text style={styles.auditSyncText}>Real-time Audit ↻</Text>
             </View>
-
-            {leaderboard.map((item, idx) => {
-              const rankLabel = `#${idx + 1}`;
-              const isTop3 = idx < 3;
-              const isCurrentUser = Boolean(
-                user?.roll_number &&
-                item.roll_number &&
-                item.roll_number.toLowerCase() === user.roll_number.toLowerCase()
-              );
-              const points = item.points || 0;
-              return (
-                <GlassCard
-                  key={item.roll_number || idx}
-                  style={[styles.rankCard, isCurrentUser && styles.rankCardHighlight]}
-                  onPress={() => safeHaptics.impactLight()}
-                  accessibilityLabel={`Rank ${idx + 1}, ${item.name}, ${item.roll_number}, ${points} XP`}
-                >
-                  <View style={[styles.rankPill, isTop3 && styles.rankPillTop, isCurrentUser && styles.rankPillYou]}>
-                    <Text style={[styles.rankBadge, isTop3 && styles.rankBadgeTop, isCurrentUser && styles.rankBadgeYou]}>
-                      {rankLabel}
-                    </Text>
-                  </View>
-                  <View style={styles.rowCenter}>
-                    <View style={styles.nameRow}>
-                      <Text style={styles.name} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                      {isCurrentUser && (
-                        <View style={styles.youBadge}>
-                          <Text style={styles.youBadgeText}>YOU</Text>
-                        </View>
-                      )}
+          </View>
+        )}
+          </>
+        }
+        renderItem={({ item, index: idx }) => {
+          const rankLabel = `#${idx + 1}`;
+          const isTop3 = idx < 3;
+          const isCurrentUser = Boolean(
+            user?.roll_number &&
+            item.roll_number &&
+            item.roll_number.toLowerCase() === user.roll_number.toLowerCase()
+          );
+          const points = item.points || 0;
+          return (
+            <GlassCard
+              style={[styles.rankCard, isCurrentUser && styles.rankCardHighlight]}
+              onPress={() => safeHaptics.impactLight()}
+              accessibilityLabel={`Rank ${idx + 1}, ${item.name}, ${item.roll_number}, ${points} XP`}
+            >
+              <View style={[styles.rankPill, isTop3 && styles.rankPillTop, isCurrentUser && styles.rankPillYou]}>
+                <Text style={[styles.rankBadge, isTop3 && styles.rankBadgeTop, isCurrentUser && styles.rankBadgeYou]}>
+                  {rankLabel}
+                </Text>
+              </View>
+              <View style={styles.rowCenter}>
+                <View style={styles.nameRow}>
+                  <Text style={[styles.name, { color: accentInk }]} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  {isCurrentUser && (
+                    <View style={styles.youBadge}>
+                      <Text style={[styles.youBadgeText, !isDark && { color: '#D94514' }]}>YOU</Text>
                     </View>
-                    <Text style={styles.metaText} numberOfLines={1}>
-                      {item.roll_number} • {item.department}
-                      {item.hostel_block ? ` (${item.hostel_block})` : ''}
-                    </Text>
-                  </View>
-                  <View style={styles.pointsBadge}>
-                    <Text style={styles.pointsText}>{points} XP</Text>
-                  </View>
-                </GlassCard>
-              );
-            })}
-
+                  )}
+                </View>
+                <Text style={[styles.metaText, { color: secondaryInk }]} numberOfLines={1}>
+                  {item.roll_number} • {item.department}
+                  {item.hostel_block ? ` (${item.hostel_block})` : ''}
+                </Text>
+              </View>
+              <View style={styles.pointsBadge}>
+                <Text style={styles.pointsText}>{points} XP</Text>
+              </View>
+            </GlassCard>
+          );
+        }}
+        ListFooterComponent={
+          !loading && leaderboard.length > 0 ? (
             <View style={styles.earnXpBanner}>
               <Text style={styles.earnXpText}>
                 Earn XP daily: Zero-waste meal check-ins add +25 XP
               </Text>
             </View>
-          </View>
-        )}
-      </ScrollView>
+          ) : null
+        }
+      />
+      </SafeAreaView>
+      <GlassBottomNav role="student" activeRoute="Leaderboard" navigation={navigation} />
     </GlassBackground>
   );
 };
@@ -361,12 +380,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.44)',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
     borderWidth: 1.5,
-    borderTopColor: 'rgba(255, 255, 255, 0.92)',
-    borderLeftColor: 'rgba(255, 255, 255, 0.72)',
-    borderRightColor: 'rgba(255, 255, 255, 0.28)',
-    borderBottomColor: 'rgba(217, 119, 69, 0.18)',
+    borderTopColor: '#FFFFFF',
+    borderLeftColor: 'rgba(255, 255, 255, 0.85)',
+    borderRightColor: 'rgba(255, 255, 255, 0.85)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -419,7 +438,7 @@ const styles = StyleSheet.create({
   },
   navSubtitleText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
+    color: '#A8A29E',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1,
@@ -439,15 +458,14 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   badgePill: {
-    backgroundColor: 'rgba(255, 245, 238, 0.86)',
-    borderWidth: 1,
-    borderColor: 'rgba(232, 83, 30, 0.24)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 9999,
   },
   badge: {
-    color: '#5C2818',
+    color: '#A8A29E',
     fontSize: 10,
     lineHeight: 14,
     includeFontPadding: false,
@@ -458,7 +476,7 @@ const styles = StyleSheet.create({
   syncedPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 9999,
@@ -467,11 +485,11 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: '#15803D',
+    backgroundColor: '#22C55E',
     marginRight: 5,
   },
   syncedText: {
-    color: '#15803D',
+    color: '#22C55E',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -485,7 +503,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -505,7 +523,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 13,
-    color: '#5C2818',
+    color: '#A8A29E',
     marginTop: 4,
     lineHeight: 18,
   },
@@ -515,7 +533,7 @@ const styles = StyleSheet.create({
   },
   heroMetaPill: {
     flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.86)',
+    backgroundColor: 'transparent',
     borderRadius: 18,
     padding: 12,
   },
@@ -563,12 +581,11 @@ const styles = StyleSheet.create({
   sectionHeaderTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#1A1918',
+    color: '#D94514',
   },
   totalCountPill: {
-    backgroundColor: 'rgba(255, 245, 238, 0.86)',
-    borderWidth: 1,
-    borderColor: 'rgba(232, 83, 30, 0.24)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 9999,
@@ -576,7 +593,7 @@ const styles = StyleSheet.create({
   totalCountText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#5C2818',
+    color: '#A8A29E',
     fontVariant: ['tabular-nums'],
   },
   auditSyncText: {
@@ -592,7 +609,7 @@ const styles = StyleSheet.create({
     minHeight: 72,
   },
   rankCardHighlight: {
-    backgroundColor: 'rgba(255, 242, 234, 0.86)',
+    backgroundColor: 'transparent',
   },
   rankPill: {
     width: 48,
@@ -600,17 +617,14 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   rankPillTop: {
-    backgroundColor: 'rgba(255, 245, 238, 0.90)',
-    borderColor: 'rgba(232, 83, 30, 0.24)',
+    backgroundColor: 'transparent',
   },
   rankPillYou: {
-    backgroundColor: '#FFFFFF',
-    borderColor: 'rgba(232, 83, 30, 0.36)',
+    backgroundColor: 'transparent',
   },
   rankBadge: {
     fontSize: 14,
@@ -624,7 +638,7 @@ const styles = StyleSheet.create({
   },
   rankBadgeTop: {
     fontSize: 16,
-    color: '#5C2818',
+    color: '#A8A29E',
   },
   rankBadgeYou: {
     fontSize: 16,
@@ -650,9 +664,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   youBadge: {
-    backgroundColor: 'rgba(255, 245, 238, 0.92)',
-    borderWidth: 1,
-    borderColor: 'rgba(232, 83, 30, 0.28)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 9999,
@@ -660,22 +673,21 @@ const styles = StyleSheet.create({
   youBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#5C2818',
+    color: '#A8A29E',
   },
   metaText: {
     fontSize: 12,
     lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: 'center',
-    color: '#6A6663',
+    color: '#A8A29E',
     marginTop: 3,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   pointsBadge: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     paddingHorizontal: 12,
     height: 32,
     alignItems: 'center',
@@ -683,7 +695,7 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
   },
   pointsText: {
-    color: '#5C2818',
+    color: '#A8A29E',
     fontSize: 12,
     lineHeight: 16,
     includeFontPadding: false,
@@ -692,9 +704,8 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   earnXpBanner: {
-    backgroundColor: 'rgba(255, 245, 238, 0.86)',
-    borderWidth: 1,
-    borderColor: 'rgba(232, 83, 30, 0.24)',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     borderRadius: 9999,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -704,7 +715,7 @@ const styles = StyleSheet.create({
   earnXpText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#5C2818',
+    color: '#A8A29E',
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
@@ -726,7 +737,7 @@ const styles = StyleSheet.create({
   },
   emptyDesc: {
     fontSize: 12,
-    color: '#6A6663',
+    color: '#A8A29E',
     textAlign: 'center',
     lineHeight: 18,
   },

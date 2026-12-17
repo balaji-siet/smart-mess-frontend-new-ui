@@ -16,8 +16,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
 import {
+  CompletionOrangeAshes,
   LIQUID_SPRING,
   OpticalGlassSurface,
   smin,
@@ -39,7 +41,7 @@ export interface OtpFusionInputProps {
 /**
  * 2. OtpFusionInput (otp.js)
  * Smoked-glass digit tiles merging via smin into one capsule on completion
- * and morphing into a ✓ Verified emerald pill.
+ * and morphing into a ✓ Verified warm orange pill.
  */
 export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
   length = 4,
@@ -111,7 +113,7 @@ export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
       [0, 1],
       [
         error ? WARM_LIQUID_PALETTE.vermilionSoft : WARM_LIQUID_PALETTE.glassCore,
-        WARM_LIQUID_PALETTE.emerald,
+        WARM_LIQUID_PALETTE.warmOrange,
       ],
     );
     return {
@@ -127,6 +129,7 @@ export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
       accessibilityLabel={accessibilityLabel}
       style={[styles.touchWrap, style]}
     >
+      <CompletionOrangeAshes trigger={sanitized.length === length ? 1 : 0} />
       <TextInput
         ref={inputRef}
         value={sanitized}
@@ -140,6 +143,17 @@ export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
 
       <OpticalGlassSurface borderRadius={28} style={styles.surface}>
         <Animated.View style={[styles.innerStage, fusedBorderStyle]}>
+          <Animated.View
+            style={[StyleSheet.absoluteFill, verifiedPillStyle]}
+            pointerEvents="none"
+          >
+            <LinearGradient
+              colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
           <Animated.View style={[styles.tilesRow, containerStyle, tilesRowStyle]}>
             {Array.from({ length }).map((_, idx) => {
               const digit = sanitized[idx] ?? '';
@@ -194,6 +208,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    overflow: 'hidden',
   },
   tilesRow: {
     flexDirection: 'row',
@@ -236,7 +251,7 @@ const styles = StyleSheet.create({
   verifiedText: {
     fontSize: 15,
     fontWeight: '800',
-    color: WARM_LIQUID_PALETTE.porcelain,
+    color: '#FFFFFF',
     letterSpacing: 0.3,
   },
 });

@@ -8,11 +8,13 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
 import {
   clampValue,
   LIQUID_SPRING,
   OpticalGlassSurface,
+  RisingOrangeEmbers,
   WARM_LIQUID_PALETTE,
 } from './liquidTheme';
 
@@ -69,8 +71,12 @@ export const LiquidDownloadPill: React.FC<LiquidDownloadPillProps> = ({
     backgroundColor: interpolateColor(
       savedMorph.value,
       [0, 1],
-      [WARM_LIQUID_PALETTE.glassCore, WARM_LIQUID_PALETTE.emerald],
+      [WARM_LIQUID_PALETTE.glassCore, WARM_LIQUID_PALETTE.warmOrange],
     ),
+  }));
+
+  const savedGradientStyle = useAnimatedStyle(() => ({
+    opacity: savedMorph.value,
   }));
 
   const dropletStyle = useAnimatedStyle(() => ({
@@ -82,6 +88,7 @@ export const LiquidDownloadPill: React.FC<LiquidDownloadPillProps> = ({
 
   return (
     <OpticalGlassSurface borderRadius={26} style={style}>
+      <RisingOrangeEmbers active={status === 'downloading'} count={4} />
       <Pressable
         disabled={disabled || isDownloading}
         onPress={() => {
@@ -93,6 +100,14 @@ export const LiquidDownloadPill: React.FC<LiquidDownloadPillProps> = ({
         accessibilityState={{ disabled, busy: isDownloading }}
       >
         <Animated.View style={[styles.pill, pillBgStyle]}>
+          <Animated.View style={[StyleSheet.absoluteFill, savedGradientStyle]} pointerEvents="none">
+            <LinearGradient
+              colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
           {!isSaved && (
             <View style={styles.ring}>
               <Animated.View style={[styles.droplet, dropletStyle]} />
@@ -145,7 +160,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   savedText: {
-    color: WARM_LIQUID_PALETTE.porcelain,
+    color: '#FFFFFF',
   },
 });
 

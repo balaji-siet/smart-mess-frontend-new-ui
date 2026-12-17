@@ -6,13 +6,12 @@ import {
   TouchableWithoutFeedback,
   StyleProp,
   ViewStyle,
-  Platform,
 } from 'react-native';
 import { MotiView } from 'moti';
-import { BlurView } from 'expo-blur';
 import { useReducedMotion } from 'react-native-reanimated';
 import { GlassCard } from './GlassCard';
 import { safeHaptics } from '../utils/haptics';
+import { useTheme } from '../context/ThemeContext';
 
 interface GlassModalProps {
   visible: boolean;
@@ -29,6 +28,7 @@ export const GlassModal: React.FC<GlassModalProps> = ({
   contentStyle,
   dismissable = true,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
 
   return (
@@ -39,11 +39,17 @@ export const GlassModal: React.FC<GlassModalProps> = ({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        {/* 1. Light Backdrop Blur */}
-        <BlurView
-          intensity={Platform.OS === 'android' ? 40 : 50}
-          tint="light"
-          style={StyleSheet.absoluteFill}
+        {/* 1. Fast Translucent Frosted Glass Backdrop (zero BlurView for 60fps Android) */}
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: isDark
+                ? 'rgba(12, 10, 9, 0.62)'
+                : 'rgba(28, 25, 23, 0.28)',
+            },
+          ]}
+          pointerEvents="none"
         />
         {/* 2. Warm Stone Dim Overlay */}
         <View style={styles.dimLayer} />
@@ -89,7 +95,7 @@ const styles = StyleSheet.create({
   },
   dimLayer: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(26, 25, 24, 0.30)',
+    backgroundColor: 'rgba(5, 5, 5, 0.62)',
   },
   dismissOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -98,7 +104,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     zIndex: 10,
-    elevation: 20,
+    elevation: 0,
   },
   innerCard: {
     width: '100%',

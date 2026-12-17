@@ -17,8 +17,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   clampValue,
+  CompletionOrangeAshes,
   LIQUID_SPRING,
   OpticalGlassSurface,
   WARM_LIQUID_PALETTE,
@@ -27,6 +29,7 @@ import {
 export interface LiquidTabItem {
   key: string;
   label: string;
+  accessibilityLabel?: string;
 }
 
 export interface LiquidSegmentedTabsProps {
@@ -36,6 +39,9 @@ export interface LiquidSegmentedTabsProps {
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }
+
+const TRACK_PADDING = 4;
+const BORDER_WIDTH = 1;
 
 /**
  * 1. LiquidSegmentedTabs (tabs.js)
@@ -49,8 +55,10 @@ export const LiquidSegmentedTabs: React.FC<LiquidSegmentedTabsProps> = ({
   style,
   accessibilityLabel = 'Segmented tabs',
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
-  const [containerWidth, setContainerWidth] = useState(0);
+  const [measuredWidth, setMeasuredWidth] = useState(0);
+  const [ashTrigger, setAshTrigger] = useState(0);
   const activeIndex = Math.max(
     0,
     tabs.findIndex((t) => t.key === activeKey),
@@ -61,12 +69,13 @@ export const LiquidSegmentedTabs: React.FC<LiquidSegmentedTabsProps> = ({
   const prevX = useSharedValue(0);
 
   const tabCount = Math.max(tabs.length, 1);
-  const innerWidth = Math.max(containerWidth - 8, 0);
-  const tabWidth = innerWidth / tabCount;
+  const innerWidth = Math.max(0, measuredWidth - TRACK_PADDING * 2 - BORDER_WIDTH * 2);
+  const segmentWidth = innerWidth / tabCount;
+  const maxTranslateX = Math.max(0, innerWidth - segmentWidth);
 
   useEffect(() => {
-    if (tabWidth <= 0) return;
-    const targetX = activeIndex * tabWidth;
+    if (segmentWidth <= 0) return;
+    const targetX = clampValue(activeIndex * segmentWidth, 0, maxTranslateX);
     const delta = Math.abs(targetX - prevX.value);
     prevX.value = targetX;
 
@@ -82,130 +91,151 @@ export const LiquidSegmentedTabs: React.FC<LiquidSegmentedTabsProps> = ({
       velocityStretch.value = withSpring(0, LIQUID_SPRING);
     });
     translateX.value = withSpring(targetX, LIQUID_SPRING);
-  }, [activeIndex, tabWidth, reducedMotion, prevX, translateX, velocityStretch]);
+  }, [activeIndex, segmentWidth, maxTranslateX, reducedMotion, prevX, translateX, velocityStretch]);
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
-    if (w > 0 && Math.abs(w - containerWidth) > 0.5) {
-      setContainerWidth(w);
+    if (w > 0 && Math.abs(w - measuredWidth) > 0.5) {
+      setMeasuredWidth(w);
     }
   };
 
   const capsuleStyle = useAnimatedStyle(() => {
     const bulge = velocityStretch.value;
-    const scaleX = 1 + bulge * 0.025;
+    const clampedX = clampValue(translateX.value, 0, maxTranslateX);
+    const maxExtra = Math.min(clampedX, Math.max(0, maxTranslateX - clampedX));
+    const desiredScaleX = 1 + bulge * 0.025;
+    const safeScaleX =
+      segmentWidth > 0
+        ? Math.min(desiredScaleX, 1 + (maxExtra * 2) / segmentWidth)
+        : 1;
     const scaleY = 1 - bulge * 0.012;
     return {
-      width: Math.max(tabWidth, 48),
+      width: segmentWidth,
       transform: [
-        { translateX: translateX.value },
-        { scaleX },
+        { translateX: clampedX },
+        { scaleX: safeScaleX },
         { scaleY },
       ],
     };
   });
 
-  const bridgeStyle = useAnimatedStyle(() => {
+  const outerTrackBulgeStyle = useAnimatedStyle(() => {
     const bulge = velocityStretch.value;
+    const ratio = clampValue(bulge / 6.2, 0, 1);
     return {
-      opacity: bulge > 0.25 ? clampValue(bulge / 6.2, 0, 0.55) : 0,
-      width: Math.max(tabWidth + bulge * 4, 48),
-      transform: [{ translateX: translateX.value - bulge * 1.5 }],
+      transform: [
+        { scaleX: 1 + ratio * 0.018 },
+        { scaleY: 1 - ratio * 0.014 },
+      ],
     };
   });
 
   return (
-    <OpticalGlassSurface
-      borderRadius={26}
-      style={[styles.wrapper, style]}
-    >
-      <View
-        style={styles.track}
-        onLayout={handleLayout}
-        accessibilityRole="tablist"
-        accessibilityLabel={accessibilityLabel}
-      >
-        {tabWidth > 0 && (
-          <>
-            <Animated.View style={[styles.bridge, bridgeStyle]} pointerEvents="none" />
+    <View style={[styles.outerShadow, style]} onLayout={handleLayout}>
+      <CompletionOrangeAshes trigger={ashTrigger} />
+      <Animated.View style={[styles.bulgeWrap, outerTrackBulgeStyle]}>
+        <OpticalGlassSurface
+          borderRadius={999}
+          style={styles.wrapper}
+        >
+        <View
+          style={styles.track}
+          accessibilityRole="tablist"
+          accessibilityLabel={accessibilityLabel}
+        >
+          {segmentWidth > 0 && (
             <Animated.View style={[styles.capsule, capsuleStyle]} pointerEvents="none">
               <LinearGradient
-                colors={[WARM_LIQUID_PALETTE.obsidian, '#38383C']}
+                colors={['#D94514', '#E8531E', '#F26A21']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
             </Animated.View>
-          </>
-        )}
+          )}
 
-        {tabs.map((tab) => {
-          const isSelected = tab.key === activeKey;
-          return (
-            <Pressable
-              key={tab.key}
-              accessibilityRole="tab"
-              accessibilityLabel={tab.label}
-              accessibilityState={{ selected: isSelected }}
-              onPress={() => {
-                if (tab.key !== activeKey) {
-                  safeHaptics.selection();
-                  onChange(tab.key);
-                }
-              }}
-              style={styles.tabButton}
-            >
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.tabText,
-                  isSelected ? styles.tabTextActive : styles.tabTextInactive,
-                ]}
+          {tabs.map((tab) => {
+            const isSelected = tab.key === activeKey;
+            return (
+              <Pressable
+                key={tab.key}
+                unstable_pressDelay={0}
+                accessibilityRole="tab"
+                accessibilityLabel={tab.accessibilityLabel ?? tab.label}
+                accessibilityState={{ selected: isSelected }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
+                onPress={() => {
+                  if (tab.key !== activeKey) {
+                    safeHaptics.selection();
+                    setAshTrigger((c) => c + 1);
+                    onChange(tab.key);
+                  }
+                }}
+                style={styles.tabButton}
               >
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </OpticalGlassSurface>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                  style={[
+                    styles.tabText,
+                    isSelected
+                      ? styles.tabTextActive
+                      : { color: isDark ? '#D6D3D1' : '#57534E' },
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        </OpticalGlassSurface>
+      </Animated.View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  outerShadow: {
+    width: '100%',
+    minHeight: 54,
+    borderRadius: 999,
+    backgroundColor: 'transparent',
+  },
+  bulgeWrap: {
+    width: '100%',
+    borderRadius: 999,
+  },
   wrapper: {
     width: '100%',
     minHeight: 54,
+    borderRadius: 999,
+    overflow: 'hidden',
   },
   track: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 4,
+    padding: TRACK_PADDING,
     minHeight: 54,
     position: 'relative',
   },
   capsule: {
     position: 'absolute',
-    left: 4,
-    top: 4,
-    bottom: 4,
-    borderRadius: 22,
+    left: TRACK_PADDING,
+    top: TRACK_PADDING,
+    bottom: TRACK_PADDING,
+    borderRadius: 999,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.24)',
-    shadowColor: WARM_LIQUID_PALETTE.obsidian,
+    shadowColor: WARM_LIQUID_PALETTE.warmOrange,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.28,
     shadowRadius: 8,
     elevation: 4,
-  },
-  bridge: {
-    position: 'absolute',
-    left: 4,
-    top: 8,
-    bottom: 8,
-    borderRadius: 18,
-    backgroundColor: 'rgba(36, 36, 38, 0.22)',
   },
   tabButton: {
     flex: 1,
@@ -213,7 +243,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     zIndex: 2,
   },
   tabText: {
@@ -222,7 +252,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   tabTextActive: {
-    color: WARM_LIQUID_PALETTE.porcelain,
+    color: '#FFFFFF',
   },
   tabTextInactive: {
     color: WARM_LIQUID_PALETTE.inkSecondary,

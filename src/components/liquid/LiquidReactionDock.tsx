@@ -10,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
 import {
+  CompletionOrangeAshes,
   LIQUID_SPRING,
   OpticalGlassSurface,
   SNAPPY_SPRING,
@@ -114,8 +115,11 @@ export const LiquidReactionDock: React.FC<LiquidReactionDockProps> = ({
     ],
   }));
 
+  const [ashTrigger, setAshTrigger] = useState(0);
+
   return (
     <View style={[styles.wrap, style]}>
+      <CompletionOrangeAshes trigger={ashTrigger} />
       <Animated.View
         style={[styles.dockFloat, dockStyle]}
         pointerEvents={isOpen ? 'auto' : 'none'}
@@ -137,6 +141,7 @@ export const LiquidReactionDock: React.FC<LiquidReactionDockProps> = ({
                         hotIndex.value = withSpring(-1, LIQUID_SPRING);
                       });
                   onSelect(item.id);
+                  setAshTrigger((c) => c + 1);
                   if (controlledOpen === undefined) {
                     setInternalOpen(false);
                   }
@@ -172,9 +177,10 @@ const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
     position: 'relative',
+    overflow: 'visible',
   },
   dockFloat: {
-    marginBottom: 8,
+    marginBottom: 10,
   },
   orbRow: {
     flexDirection: 'row',
@@ -189,12 +195,9 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: WARM_LIQUID_PALETTE.smokedGlass,
   },
   orbSelected: {
-    backgroundColor: 'rgba(232, 83, 30, 0.18)',
-    borderWidth: 1.5,
-    borderColor: WARM_LIQUID_PALETTE.warmOrange,
+    transform: [{ scale: 1.08 }],
   },
   emoji: {
     fontSize: 20,

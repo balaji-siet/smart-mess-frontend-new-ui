@@ -19,7 +19,6 @@ export const DemoBadge: React.FC<DemoBadgeProps> = ({
   const displayText = text || label || 'SAMPLE DATA';
   return (
     <View style={[styles.badge, style]} accessibilityRole="text" accessibilityLabel={displayText}>
-      <View style={styles.dot} />
       <Text style={styles.text}>{displayText}</Text>
     </View>
   );
@@ -52,7 +51,7 @@ const styles = StyleSheet.create({
   },
   text: {
     fontFamily: 'sans-serif',
-    color: '#C2410C',
+    color: '#FF9E57',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.5,

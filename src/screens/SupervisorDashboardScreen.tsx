@@ -16,8 +16,11 @@ import { GlassCard } from "../components/GlassCard";
 import { MotiView } from "moti";
 import { useReducedMotion } from "react-native-reanimated";
 import { GlassBackground } from "../components/GlassBackground";
+import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GoldButton } from "../components/GoldButton";
-import { LiquidSegmentedTabs, DynamicLiveStatusPill } from "../components/liquid";
+import { EclipseModeSwitch, LiquidSegmentedTabs } from "../components/liquid";
+import { AccountSettingsModal } from "../components/AccountSettingsModal";
+import { useTheme } from "../context/ThemeContext";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import { safeHaptics } from "../utils/haptics";
 import { SkeletonCard } from "../components/SkeletonCard";
@@ -34,7 +37,8 @@ import {
   Platform,
   TouchableOpacity,
   Image,
-  Modal
+  Modal,
+  InteractionManager
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
@@ -74,6 +78,31 @@ interface Props {
   navigation: SupervisorDashboardNavigationProp;
 }
 
+interface ToolGridCardProps {
+  title: string;
+  subtitle: string;
+  emoji: string;
+  iconBg: string;
+  onPress: () => void;
+}
+
+const ToolGridCard = React.memo<ToolGridCardProps>(({ title, subtitle, emoji, iconBg, onPress }) => (
+  <GlassCard
+    style={styles.toolCard}
+    onPress={onPress}
+    activeOpacity={0.75}
+    variant="compact"
+  >
+    <View style={[styles.toolIconWrap, { backgroundColor: 'transparent', borderWidth: 0 }]}>
+      <Text style={styles.toolIconEmoji}>{emoji}</Text>
+    </View>
+    <View style={styles.toolTextWrap}>
+      <Text style={styles.toolCardTitle} numberOfLines={1}>{title}</Text>
+      <Text style={styles.toolCardSub} numberOfLines={1}>{subtitle}</Text>
+    </View>
+  </GlassCard>
+));
+
 // Smooth Live Number Transition Component (Phase 11)
 const LiveCountDisplay: React.FC<{ value: number | null | undefined; loading?: boolean; style?: any }> = ({ value, loading, style }) => {
   const displayText = loading ? "..." : (value !== null && value !== undefined ? String(value) : "—");
@@ -112,6 +141,7 @@ const ChipGraphic = () => (
 
 const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl, logout, user } = useAuth();
+  const { isDark, colors, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
 
@@ -158,6 +188,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const [triggering, setTriggering] = useState(false);
   const [notificationLog, setNotificationLog] = useState("");
   const [showChangePassword, setShowChangePassword] = useState(false);
+  const [showAccountSettings, setShowAccountSettings] = useState(false);
 
   const isAuthorizedRole = !user?.role || user.role === "supervisor" || user.role === "admin";
   const canUseCutoffSimulator = (__DEV__ || isQaBuild() || !isProductionBuild()) && isAuthorizedRole;
@@ -458,8 +489,10 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
         setTriggerTime(getIndiaDisplayTimeString());
       }
 
-      loadCachedDashboard().catch(() => {});
-      fetchData();
+      const task = InteractionManager.runAfterInteractions(() => {
+        loadCachedDashboard().catch(() => {});
+        fetchData();
+      });
 
 
       // Refresh operational data every 20s, time every 60s, and system totals every 300s (5m)
@@ -481,7 +514,10 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
         }
       }, 20000);
 
-      return () => clearInterval(interval);
+      return () => {
+        task.cancel();
+        clearInterval(interval);
+      };
     }, [apiUrl, hasCustomSimulatorDate, hasCustomSimulatorTime])
   );
 
@@ -514,12 +550,12 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       return (
         <View style={styles.chartContainer}>
           <View style={styles.chartHeaderRow}>
-            <Text style={styles.chartLegendTitle}>History Analysis (Daily Scans)</Text>
+            <Text style={[styles.chartLegendTitle, isDark && { color: "#FF9E57" }]}>History Analysis (Daily Scans)</Text>
             <Text style={styles.chartSyncStatus}>Loading...</Text>
           </View>
           <View style={[styles.barsContainer, { justifyContent: "center", alignItems: "center" }]}>
             <ActivityIndicator size="small" color={smartMessGlassTheme.colors.warmOrange} />
-            <Text style={{ color: smartMessGlassTheme.colors.textSecondary, fontSize: 12, marginTop: 6 }}>
+            <Text style={{ color: "#6A6663", fontSize: 12, marginTop: 6 }}>
               Fetching attendance history...
             </Text>
           </View>
@@ -531,15 +567,15 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       return (
         <View style={styles.chartContainer}>
           <View style={styles.chartHeaderRow}>
-            <Text style={styles.chartLegendTitle}>History Analysis (Daily Scans)</Text>
-            <Text style={[styles.chartSyncStatus, { color: smartMessGlassTheme.colors.vermilion }]}>Offline</Text>
+            <Text style={[styles.chartLegendTitle, isDark && { color: "#FF9E57" }]}>History Analysis (Daily Scans)</Text>
+            <Text style={[styles.chartSyncStatus, { color: "#D13B1C" }]}>Offline</Text>
           </View>
 
           <View style={[styles.barsContainer, { justifyContent: "center", alignItems: "center", paddingHorizontal: 16 }]}>
-            <Text style={{ color: smartMessGlassTheme.colors.textPrimary, fontSize: 13, fontWeight: "700", textAlign: "center", marginBottom: 4 }}>
+            <Text style={{ color: "#1A1918", fontSize: 13, fontWeight: "700", textAlign: "center", marginBottom: 4 }}>
               Attendance History Unavailable
             </Text>
-            <Text style={{ color: smartMessGlassTheme.colors.textSecondary, fontSize: 12, textAlign: "center" }}>
+            <Text style={{ color: "#6A6663", fontSize: 12, textAlign: "center" }}>
               Network connection is required to fetch history for this period.
             </Text>
           </View>
@@ -566,15 +602,15 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       return (
         <View style={styles.chartContainer}>
           <View style={styles.chartHeaderRow}>
-            <Text style={styles.chartLegendTitle}>History Analysis (Daily Scans)</Text>
-            <Text style={[styles.chartSyncStatus, { color: smartMessGlassTheme.colors.vermilion }]}>Error</Text>
+            <Text style={[styles.chartLegendTitle, isDark && { color: "#FF9E57" }]}>History Analysis (Daily Scans)</Text>
+            <Text style={[styles.chartSyncStatus, { color: "#D13B1C" }]}>Error</Text>
           </View>
 
           <View style={[styles.barsContainer, { justifyContent: "center", alignItems: "center", paddingHorizontal: 16 }]}>
-            <Text style={{ color: smartMessGlassTheme.colors.vermilion, fontSize: 13, fontWeight: "700", textAlign: "center", marginBottom: 4 }}>
+            <Text style={{ color: "#D13B1C", fontSize: 13, fontWeight: "700", textAlign: "center", marginBottom: 4 }}>
               Failed to Load Attendance History
             </Text>
-            <Text style={{ color: smartMessGlassTheme.colors.textSecondary, fontSize: 12, textAlign: "center" }}>
+            <Text style={{ color: "#6A6663", fontSize: 12, textAlign: "center" }}>
               {historyError || "Network request failed. Please check connection and retry."}
             </Text>
           </View>
@@ -601,12 +637,12 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       return (
         <View style={styles.chartContainer}>
           <View style={styles.chartHeaderRow}>
-            <Text style={styles.chartLegendTitle}>History Analysis (Daily Scans)</Text>
-            <Text style={styles.chartSyncStatus}>{isOfflineMode ? "Offline" : "Sync: OK"}</Text>
+            <Text style={[styles.chartLegendTitle, isDark && { color: "#FF9E57" }]}>History Analysis (Daily Scans)</Text>
+            {isOfflineMode ? <Text style={styles.chartSyncStatus}>Offline</Text> : null}
           </View>
 
           <View style={[styles.barsContainer, { justifyContent: "center", alignItems: "center" }]}>
-            <Text style={{ color: smartMessGlassTheme.colors.textSecondary, fontSize: 13, fontWeight: "600", textAlign: "center" }}>
+            <Text style={{ color: "#6A6663", fontSize: 13, fontWeight: "600", textAlign: "center" }}>
               No attendance records found for this period
             </Text>
           </View>
@@ -659,7 +695,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 height: 14,
                 backgroundColor: "transparent",
                 borderWidth: 1,
-                borderColor: "rgba(26, 25, 24, 0.25)",
+                borderColor: "rgba(255, 255, 255, 0.16)",
                 borderStyle: "dashed",
               }
             ]}
@@ -697,8 +733,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     return (
       <View style={styles.chartContainer}>
         <View style={styles.chartHeaderRow}>
-          <Text style={styles.chartLegendTitle}>History Analysis (Daily Scans)</Text>
-          <Text style={styles.chartSyncStatus}>{isOfflineMode ? "Offline" : "Sync:  OK"}</Text>
+          <Text style={[styles.chartLegendTitle, isDark && { color: "#FF9E57" }]}>History Analysis (Daily Scans)</Text>
+          {isOfflineMode ? <Text style={styles.chartSyncStatus}>Offline</Text> : null}
         </View>
 
         <View style={styles.barsContainer}>
@@ -744,9 +780,15 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       style={[styles.container, { backgroundColor: "transparent" }]}
       contentContainerStyle={[
         styles.contentContainer,
-        { paddingBottom: Math.max(40, insets.bottom + 24) },
+        { paddingBottom: Math.max(110, insets.bottom + 110) },
       ]}
       showsVerticalScrollIndicator={false}
+      removeClippedSubviews={true}
+      keyboardShouldPersistTaps="handled"
+      overScrollMode="never"
+      nestedScrollEnabled={true}
+      decelerationRate="normal"
+      scrollEventThrottle={16}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -759,62 +801,38 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
 
       {/* Top Tag Header & Actions */}
       <View style={styles.topHeader}>
-        <View style={styles.topHeaderLeft}>
-          <View style={styles.topTagLeft}>
-            <View style={styles.accentDot} />
-            <Text style={styles.supervisorTagText}>SUPERVISOR · SM-2026</Text>
-          </View>
-          <Text style={styles.screenTitle}>Dashboard</Text>
+        <View style={[styles.topHeaderLeft, { flex: 1, flexShrink: 1 }]}>
+          <Text
+            style={[styles.screenTitle, { color: isDark ? "#FF9E57" : colors.textPrimary }]}
+            numberOfLines={1}
+            accessibilityRole="header"
+          >
+            Dashboard
+          </Text>
         </View>
         <View style={styles.headerActions}>
+          <EclipseModeSwitch value={isDark} onValueChange={toggleTheme} />
           <TouchableOpacity
-            style={styles.notificationBellBtn}
-            onPress={() => setShowNotificationsModal(true)}
+            style={[
+              styles.settingsIconBtn,
+              {
+                backgroundColor: isDark
+                  ? "rgba(16, 14, 13, 0.78)"
+                  : "rgba(255, 255, 255, 0.72)",
+                borderColor: isDark
+                  ? "rgba(242, 106, 33, 0.35)"
+                  : "rgba(28, 26, 24, 0.14)",
+              },
+            ]}
+            onPress={() => setShowAccountSettings(true)}
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel="Supervisor Notifications"
+            accessibilityLabel="Account Settings"
           >
-            <Text style={styles.bellIconText}>🔔</Text>
-            {notificationCount > 0 && (
-              <View style={styles.unreadBadge}>
-                <Text style={styles.unreadBadgeText}>
-                  {notificationCount > 9 ? "9+" : notificationCount}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.headerBtn}
-            onPress={() => setShowChangePassword(true)}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Change password"
-          >
-            <Text style={styles.headerBtnText}>🔒</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.headerBtn}
-            onPress={logout}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Sign out"
-          >
-            <Text style={styles.headerBtnText}>Sign Out</Text>
+            <Text style={styles.settingsIconText}>⚙️</Text>
           </TouchableOpacity>
         </View>
       </View>
-
-      {/* Live Mess Monitor Status Pill */}
-      <DynamicLiveStatusPill
-        label={isOfflineMode ? "Offline Snapshot" : "Mess Monitor Live"}
-        timerText={dailyTotal !== null ? `${dailyTotal} meals` : "Syncing"}
-        active={!isOfflineMode}
-        onEnd={() => onRefresh()}
-        endAccessibilityLabel="Refresh live mess dashboard data"
-        style={{ marginBottom: 14 }}
-      />
 
       {/* Offline Status Badge */}
       {isOfflineMode && (
@@ -874,7 +892,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             </View>
 
             <View style={styles.gaugeTitleRow}>
-              <Text style={styles.gaugeHeader}>Mess Activity Score</Text>
+              <Text style={[styles.gaugeHeader, isDark && { color: "#FF9E57" }]}>Mess Activity Score</Text>
               <View style={styles.occupancyBadge}>
                 <Text style={styles.occupancyText}>📈 +12% this week</Text>
               </View>
@@ -981,7 +999,6 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.demandSub}> portions forecasted</Text>
               </View>
               <View style={styles.demandAiRow}>
-                <View style={styles.accentDot} />
                 <Text style={styles.demandAiText}>
                   {hasForecasts ? "Based on predictive AI model" : (loading ? "Fetching forecast data..." : "No predictive forecast generated for today")}
                 </Text>
@@ -997,76 +1014,48 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
 
       {/* Supervisor Management Tools Grid */}
       <View style={styles.toolsSectionHeader}>
-        <Text style={styles.toolsTitle}>Supervisor Tools</Text>
+        <Text style={[styles.toolsTitle, isDark && { color: "#FF9E57" }]}>Supervisor Tools</Text>
         <View style={styles.toolsModulePill}>
-          <Text style={styles.toolsModuleCount}>11 Modules</Text>
+          <Text style={[styles.toolsModuleCount, isDark && { color: "#FF9E57" }]}>11 Modules</Text>
         </View>
       </View>
 
       <View style={styles.toolsGrid}>
         {/* 1. Menu Management */}
-        <GlassCard
-          style={styles.toolCard}
+        <ToolGridCard
+          title="Menu Management"
+          subtitle="Meal cycles & dishes"
+          emoji="🍽️"
+          iconBg="rgba(20, 184, 166, 0.15)"
           onPress={() => navigation.navigate("MenuManagement")}
-          activeOpacity={0.75}
-          variant="compact"
-        >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(20, 184, 166, 0.15)" }]}>
-            <Text style={styles.toolIconEmoji}>🍽️</Text>
-          </View>
-          <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>Menu Management</Text>
-            <Text style={styles.toolCardSub}>Meal cycles & dishes</Text>
-          </View>
-        </GlassCard>
+        />
 
         {/* 2. Student Feedback Review */}
-        <GlassCard
-          style={styles.toolCard}
+        <ToolGridCard
+          title="Student Feedback"
+          subtitle="Reviews & photos"
+          emoji="⭐"
+          iconBg="rgba(245, 158, 11, 0.15)"
           onPress={() => navigation.navigate("FeedbackReview")}
-          activeOpacity={0.75}
-          variant="compact"
-        >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(245, 158, 11, 0.15)" }]}>
-            <Text style={styles.toolIconEmoji}>⭐</Text>
-          </View>
-          <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>Student Feedback</Text>
-            <Text style={styles.toolCardSub}>Reviews & photos</Text>
-          </View>
-        </GlassCard>
+        />
 
-        {/* 2. Timings & Cutoffs */}
-        <GlassCard
-          style={styles.toolCard}
+        {/* 3. Timings & Cutoffs */}
+        <ToolGridCard
+          title="Timings & Cutoffs"
+          subtitle="Active hours & limits"
+          emoji="⏰"
+          iconBg="rgba(244, 63, 94, 0.15)"
           onPress={() => navigation.navigate("ReservationSchedule")}
-          activeOpacity={0.75}
-          variant="compact"
-        >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(244, 63, 94, 0.15)" }]}>
-            <Text style={styles.toolIconEmoji}>⏰</Text>
-          </View>
-          <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>Timings & Cutoffs</Text>
-            <Text style={styles.toolCardSub}>Active hours & limits</Text>
-          </View>
-        </GlassCard>
+        />
 
-        {/* 3. NFC Live Feed */}
-        <GlassCard
-          style={styles.toolCard}
+        {/* 4. NFC Live Feed */}
+        <ToolGridCard
+          title="NFC Live Feed"
+          subtitle="Real-time gate taps"
+          emoji="⚡"
+          iconBg="rgba(245, 158, 11, 0.15)"
           onPress={() => navigation.navigate("NfcAttendanceDashboard")}
-          activeOpacity={0.75}
-          variant="compact"
-        >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(245, 158, 11, 0.15)" }]}>
-            <Text style={styles.toolIconEmoji}>⚡</Text>
-          </View>
-          <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>NFC Live Feed</Text>
-            <Text style={styles.toolCardSub}>Real-time gate taps</Text>
-          </View>
-        </GlassCard>
+        />
 
         {/* 4. No-Show Tracking */}
         <GlassCard
@@ -1075,7 +1064,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           activeOpacity={0.75}
           variant="compact"
         >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(244, 63, 94, 0.15)" }]}>
+          <View style={[styles.toolIconWrap, { backgroundColor: "transparent", borderWidth: 0 }]}>
             <Text style={styles.toolIconEmoji}>📋</Text>
           </View>
           <View style={styles.toolTextWrap}>
@@ -1091,7 +1080,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           activeOpacity={0.75}
           variant="compact"
         >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(59, 130, 246, 0.15)" }]}>
+          <View style={[styles.toolIconWrap, { backgroundColor: "transparent", borderWidth: 0 }]}>
             <Text style={styles.toolIconEmoji}>📊</Text>
           </View>
           <View style={styles.toolTextWrap}>
@@ -1107,7 +1096,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           activeOpacity={0.75}
           variant="compact"
         >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(168, 85, 247, 0.15)" }]}>
+          <View style={[styles.toolIconWrap, { backgroundColor: "transparent", borderWidth: 0 }]}>
             <Text style={styles.toolIconEmoji}>🗑️</Text>
           </View>
           <View style={styles.toolTextWrap}>
@@ -1117,68 +1106,40 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
         </GlassCard>
 
         {/* 7. Student Directory */}
-        <GlassCard
-          style={styles.toolCard}
+        <ToolGridCard
+          title="Student Directory"
+          subtitle="Hostel residents"
+          emoji="👥"
+          iconBg="rgba(249, 115, 22, 0.15)"
           onPress={() => navigation.navigate("StudentManagement")}
-          activeOpacity={0.75}
-          variant="compact"
-        >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(249, 115, 22, 0.15)" }]}>
-            <Text style={styles.toolIconEmoji}>👥</Text>
-          </View>
-          <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>Student Directory</Text>
-            <Text style={styles.toolCardSub}>Hostel residents</Text>
-          </View>
-        </GlassCard>
+        />
 
         {/* 8. Hostel XP Board */}
-        <GlassCard
-          style={styles.toolCard}
+        <ToolGridCard
+          title="Hostel XP Board"
+          subtitle="Karma points & rank"
+          emoji="🏆"
+          iconBg="rgba(234, 179, 8, 0.15)"
           onPress={() => navigation.navigate("Leaderboard")}
-          activeOpacity={0.75}
-          variant="compact"
-        >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(234, 179, 8, 0.15)" }]}>
-            <Text style={styles.toolIconEmoji}>🏆</Text>
-          </View>
-          <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>Hostel XP Board</Text>
-            <Text style={styles.toolCardSub}>Karma points & rank</Text>
-          </View>
-        </GlassCard>
+        />
 
         {/* 9. Mess Scanner */}
-        <GlassCard
-          style={styles.toolCard}
+        <ToolGridCard
+          title="Mess Scanner"
+          subtitle="Barcode/QR checkin"
+          emoji="📱"
+          iconBg="rgba(6, 182, 212, 0.15)"
           onPress={() => navigation.navigate("Attendance")}
-          activeOpacity={0.75}
-          variant="compact"
-        >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(6, 182, 212, 0.15)" }]}>
-            <Text style={styles.toolIconEmoji}>📱</Text>
-          </View>
-          <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>Mess Scanner</Text>
-            <Text style={styles.toolCardSub}>Barcode/QR checkin</Text>
-          </View>
-        </GlassCard>
+        />
 
         {/* 10. Diagnostics */}
-        <GlassCard
-          style={styles.toolCard}
+        <ToolGridCard
+          title="Diagnostics"
+          subtitle="Server & sensor status"
+          emoji="⚙️"
+          iconBg="rgba(139, 92, 246, 0.15)"
           onPress={() => navigation.navigate("Diagnostics")}
-          activeOpacity={0.75}
-          variant="compact"
-        >
-          <View style={[styles.toolIconWrap, { backgroundColor: "rgba(139, 92, 246, 0.15)" }]}>
-            <Text style={styles.toolIconEmoji}>⚙️</Text>
-          </View>
-          <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>Diagnostics</Text>
-            <Text style={styles.toolCardSub}>Server & sensor status</Text>
-          </View>
-        </GlassCard>
+        />
       </View>
 
       {/* 11. Student Portal Preview (Full Width Row) */}
@@ -1201,31 +1162,15 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       {/* Daily Attendance History */}
       <GlassCard style={styles.historyCard}>
         <View style={styles.historyHeaderRow}>
-          <Text style={styles.historyMainHeader}>Daily Attendance History</Text>
-          <View style={styles.syncedStatusPill}>
-            <View
-              style={[
-                styles.syncedStatusDot,
-                {
-                  backgroundColor: isHistoryOffline
-                    ? smartMessGlassTheme.colors.vermilion
-                    : smartMessGlassTheme.colors.emerald,
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.syncedStatusText,
-                {
-                  color: isHistoryOffline
-                    ? smartMessGlassTheme.colors.vermilion
-                    : smartMessGlassTheme.colors.emerald,
-                },
-              ]}
-            >
-              {isHistoryOffline ? "Offline" : "Synced"}
-            </Text>
-          </View>
+          <Text style={[styles.historyMainHeader, isDark && { color: "#FF9E57" }]}>Daily Attendance History</Text>
+          {isHistoryOffline && (
+            <View style={styles.syncedStatusPill}>
+              <View style={[styles.syncedStatusDot, { backgroundColor: "#D13B1C" }]} />
+              <Text style={[styles.syncedStatusText, { color: "#D13B1C" }]}>
+                Offline
+              </Text>
+            </View>
+          )}
         </View>
         <View style={styles.dateInputsRow}>
           <View style={styles.dateInputGroup}>
@@ -1265,21 +1210,18 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       {canUseCutoffSimulator && (
       <GlassCard style={styles.simulatorCard}>
         <View style={styles.simulatorHeaderRow}>
-          <View style={styles.simulatorTitleLeft}>
-            <View style={styles.goldDot} />
-            <Text style={styles.simulatorTitle}>Cutoff Simulator</Text>
-          </View>
+          <View style={styles.simulatorTitleLeft} />
           <View style={styles.devQaBadge}>
-            <Text style={styles.devQaBadgeText}>DEV / QA ONLY</Text>
+            <Text style={[styles.devQaBadgeText, isDark && { color: "#FF9E57" }]}>DEV / QA ONLY</Text>
           </View>
         </View>
 
-        <Text style={styles.simulatorIntro}>
+        <Text style={[styles.simulatorIntro, isDark && { color: "#E7E5E4" }]}>
           Simulate a dynamic cutoff trigger to compute attendance and dispatch SMS alerts.
         </Text>
 
-        <Text style={styles.mealWindowLabel}>SELECT MEAL WINDOW</Text>
-        <View style={styles.mealSelectorRow} accessibilityRole="tablist" accessibilityLabel="Meal window">
+        <Text style={[styles.mealWindowLabel, { color: colors.textMuted }]}>SELECT MEAL WINDOW</Text>
+        <View style={[styles.mealSelectorRow, { backgroundColor: "transparent", borderWidth: 0 }]} accessibilityRole="tablist" accessibilityLabel="Meal window">
           {(["breakfast", "lunch", "snacks", "dinner"] as const).map((m) => {
             const isActive = triggerMeal === m;
             return (
@@ -1295,7 +1237,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityLabel={m}
                 accessibilityState={{ selected: isActive }}
               >
-                <Text style={[styles.mealSelectText, isActive && styles.mealSelectTextActive]}>
+                <Text style={[styles.mealSelectText, { color: colors.textPrimary }, isActive && styles.mealSelectTextActive]}>
                   {m.charAt(0).toUpperCase() + m.slice(1)}
                 </Text>
               </TouchableOpacity>
@@ -1326,15 +1268,15 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </View>
 
-        <Text style={styles.phoneLabel}>TARGET PHONE NUMBER</Text>
-        <View style={styles.phoneInputRow}>
-          <Text style={styles.phonePrefix}>+91</Text>
+        <Text style={[styles.phoneLabel, isDark && { color: "#FF9E57" }]}>TARGET PHONE NUMBER</Text>
+        <View style={[styles.phoneInputRow, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }]}>
+          <Text style={[styles.phonePrefix, isDark && { color: "#FFFFFF" }]}>+91</Text>
           <TextInput
-            style={styles.phoneInputField}
+            style={[styles.phoneInputField, isDark && { color: "#FFFFFF" }]}
             value={triggerPhone}
             onChangeText={setTriggerPhone}
             placeholder="Enter 10-digit number"
-            placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+            placeholderTextColor={isDark ? "#E7E5E4" : "#6A6663"}
             keyboardType="phone-pad"
             accessibilityLabel="Target phone number for cutoff SMS"
           />
@@ -1357,6 +1299,15 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
         ) : null}
       </GlassCard>
       )}
+
+      <AccountSettingsModal
+        visible={showAccountSettings}
+        onClose={() => setShowAccountSettings(false)}
+        onOpenNotifications={() => setShowNotificationsModal(true)}
+        unreadNotificationsCount={notificationCount}
+        onOpenChangePassword={() => setShowChangePassword(true)}
+        onSignOut={logout}
+      />
 
       <ChangePasswordModal
         visible={showChangePassword}
@@ -1427,6 +1378,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       <View style={{ height: 40 }} />
 
     </ScrollView>
+    <GlassBottomNav role="supervisor" activeRoute="SupervisorDashboard" navigation={navigation} />
     </SafeAreaView>
     </GlassBackground>
   );
@@ -1452,8 +1404,18 @@ const styles = StyleSheet.create({
   // Top Header
   topHeaderLeft: {
     flex: 1,
-    gap: 2,
-    marginRight: 8,
+    flexShrink: 1,
+  },
+  settingsIconBtn: {
+    minWidth: 48,
+    minHeight: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  settingsIconText: {
+    fontSize: 18,
   },
   topTagLeft: {
     flexDirection: "row",
@@ -1468,7 +1430,7 @@ const styles = StyleSheet.create({
   },
   supervisorTagText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
+    color: "#1A1918",
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.8,
@@ -1496,13 +1458,13 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(14, 14, 14, 0.78)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
-    shadowColor: "#5C2818",
+    shadowColor: "#FFFFFF",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -1534,16 +1496,16 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 12,
     borderRadius: 16,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.90)",
+    borderColor: "rgba(255, 255, 255, 0.85)",
     alignItems: "center",
     justifyContent: "center",
   },
   headerBtnText: {
     fontFamily: "sans-serif",
-    color: "#1A1918",
-    fontSize: 12,
+    color: "#D94514",
+    fontSize: 14,
     fontWeight: "700",
   },
 
@@ -1599,7 +1561,7 @@ const styles = StyleSheet.create({
   },
   occupancyText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
+    color: "#1A1918",
     fontSize: 11,
     fontWeight: "700",
   },
@@ -1617,7 +1579,7 @@ const styles = StyleSheet.create({
     height: 160,
     borderRadius: 80,
     borderWidth: 10,
-    borderColor: "rgba(26, 25, 24, 0.08)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
   },
   gaugeArc: {
     position: "absolute",
@@ -1682,7 +1644,7 @@ const styles = StyleSheet.create({
   },
   profileAvatarInitials: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
+    color: "#1A1918",
     fontSize: 16,
     fontWeight: "700",
   },
@@ -1697,20 +1659,20 @@ const styles = StyleSheet.create({
   },
   profileRole: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
+    color: "#1A1918",
     fontSize: 13,
     fontWeight: "500",
   },
   onDutyPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "transparent",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.96)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 9999,
-    shadowColor: "#5C2818",
+    shadowColor: "#FFFFFF",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -1899,14 +1861,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 9999,
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(255, 255, 255, 0.56)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.85)",
     marginBottom: 12,
   },
   toolsTitle: {
     fontFamily: "sans-serif",
-    color: "#1A1918",
+    color: "#D94514",
     fontSize: 16,
     lineHeight: 20,
     includeFontPadding: false,
@@ -1923,7 +1885,7 @@ const styles = StyleSheet.create({
   },
   toolsModuleCount: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
+    color: "#D94514",
     fontSize: 11,
     lineHeight: 14,
     includeFontPadding: false,
@@ -2016,9 +1978,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "transparent",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.96)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 9999,
@@ -2165,22 +2127,22 @@ const styles = StyleSheet.create({
   },
   devQaBadgeText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
-    fontSize: 11,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.6,
   },
   simulatorIntro: {
     fontFamily: "sans-serif",
     color: "#524E4B",
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 19,
     marginBottom: 14,
   },
   mealWindowLabel: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
-    fontSize: 11,
+    color: "#5C5855",
+    fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.8,
     marginBottom: 8,
@@ -2188,11 +2150,11 @@ const styles = StyleSheet.create({
   },
   mealSelectorRow: {
     flexDirection: "row",
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(255, 255, 255, 0.62)",
     borderRadius: 9999,
     padding: 4,
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.85)",
     gap: 4,
   },
   mealSelectBtn: {
@@ -2203,28 +2165,28 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   mealSelectBtnActive: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#E8531E",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.96)",
-    shadowColor: "#5C2818",
+    borderColor: "#E8531E",
+    shadowColor: "#E8531E",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.10,
+    shadowOpacity: 0.20,
     shadowRadius: 8,
     elevation: 2,
   },
   mealSelectText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
-    fontSize: 11,
+    color: "#1A1918",
+    fontSize: 12,
     fontWeight: "700",
   },
   mealSelectTextActive: {
-    color: "#1A1918",
+    color: "#FFFFFF",
   },
   phoneLabel: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
-    fontSize: 11,
+    color: "#5C5855",
+    fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.8,
     marginTop: 12,
@@ -2234,9 +2196,9 @@ const styles = StyleSheet.create({
   phoneInputRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "rgba(255, 255, 255, 0.56)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
+    borderColor: "rgba(255, 255, 255, 0.85)",
     borderRadius: 9999,
     minHeight: 52,
     paddingHorizontal: 18,
@@ -2287,12 +2249,12 @@ const styles = StyleSheet.create({
   photoModalContent: {
     width: "100%",
     maxWidth: 430,
-    backgroundColor: "#FDFBF9",
+    backgroundColor: "rgba(14, 14, 14, 0.85)",
     borderRadius: 24,
     padding: 18,
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.92)",
-    shadowColor: "#5C2818",
+    borderColor: "rgba(255, 255, 255, 0.16)",
+    shadowColor: "#FFFFFF",
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.18,
     shadowRadius: 28,

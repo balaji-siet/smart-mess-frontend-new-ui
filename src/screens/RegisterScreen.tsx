@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import { isValidEmail, isValidPassword, validateIndianMobile } from "../utils/validationUtils";
@@ -31,6 +32,7 @@ interface Props {
 const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const { register, error, clearError } = useAuth();
+  const { isDark, colors } = useTheme();
   const [activeTab, setActiveTab] = useState<"Student" | "Supervisor">("Student");
   const [name, setName] = useState("");
   const [rollNumber, setRollNumber] = useState("");
@@ -211,10 +213,14 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               paddingBottom: Math.max(insets.bottom + 28, 40),
             },
           ]}
-          keyboardShouldPersistTaps="always"
+          keyboardShouldPersistTaps="handled"
           keyboardDismissMode="none"
           removeClippedSubviews={false}
           showsVerticalScrollIndicator={false}
+          overScrollMode="never"
+          nestedScrollEnabled={true}
+          decelerationRate="normal"
+          scrollEventThrottle={16}
         >
           <View style={styles.contentWrap}>
 
@@ -222,48 +228,47 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.topBar}>
               <View style={styles.topLeftGroup}>
                 <TouchableOpacity
-                  style={styles.backBtn}
+                  style={[
+                    styles.backBtn,
+                    isDark && {
+                      backgroundColor: "rgba(16, 14, 13, 0.72)",
+                      borderColor: "rgba(255, 255, 255, 0.14)",
+                      borderTopColor: "rgba(255, 255, 255, 0.14)",
+                      borderLeftColor: "rgba(255, 255, 255, 0.14)",
+                      borderRightColor: "rgba(255, 255, 255, 0.14)",
+                      borderBottomColor: "rgba(255, 255, 255, 0.14)",
+                    },
+                  ]}
                   onPress={() => navigation.goBack()}
                   activeOpacity={0.75}
                   accessibilityRole="button"
                   accessibilityLabel="Back to Sign In"
                 >
-                  <Text style={styles.backIcon}>‹</Text>
+                  <Text style={[styles.backIcon, { color: isDark ? "#FFFFFF" : "#D94514" }]}>‹</Text>
                 </TouchableOpacity>
 
                 <View style={styles.topTitleWrap}>
-                  <View style={styles.topOrangeDot} />
-                  <Text style={styles.topBarTitle} numberOfLines={1} accessibilityRole="header">
+                  <Text style={[styles.topBarTitle, { color: colors.textPrimary }]} numberOfLines={1} accessibilityRole="header">
                     Sign Up
                   </Text>
                 </View>
               </View>
-
-              <TouchableOpacity
-                style={styles.backBtn}
-                onPress={() => navigation.navigate("Diagnostics")}
-                activeOpacity={0.75}
-                accessibilityRole="button"
-                accessibilityLabel="Settings and Diagnostics"
-              >
-                <Text style={styles.settingsIcon}>⚙️</Text>
-              </TouchableOpacity>
             </View>
 
             {/* 1. Floating Hero Register Card */}
             <GlassCard style={styles.heroCard}>
               <View style={styles.titleSection}>
-                <View style={styles.portalPill}>
-                  <Text style={styles.portalSubTitle}>
+                <View style={[styles.portalPill, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}>
+                  <Text style={[styles.portalSubTitle, { color: isDark ? "#FFFFFF" : "#D94514" }]}>
                     {activeTab === "Student" ? "STUDENT PORTAL" : "SUPERVISOR PORTAL"}
                   </Text>
                 </View>
-                <View style={styles.newAccountBadge}>
-                  <Text style={styles.newAccountBadgeText}>New Account</Text>
+                <View style={[styles.newAccountBadge, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}>
+                  <Text style={[styles.newAccountBadgeText, { color: isDark ? "#FFFFFF" : "#D94514" }]}>New Account</Text>
                 </View>
               </View>
 
-              <Text style={styles.pageTitle} accessibilityRole="header">Register</Text>
+              <Text style={[styles.pageTitle, { color: colors.textPrimary }]} accessibilityRole="header">Register</Text>
 
               {/* Banner Sub-card: "Account Setup" */}
               <View style={styles.bannerCard}>
@@ -272,10 +277,10 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
                 <View style={styles.bannerContent}>
                   <View style={styles.bannerTitleRow}>
-                    <Text style={styles.bannerTitle}>Account Setup</Text>
+                    <Text style={[styles.bannerTitle, { color: colors.textPrimary }]}>Account Setup</Text>
                     <View style={styles.bannerGreenDot} />
                   </View>
-                  <Text style={styles.bannerDesc}>Provide your valid details to access SMART MESS features.</Text>
+                  <Text style={[styles.bannerDesc, { color: colors.textSecondary }]}>Provide your valid details to access SMART MESS features.</Text>
                 </View>
               </View>
             </GlassCard>
@@ -309,11 +314,12 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               <View style={styles.formContainer}>
               {/* Full Name */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>FULL NAME</Text>
+                <Text style={[styles.label, { color: colors.textMuted }]}>FULL NAME</Text>
                 <TextInput
                   ref={nameInputRef}
                   style={[
                     styles.input,
+                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
                     focusedField === "name" && styles.inputFocused,
                     !!fieldErrors.name && styles.inputError
                   ]}
@@ -325,7 +331,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   cursorColor="#E8531E"
                   selectionColor="rgba(232, 83, 30, 0.25)"
                   placeholder="e.g. Alice Smith"
-                  placeholderTextColor="#6A6663"
+                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Full Name"
                   value={name}
                   onChangeText={(text) => {
@@ -342,13 +348,14 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
               {/* Roll Number / Staff ID */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>
+                <Text style={[styles.label, { color: colors.textMuted }]}>
                   {activeTab === "Student" ? "ROLL NUMBER" : "STAFF ID"}
                 </Text>
                 <TextInput
                   ref={rollInputRef}
                   style={[
                     styles.input,
+                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
                     styles.tabularInput,
                     focusedField === "rollNumber" && styles.inputFocused,
                     !!fieldErrors.rollNumber && styles.inputError
@@ -361,7 +368,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   cursorColor="#E8531E"
                   selectionColor="rgba(232, 83, 30, 0.25)"
                   placeholder={activeTab === "Student" ? "e.g. RA1001" : "e.g. SUP104"}
-                  placeholderTextColor="#6A6663"
+                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel={activeTab === "Student" ? "Roll Number" : "Staff ID"}
                   value={rollNumber}
                   onChangeText={(text) => {
@@ -387,11 +394,12 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               {/* Admin Authorization Code (Supervisor Only) */}
               {activeTab === "Supervisor" && (
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>ADMIN AUTHORIZATION CODE</Text>
+                  <Text style={[styles.label, { color: colors.textMuted }]}>ADMIN AUTHORIZATION CODE</Text>
                   <TextInput
                     ref={authCodeInputRef}
                     style={[
                       styles.input,
+                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
                       focusedField === "authorizationCode" && styles.inputFocused,
                       !!fieldErrors.authorizationCode && styles.inputError
                     ]}
@@ -403,7 +411,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                     cursorColor="#E8531E"
                     selectionColor="rgba(232, 83, 30, 0.25)"
                     placeholder="Enter Admin Provisioning Key"
-                    placeholderTextColor="#6A6663"
+                    placeholderTextColor={colors.textMuted}
                     accessibilityLabel="Admin Authorization Code"
                     secureTextEntry
                     value={authorizationCode}
@@ -426,11 +434,12 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               {activeTab === "Student" && (
                 <>
                   <View style={styles.inputGroup}>
-                    <Text style={styles.label}>DEPARTMENT</Text>
+                    <Text style={[styles.label, { color: colors.textMuted }]}>DEPARTMENT</Text>
                     <TextInput
                       ref={departmentInputRef}
                       style={[
                         styles.input,
+                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
                         focusedField === "department" && styles.inputFocused,
                         !!fieldErrors.department && styles.inputError
                       ]}
@@ -442,7 +451,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                       cursorColor="#E8531E"
                       selectionColor="rgba(232, 83, 30, 0.25)"
                       placeholder="E.G. CSE"
-                      placeholderTextColor="#6A6663"
+                      placeholderTextColor={colors.textMuted}
                       accessibilityLabel="Department"
                       value={department}
                       onChangeText={(text) => {
@@ -459,11 +468,12 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   </View>
 
                   <View style={styles.inputGroup}>
-                    <Text style={styles.label}>HOSTEL BLOCK</Text>
+                    <Text style={[styles.label, { color: colors.textMuted }]}>HOSTEL BLOCK</Text>
                     <TextInput
                       ref={hostelBlockInputRef}
                       style={[
                         styles.input,
+                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
                         focusedField === "hostelBlock" && styles.inputFocused,
                         !!fieldErrors.hostelBlock && styles.inputError
                       ]}
@@ -475,7 +485,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                       cursorColor="#E8531E"
                       selectionColor="rgba(232, 83, 30, 0.25)"
                       placeholder="e.g. A-Block"
-                      placeholderTextColor="#6A6663"
+                      placeholderTextColor={colors.textMuted}
                       accessibilityLabel="Hostel Block"
                       value={hostelBlock}
                       onChangeText={(text) => {
@@ -494,11 +504,12 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
               {/* Mobile Number */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>MOBILE NUMBER</Text>
+                <Text style={[styles.label, { color: colors.textMuted }]}>MOBILE NUMBER</Text>
                 <TextInput
                   ref={mobileInputRef}
                   style={[
                     styles.input,
+                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
                     styles.tabularInput,
                     focusedField === "mobileNumber" && styles.inputFocused,
                     !!fieldErrors.mobileNumber && styles.inputError
@@ -511,7 +522,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   cursorColor="#E8531E"
                   selectionColor="rgba(232, 83, 30, 0.25)"
                   placeholder="Enter 10-digit mobile number"
-                  placeholderTextColor="#6A6663"
+                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Mobile Number"
                   value={mobileNumber}
                   onChangeText={(text) => {
@@ -529,11 +540,12 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
               {/* Email Address */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>EMAIL ADDRESS</Text>
+                <Text style={[styles.label, { color: colors.textMuted }]}>EMAIL ADDRESS</Text>
                 <TextInput
                   ref={emailInputRef}
                   style={[
                     styles.input,
+                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
                     focusedField === "email" && styles.inputFocused,
                     !!fieldErrors.email && styles.inputError
                   ]}
@@ -545,7 +557,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   cursorColor="#E8531E"
                   selectionColor="rgba(232, 83, 30, 0.25)"
                   placeholder="e.g. alice@college.edu"
-                  placeholderTextColor="#6A6663"
+                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Email Address"
                   value={email}
                   onChangeText={(text) => {
@@ -565,17 +577,18 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
               {/* Password with Show/Hide Toggle */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>PASSWORD</Text>
+                <Text style={[styles.label, { color: colors.textMuted }]}>PASSWORD</Text>
                 <View
                   style={[
                     styles.inputContainer,
+                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" },
                     focusedField === "password" && styles.inputFocused,
                     !!fieldErrors.password && styles.inputContainerError
                   ]}
                 >
                   <TextInput
                     ref={passwordInputRef}
-                    style={styles.inputWithToggle}
+                    style={[styles.inputWithToggle, { color: colors.textPrimary }]}
                     onFocus={() => setFocusedField("password")}
                     onBlur={() => setFocusedField(null)}
                     autoComplete="off"
@@ -584,7 +597,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                     cursorColor="#E8531E"
                     selectionColor="rgba(232, 83, 30, 0.25)"
                     placeholder="Create a strong password"
-                    placeholderTextColor="#6A6663"
+                    placeholderTextColor={colors.textMuted}
                     accessibilityLabel="Password"
                     secureTextEntry={!showPassword}
                     value={password}
@@ -617,7 +630,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
               {/* Optional Institutional Verification Code */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>INSTITUTIONAL CODE (OPTIONAL)</Text>
+                <Text style={[styles.label, { color: colors.textMuted }]}>INSTITUTIONAL CODE (OPTIONAL)</Text>
                 <OtpFusionInput
                   length={4}
                   value={institutionalCode}
@@ -719,14 +732,14 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(255, 255, 255, 0.44)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderTopColor: "rgba(255, 255, 255, 0.92)",
-    borderLeftColor: "rgba(255, 255, 255, 0.72)",
-    borderRightColor: "rgba(255, 255, 255, 0.28)",
-    borderBottomColor: "rgba(217, 119, 69, 0.18)",
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
   },
   backIcon: {
     fontFamily: "sans-serif",
@@ -735,13 +748,13 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlign: "center",
     textAlignVertical: "center",
-    color: "#1A1918",
+    color: "#D94514",
     fontWeight: "500",
   },
   settingsIcon: {
     fontFamily: "sans-serif",
     fontSize: 18,
-    color: "#1A1918",
+    color: "#D94514",
   },
   topTitleWrap: {
     flexDirection: "row",
@@ -771,18 +784,18 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   portalPill: {
-    backgroundColor: "rgba(255, 245, 238, 0.86)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 9999,
     borderWidth: 1,
-    borderColor: "rgba(232, 83, 30, 0.24)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
   },
   portalSubTitle: {
     fontFamily: "sans-serif",
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
-    color: "#5C2818",
+    color: "#D94514",
     letterSpacing: 0.9,
   },
   pageTitle: {
@@ -794,17 +807,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   newAccountBadge: {
-    backgroundColor: "rgba(255, 255, 255, 0.88)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 9999,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.96)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
   },
   newAccountBadgeText: {
     fontFamily: "sans-serif",
-    color: "#5C2818",
-    fontSize: 11,
+    color: "#D94514",
+    fontSize: 12,
     fontWeight: "800",
   },
 
@@ -814,15 +827,14 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 12,
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.56)",
-    borderWidth: 1.2,
-    borderColor: "rgba(255, 255, 255, 0.84)",
+    backgroundColor: "transparent",
+    borderWidth: 0,
   },
   bannerLeftIcon: {
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
@@ -841,7 +853,7 @@ const styles = StyleSheet.create({
   },
   bannerTitle: {
     fontFamily: "sans-serif",
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "800",
     color: "#1A1918",
     marginRight: 6,
@@ -850,13 +862,13 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#15803D",
+    backgroundColor: "#22C55E",
   },
   bannerDesc: {
     fontFamily: "sans-serif",
-    fontSize: 13,
-    color: "#5C2818",
-    lineHeight: 18,
+    fontSize: 14,
+    color: "#5C5855",
+    lineHeight: 19,
   },
 
   // Role Toggle
@@ -866,16 +878,16 @@ const styles = StyleSheet.create({
 
   // Error
   errorContainer: {
-    backgroundColor: "rgba(209, 59, 28, 0.12)",
+    backgroundColor: "rgba(248, 113, 113, 0.14)",
     borderWidth: 1,
-    borderColor: "rgba(209, 59, 28, 0.30)",
+    borderColor: "rgba(248, 113, 113, 0.35)",
     borderRadius: 14,
     padding: 12,
     marginBottom: 14,
   },
   errorText: {
     fontFamily: "sans-serif",
-    color: "#D13B1C",
+    color: "#F87171",
     fontSize: 12,
     textAlign: "center",
     fontWeight: "700",
@@ -890,9 +902,9 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
-    fontSize: 11,
-    lineHeight: 14,
+    color: "#5C5855",
+    fontSize: 12,
+    lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "800",
@@ -903,14 +915,18 @@ const styles = StyleSheet.create({
   inputFocused: {
     borderColor: "#E8531E",
     borderWidth: 1.5,
-    backgroundColor: "rgba(255, 255, 255, 0.84)",
+    backgroundColor: "rgba(8, 8, 8, 0.85)",
   },
   inputError: {
-    borderColor: "#D13B1C",
+    borderColor: "#F87171",
     borderWidth: 1.5,
   },
   input: {
     ...smartMessGlassTheme.input,
+    backgroundColor: "rgba(8, 8, 8, 0.75)",
+    color: "#1A1918",
+    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderWidth: 1,
     borderRadius: 26,
     paddingHorizontal: 16,
     paddingVertical: 14,
@@ -924,12 +940,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     ...smartMessGlassTheme.input,
+    backgroundColor: "rgba(8, 8, 8, 0.75)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderWidth: 1,
     borderRadius: 26,
     minHeight: 52,
     height: 52,
   },
   inputContainerError: {
-    borderColor: "#D13B1C",
+    borderColor: "#F87171",
     borderWidth: 1.5,
   },
   inputWithToggle: {
@@ -956,7 +975,7 @@ const styles = StyleSheet.create({
   },
   inlineErrorText: {
     fontFamily: "sans-serif",
-    color: "#D13B1C",
+    color: "#F87171",
     fontSize: 12,
     fontWeight: "700",
     marginTop: 5,
@@ -979,8 +998,8 @@ const styles = StyleSheet.create({
   },
   loginText: {
     fontFamily: "sans-serif",
-    color: "#6A6663",
-    fontSize: 13,
+    color: "#5C5855",
+    fontSize: 14,
     fontWeight: "500",
   },
   signInLinkBtn: {
@@ -990,8 +1009,8 @@ const styles = StyleSheet.create({
   },
   loginLink: {
     fontFamily: "sans-serif",
-    color: "#E8531E",
-    fontSize: 13,
+    color: "#D94514",
+    fontSize: 14,
     fontWeight: "800",
   },
 });

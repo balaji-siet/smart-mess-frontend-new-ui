@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
   View,
-  ScrollView,
+  FlatList,
   TouchableOpacity,
   ActivityIndicator,
   Image,
@@ -12,11 +12,14 @@ import {
   RefreshControl,
   Platform,
   Alert,
+  InteractionManager,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { GlassBackground } from '../components/GlassBackground';
+import { GlassBottomNav } from '../components/GlassBottomNav';
 import { GlassCard } from '../components/GlassCard';
 import { GoldButton } from '../components/GoldButton';
 import {
@@ -33,6 +36,260 @@ import {
   ComplaintStatus,
 } from '../utils/countUtils';
 
+interface FeedbackReviewCardProps {
+  item: FeedbackItem;
+  apiUrl: string;
+  isPhotoFailed: boolean;
+  statusBadge: { bg: string; border: string; color: string; icon: string; label: string };
+  colors: ReturnType<typeof useTheme>['colors'];
+  isDark: boolean;
+  onPhotoError: (id: string | number) => void;
+  onPressPhoto: (photo: {
+    url: string;
+    studentName: string;
+    rollNumber: string;
+    mealType: string;
+    rating: number;
+    comment: string;
+    createdAt: string;
+  }) => void;
+  onPressAction: (item: FeedbackItem) => void;
+}
+
+const FeedbackReviewCard = React.memo<FeedbackReviewCardProps>(
+  ({
+    item,
+    apiUrl,
+    isPhotoFailed,
+    statusBadge,
+    colors,
+    isDark,
+    onPhotoError,
+    onPressPhoto,
+    onPressAction,
+  }) => {
+    const resolvedUrl = resolvePhotoUrl(item.photo_url, apiUrl);
+    const mealBadgeColor =
+      item.meal_type === 'breakfast'
+        ? '#D94514'
+        : item.meal_type === 'lunch'
+        ? '#15803D'
+        : item.meal_type === 'snacks'
+        ? '#C2410C'
+        : item.meal_type === 'dinner'
+        ? '#0369A1'
+        : '#5C5855';
+
+    const formattedDate = (() => {
+      try {
+        const d = new Date(item.created_at);
+        if (isNaN(d.getTime())) return item.created_at || 'Recent';
+        return d.toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      } catch {
+        return item.created_at || 'Recent';
+      }
+    })();
+
+    const formattedResolvedDate = (() => {
+      if (!item.resolved_at) return '';
+      try {
+        const d = new Date(item.resolved_at);
+        if (isNaN(d.getTime())) return item.resolved_at;
+        return d.toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      } catch {
+        return item.resolved_at;
+      }
+    })();
+
+    const supervisorAttribution =
+      typeof item.resolved_by === 'object' && item.resolved_by?.name
+        ? item.resolved_by.name
+        : typeof item.resolved_by === 'string' && item.resolved_by
+        ? item.resolved_by
+        : 'Mess Supervisor';
+
+    return (
+      <GlassCard style={styles.reviewCard}>
+        {/* Card Header: Student Info + Status Badge */}
+        <View style={styles.reviewHeader}>
+          <View style={styles.studentInfoWrap}>
+            <View style={styles.nameRow}>
+              <Text style={[styles.studentName, { color: colors.textPrimary }]} numberOfLines={1}>
+                {item.name}
+              </Text>
+              <View
+                style={[
+                  styles.statusBadge,
+                  {
+                    backgroundColor: 'transparent',
+                    borderWidth: 0,
+                  },
+                ]}
+              >
+                <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>
+                  {statusBadge.icon} {statusBadge.label}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.metaRow}>
+              <View
+                style={[
+                  styles.rollBadge,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.10)'
+                      : 'rgba(232, 83, 30, 0.10)',
+                  },
+                ]}
+              >
+                <Text style={[styles.rollText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>
+                  {item.roll_number}
+                </Text>
+              </View>
+              <View style={[styles.mealBadge, { borderWidth: 0, backgroundColor: 'transparent' }]}>
+                <Text style={[styles.mealBadgeText, { color: mealBadgeColor }]}>
+                  {item.meal_type.toUpperCase()}
+                </Text>
+              </View>
+              {item.department ? (
+                <Text style={[styles.metaDimText, { color: colors.textMuted }]}>{item.department}</Text>
+              ) : null}
+              {item.hostel_block ? (
+                <Text style={[styles.metaDimText, { color: colors.textMuted }]}>Blk {item.hostel_block}</Text>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+        {/* Rating Stars & Timestamp */}
+        <View style={styles.ratingAndDateRow}>
+          <View style={styles.starsBox}>
+            <Text style={styles.starsText}>
+              {'★'.repeat(item.rating)}
+              {'☆'.repeat(5 - item.rating)}
+            </Text>
+            <Text style={[styles.ratingFraction, { color: colors.textMuted }]}>{item.rating}/5</Text>
+          </View>
+          <Text style={[styles.dateText, { color: colors.textMuted }]}>{formattedDate}</Text>
+        </View>
+
+        {/* Complaint Comments */}
+        {item.comments ? (
+          <Text style={[styles.commentText, { color: colors.textPrimary }]}>"{item.comments}"</Text>
+        ) : (
+          <Text style={[styles.noCommentText, { color: colors.textMuted }]}>No written comment provided</Text>
+        )}
+
+        {/* Photo Evidence Thumbnail */}
+        {resolvedUrl && !isPhotoFailed ? (
+          <View style={styles.photoContainer}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`View photo evidence from ${item.name}`}
+              onPress={() => {
+                safeHaptics.impactLight();
+                onPressPhoto({
+                  url: resolvedUrl,
+                  studentName: item.name,
+                  rollNumber: item.roll_number,
+                  mealType: item.meal_type,
+                  rating: item.rating,
+                  comment: item.comments || '',
+                  createdAt: formattedDate,
+                });
+              }}
+              style={styles.photoTouch}
+            >
+              <Image
+                source={{ uri: resolvedUrl }}
+                style={styles.thumbnail}
+                resizeMode="cover"
+                onError={() => onPhotoError(item.id)}
+              />
+              <View style={styles.photoBadge}>
+                <Text style={styles.photoBadgeText}>🔍 View Photo Evidence</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+        ) : resolvedUrl && isPhotoFailed ? (
+          <View style={styles.photoErrorRow}>
+            <Text style={[styles.photoErrorText, { color: colors.textMuted }]}>🖼️ Photo unavailable on server</Text>
+          </View>
+        ) : null}
+
+        {/* Resolution Remark Container if remark exists */}
+        {item.resolution_remark ? (
+          <View
+            style={[
+              styles.resolutionBox,
+              {
+                backgroundColor: colors.inputBg,
+                borderColor:
+                  item.status === 'REJECTED'
+                    ? 'rgba(239, 68, 68, 0.4)'
+                    : 'rgba(16, 185, 129, 0.4)',
+              },
+            ]}
+          >
+            <View style={styles.resolutionHeaderRow}>
+              <Text
+                style={[
+                  styles.resolutionTitle,
+                  {
+                    color: item.status === 'REJECTED' ? '#D13B1C' : '#15803D',
+                  },
+                ]}
+              >
+                {item.status === 'REJECTED'
+                  ? '🚫 Supervisor Rejection Reason'
+                  : '📋 Supervisor Resolution Remark'}
+              </Text>
+              {formattedResolvedDate ? (
+                <Text style={[styles.resolutionDateText, { color: colors.textMuted }]}>
+                  {formattedResolvedDate}
+                </Text>
+              ) : null}
+            </View>
+            <Text style={[styles.resolutionRemarkText, { color: colors.textPrimary }]}>
+              {item.resolution_remark}
+            </Text>
+            <Text style={[styles.resolutionByText, { color: colors.textMuted }]}>
+              Logged by {supervisorAttribution}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Action Button: Update / Resolve Complaint */}
+        <GoldButton
+          title={
+            item.status === 'PENDING'
+              ? '⚡ Investigate or Resolve'
+              : item.status === 'IN_PROGRESS'
+              ? '✅ Complete Resolution'
+              : '🔄 Update Resolution / Reopen'
+          }
+          onPress={() => onPressAction(item)}
+          variant={item.status === 'PENDING' ? 'primary' : 'secondary'}
+          style={{ minHeight: 48 }}
+        />
+      </GlassCard>
+    );
+  },
+);
+
 interface Props {
   navigation?: any;
 }
@@ -48,6 +305,7 @@ interface ActionModalState {
 
 export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl, token, isSupervisor } = useAuth();
+  const { isDark, colors } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [feedbackList, setFeedbackList] = useState<FeedbackItem[]>([]);
@@ -143,24 +401,33 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   useEffect(() => {
-    fetchFeedback();
+    const task = InteractionManager.runAfterInteractions(() => {
+      fetchFeedback();
+    });
+    return () => task.cancel();
   }, [apiUrl, token]);
 
-  const onRefresh = () => {
+  const onRefresh = useCallback(() => {
     setRefreshing(true);
     safeHaptics.impactLight();
     fetchFeedback(true);
-  };
+  }, [apiUrl, token]);
 
-  const filteredList = feedbackList.filter((item) => {
-    if (minStarFilter > 0 && item.rating < minStarFilter) return false;
-    if (activeFilter === 'pending') return item.status === 'PENDING';
-    if (activeFilter === 'in_progress') return item.status === 'IN_PROGRESS';
-    if (activeFilter === 'resolved') return item.status === 'RESOLVED';
-    if (activeFilter === 'rejected') return item.status === 'REJECTED';
-    if (activeFilter === 'photos') return Boolean(item.photo_url) && !photoErrorMap[item.id];
-    return true;
-  });
+  const filteredList = useMemo(
+    () =>
+      feedbackList.filter((item) => {
+        if (minStarFilter > 0 && item.rating < minStarFilter) return false;
+        if (activeFilter === 'pending') return item.status === 'PENDING';
+        if (activeFilter === 'in_progress') return item.status === 'IN_PROGRESS';
+        if (activeFilter === 'resolved') return item.status === 'RESOLVED';
+        if (activeFilter === 'rejected') return item.status === 'REJECTED';
+        if (activeFilter === 'photos') return Boolean(item.photo_url) && !photoErrorMap[item.id];
+        return true;
+      }),
+    [feedbackList, minStarFilter, activeFilter, photoErrorMap]
+  );
+
+  const keyExtractor = useCallback((item: any) => String(item.id), []);
 
   const averageRating =
     feedbackList.length > 0
@@ -169,7 +436,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
 
   const photoCount = feedbackList.filter((f) => Boolean(f.photo_url) && !photoErrorMap[f.id]).length;
 
-  const openActionModal = (item: FeedbackItem) => {
+  const openActionModal = useCallback((item: FeedbackItem) => {
     safeHaptics.impactMedium();
     const defaultTarget: ComplaintStatus =
       item.status === 'PENDING'
@@ -186,7 +453,45 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
       isSubmitting: false,
       error: null,
     });
-  };
+  }, []);
+
+  const handlePhotoError = useCallback((id: string | number) => {
+    setPhotoErrorMap((prev) => ({ ...prev, [id]: true }));
+  }, []);
+
+  const handlePressPhoto = useCallback(
+    (photo: {
+      url: string;
+      studentName: string;
+      rollNumber: string;
+      mealType: string;
+      rating: number;
+      comment: string;
+      createdAt: string;
+    }) => {
+      setSelectedPhoto(photo);
+    },
+    []
+  );
+
+  const renderFeedbackItem = useCallback(
+    ({ item }: { item: any }) => (
+      <View style={styles.feedbackItemWrap}>
+        <FeedbackReviewCard
+          item={item}
+          apiUrl={apiUrl}
+          isPhotoFailed={Boolean(photoErrorMap[item.id])}
+          statusBadge={getStatusBadgeConfig(item.status)}
+          colors={colors}
+          isDark={isDark}
+          onPhotoError={handlePhotoError}
+          onPressPhoto={handlePressPhoto}
+          onPressAction={openActionModal}
+        />
+      </View>
+    ),
+    [apiUrl, photoErrorMap, colors, isDark, handlePhotoError, handlePressPhoto, openActionModal]
+  );
 
   const closeActionModal = () => {
     if (actionModal.isSubmitting) return;
@@ -283,16 +588,31 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
+  const listData =
+    loading || (error && feedbackList.length === 0) ? [] : filteredList;
+
   return (
     <GlassBackground style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <ScrollView
+      <FlatList
+        data={listData}
+        keyExtractor={keyExtractor}
+        renderItem={renderFeedbackItem}
         style={[styles.container, { backgroundColor: 'transparent' }]}
         contentContainerStyle={[
           styles.contentContainer,
-          { paddingBottom: Math.max(40, insets.bottom + 24) },
+          { paddingBottom: Math.max(110, insets.bottom + 110) },
         ]}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={7}
+        maxToRenderPerBatch={5}
+        windowSize={5}
+        removeClippedSubviews={true}
+        keyboardShouldPersistTaps="handled"
+        overScrollMode="never"
+        nestedScrollEnabled={true}
+        decelerationRate="normal"
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -300,29 +620,29 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             tintColor={smartMessGlassTheme.colors.warmOrange}
           />
         }
-      >
+        ListHeaderComponent={
+          <>
         {/* Top Navigation Bar */}
         <View style={styles.navBar}>
           <TouchableOpacity
-            style={styles.navCircleBtn}
+            style={[styles.navCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
             onPress={() => navigation?.goBack?.()}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Text style={styles.navArrowText}>‹</Text>
+            <Text style={[styles.navArrowText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>‹</Text>
           </TouchableOpacity>
 
           <View style={styles.navTitleWrap}>
             <View style={styles.titleRow}>
-              <View style={styles.navAccentDot} />
-              <Text style={styles.navTitleText}>Complaint Management</Text>
+              <Text style={[styles.navTitleText, { color: colors.textPrimary }]}>Complaint Management</Text>
             </View>
-            <Text style={styles.navTitleSub}>Supervisor Audit & Resolution</Text>
+            <Text style={[styles.navTitleSub, { color: colors.textMuted }]}>Supervisor Audit & Resolution</Text>
           </View>
 
           <TouchableOpacity
-            style={styles.navCircleBtn}
+            style={[styles.navCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
             onPress={() => {
               safeHaptics.impactLight();
               fetchFeedback();
@@ -334,54 +654,49 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             {loading ? (
               <ActivityIndicator size="small" color={smartMessGlassTheme.colors.warmOrange} />
             ) : (
-              <Text style={styles.navDotsText}>↻</Text>
+              <Text style={[styles.navDotsText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>↻</Text>
             )}
           </TouchableOpacity>
         </View>
 
         {/* 5-Metric Overview Stats Card */}
         <GlassCard style={styles.summaryCard}>
-          <View style={styles.summaryBadge}>
-            <View style={styles.badgeAccentDot} />
-            <Text style={styles.badgeText}>COMPLAINT RESOLUTION SYSTEM</Text>
-          </View>
-
-          <Text style={styles.summaryTitle}>Live Complaints & Audit</Text>
-          <Text style={styles.summaryDesc}>
+          <Text style={[styles.summaryTitle, { color: colors.textPrimary }]}>Live Complaints & Audit</Text>
+          <Text style={[styles.summaryDesc, { color: colors.textSecondary }]}>
             Real-time student grievances, dish photos, ratings, and resolution workflows.
           </Text>
 
           <View style={styles.countsGrid}>
-            <View style={[styles.countCard, { borderColor: 'rgba(26, 25, 24, 0.14)' }]}>
-              <Text style={[styles.countNum, { color: '#1A1918' }]}>{counts.TOTAL}</Text>
-              <Text style={styles.countLbl}>Total</Text>
+            <View style={[styles.countCard, { backgroundColor: 'transparent', borderWidth: 0 }]}>
+              <Text style={[styles.countNum, { color: isDark ? '#FFFFFF' : '#D94514' }]}>{counts.TOTAL}</Text>
+              <Text style={[styles.countLbl, { color: colors.textMuted }]}>Total</Text>
             </View>
-            <View style={[styles.countCard, { borderColor: 'rgba(232, 83, 30, 0.28)' }]}>
-              <Text style={[styles.countNum, { color: '#E8531E' }]}>{counts.PENDING}</Text>
-              <Text style={styles.countLbl}>Pending</Text>
+            <View style={[styles.countCard, { backgroundColor: 'transparent', borderWidth: 0 }]}>
+              <Text style={[styles.countNum, { color: '#D94514' }]}>{counts.PENDING}</Text>
+              <Text style={[styles.countLbl, { color: colors.textMuted }]}>Pending</Text>
             </View>
-            <View style={[styles.countCard, { borderColor: 'rgba(3, 105, 161, 0.28)' }]}>
+            <View style={[styles.countCard, { backgroundColor: 'transparent', borderWidth: 0 }]}>
               <Text style={[styles.countNum, { color: '#0369A1' }]}>{counts.IN_PROGRESS}</Text>
-              <Text style={styles.countLbl}>Active</Text>
+              <Text style={[styles.countLbl, { color: colors.textMuted }]}>Active</Text>
             </View>
-            <View style={[styles.countCard, { borderColor: 'rgba(21, 128, 61, 0.28)' }]}>
+            <View style={[styles.countCard, { backgroundColor: 'transparent', borderWidth: 0 }]}>
               <Text style={[styles.countNum, { color: '#15803D' }]}>{counts.RESOLVED}</Text>
-              <Text style={styles.countLbl}>Resolved</Text>
+              <Text style={[styles.countLbl, { color: colors.textMuted }]}>Resolved</Text>
             </View>
-            <View style={[styles.countCard, { borderColor: 'rgba(209, 59, 28, 0.28)' }]}>
+            <View style={[styles.countCard, { backgroundColor: 'transparent', borderWidth: 0 }]}>
               <Text style={[styles.countNum, { color: '#D13B1C' }]}>{counts.REJECTED}</Text>
-              <Text style={styles.countLbl}>Rejected</Text>
+              <Text style={[styles.countLbl, { color: colors.textMuted }]}>Rejected</Text>
             </View>
           </View>
 
           <View style={styles.subStatsRow}>
-            <Text style={styles.subStatText}>
-              ⭐ <Text style={{ color: '#E8531E', fontWeight: '800' }}>{averageRating}</Text> Avg
+            <Text style={[styles.subStatText, { color: colors.textMuted }]}>
+              ⭐ <Text style={{ color: '#D94514', fontWeight: '800' }}>{averageRating}</Text> Avg
               Rating
             </Text>
             <Text style={styles.subStatDivider}>•</Text>
-            <Text style={styles.subStatText}>
-              📷 <Text style={{ color: '#1A1918', fontWeight: '800' }}>{photoCount}</Text> Photos
+            <Text style={[styles.subStatText, { color: colors.textMuted }]}>
+              📷 <Text style={{ color: isDark ? '#FFFFFF' : '#D94514', fontWeight: '800' }}>{photoCount}</Text> Photos
             </Text>
           </View>
         </GlassCard>
@@ -417,7 +732,11 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             return (
               <TouchableOpacity
                 key={tab.key}
-                style={[styles.filterChip, isActive && styles.filterChipActive]}
+                style={[
+                  styles.filterChip,
+                  !isActive && { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder },
+                  isActive && styles.filterChipActive,
+                ]}
                 onPress={() => {
                   safeHaptics.selection();
                   setActiveFilter(tab.key);
@@ -427,7 +746,14 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityLabel={`Filter by ${tab.label}`}
                 accessibilityState={{ selected: isActive }}
               >
-                <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    { color: isDark ? '#FFFFFF' : '#D94514' },
+                    isActive && styles.filterChipTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -437,8 +763,8 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
 
         {/* Supervisor Star Filter & Quick Sentiment Triage */}
         <GlassCard style={{ marginBottom: 12, padding: 12, gap: 10 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: smartMessGlassTheme.colors.textSecondary }}>
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: "#6A6663" }}>
               {minStarFilter > 0 ? `MIN RATING: ${minStarFilter}★+` : 'FILTER BY RATING'}
             </Text>
             <LiquidStarRating
@@ -475,231 +801,25 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
               style={{ minHeight: 48, paddingHorizontal: 24 }}
             />
           </GlassCard>
-        ) : filteredList.length === 0 ? (
+        ) : null}
+          </>
+        }
+        ListEmptyComponent={
+          !loading && !(error && feedbackList.length === 0) ? (
           <GlassCard style={styles.emptyContainer}>
             <Text style={styles.emptyEmoji}>📝</Text>
-            <Text style={styles.emptyTitle}>No Complaints In This Category</Text>
-            <Text style={styles.emptySub}>
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No Complaints In This Category</Text>
+            <Text style={[styles.emptySub, { color: colors.textMuted }]}>
               {activeFilter === 'photos'
                 ? 'No student feedback with photo evidence found yet.'
                 : 'No student feedback found matching the selected filter.'}
             </Text>
           </GlassCard>
-        ) : (
-          <View style={styles.listContainer}>
-            {filteredList.map((item) => {
-              const resolvedUrl = resolvePhotoUrl(item.photo_url, apiUrl);
-              const isPhotoFailed = photoErrorMap[item.id];
-              const mealBadgeColor =
-                item.meal_type === 'breakfast'
-                  ? '#E8531E'
-                  : item.meal_type === 'lunch'
-                  ? '#15803D'
-                  : item.meal_type === 'snacks'
-                  ? '#C2410C'
-                  : item.meal_type === 'dinner'
-                  ? '#0369A1'
-                  : '#6A6663';
-
-              const statusBadge = getStatusBadgeConfig(item.status);
-
-              const formattedDate = (() => {
-                try {
-                  const d = new Date(item.created_at);
-                  if (isNaN(d.getTime())) return item.created_at || 'Recent';
-                  return d.toLocaleDateString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  });
-                } catch {
-                  return item.created_at || 'Recent';
-                }
-              })();
-
-              const formattedResolvedDate = (() => {
-                if (!item.resolved_at) return '';
-                try {
-                  const d = new Date(item.resolved_at);
-                  if (isNaN(d.getTime())) return item.resolved_at;
-                  return d.toLocaleDateString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  });
-                } catch {
-                  return item.resolved_at;
-                }
-              })();
-
-              const supervisorAttribution =
-                typeof item.resolved_by === 'object' && item.resolved_by?.name
-                  ? item.resolved_by.name
-                  : typeof item.resolved_by === 'string' && item.resolved_by
-                  ? item.resolved_by
-                  : 'Mess Supervisor';
-
-              return (
-                <GlassCard key={item.id} style={styles.reviewCard}>
-                  {/* Card Header: Student Info + Status Badge */}
-                  <View style={styles.reviewHeader}>
-                    <View style={styles.studentInfoWrap}>
-                      <View style={styles.nameRow}>
-                        <Text style={styles.studentName}>{item.name}</Text>
-                        <View
-                          style={[
-                            styles.statusBadge,
-                            {
-                              backgroundColor: statusBadge.bg,
-                              borderColor: statusBadge.border,
-                            },
-                          ]}
-                        >
-                          <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>
-                            {statusBadge.icon} {statusBadge.label}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.metaRow}>
-                        <View style={styles.rollBadge}>
-                          <Text style={styles.rollText}>{item.roll_number}</Text>
-                        </View>
-                        <View style={[styles.mealBadge, { borderColor: mealBadgeColor }]}>
-                          <Text style={[styles.mealBadgeText, { color: mealBadgeColor }]}>
-                            {item.meal_type.toUpperCase()}
-                          </Text>
-                        </View>
-                        {item.department ? (
-                          <Text style={styles.metaDimText}>{item.department}</Text>
-                        ) : null}
-                        {item.hostel_block ? (
-                          <Text style={styles.metaDimText}>Blk {item.hostel_block}</Text>
-                        ) : null}
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Rating Stars & Timestamp */}
-                  <View style={styles.ratingAndDateRow}>
-                    <View style={styles.starsBox}>
-                      <Text style={styles.starsText}>
-                        {'★'.repeat(item.rating)}
-                        {'☆'.repeat(5 - item.rating)}
-                      </Text>
-                      <Text style={styles.ratingFraction}>{item.rating}/5</Text>
-                    </View>
-                    <Text style={styles.dateText}>{formattedDate}</Text>
-                  </View>
-
-                  {/* Complaint Comments */}
-                  {item.comments ? (
-                    <Text style={styles.commentText}>"{item.comments}"</Text>
-                  ) : (
-                    <Text style={styles.noCommentText}>No written comment provided</Text>
-                  )}
-
-                  {/* Photo Evidence Thumbnail */}
-                  {resolvedUrl && !isPhotoFailed ? (
-                    <View style={styles.photoContainer}>
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        accessibilityRole="button"
-                        accessibilityLabel={`View photo evidence from ${item.name}`}
-                        onPress={() => {
-                          safeHaptics.impactLight();
-                          setSelectedPhoto({
-                            url: resolvedUrl,
-                            studentName: item.name,
-                            rollNumber: item.roll_number,
-                            mealType: item.meal_type,
-                            rating: item.rating,
-                            comment: item.comments,
-                            createdAt: formattedDate,
-                          });
-                        }}
-                        style={styles.photoTouch}
-                      >
-                        <Image
-                          source={{ uri: resolvedUrl }}
-                          style={styles.thumbnail}
-                          resizeMode="cover"
-                          onError={() => {
-                            setPhotoErrorMap((prev) => ({ ...prev, [item.id]: true }));
-                          }}
-                        />
-                        <View style={styles.photoBadge}>
-                          <Text style={styles.photoBadgeText}>🔍 View Photo Evidence</Text>
-                        </View>
-                      </TouchableOpacity>
-                    </View>
-                  ) : resolvedUrl && isPhotoFailed ? (
-                    <View style={styles.photoErrorRow}>
-                      <Text style={styles.photoErrorText}>🖼️ Photo unavailable on server</Text>
-                    </View>
-                  ) : null}
-
-                  {/* Resolution Remark Container if remark exists */}
-                  {item.resolution_remark ? (
-                    <View
-                      style={[
-                        styles.resolutionBox,
-                        {
-                          borderColor:
-                            item.status === 'REJECTED'
-                              ? 'rgba(239, 68, 68, 0.4)'
-                              : 'rgba(16, 185, 129, 0.4)',
-                        },
-                      ]}
-                    >
-                      <View style={styles.resolutionHeaderRow}>
-                        <Text
-                          style={[
-                            styles.resolutionTitle,
-                            {
-                              color: item.status === 'REJECTED' ? '#D13B1C' : '#15803D',
-                            },
-                          ]}
-                        >
-                          {item.status === 'REJECTED'
-                            ? '🚫 Supervisor Rejection Reason'
-                            : '📋 Supervisor Resolution Remark'}
-                        </Text>
-                        {formattedResolvedDate ? (
-                          <Text style={styles.resolutionDateText}>{formattedResolvedDate}</Text>
-                        ) : null}
-                      </View>
-                      <Text style={styles.resolutionRemarkText}>{item.resolution_remark}</Text>
-                      <Text style={styles.resolutionByText}>
-                        Logged by {supervisorAttribution}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {/* Action Button: Update / Resolve Complaint */}
-                  <GoldButton
-                    title={
-                      item.status === 'PENDING'
-                        ? '⚡ Investigate or Resolve'
-                        : item.status === 'IN_PROGRESS'
-                        ? '✅ Complete Resolution'
-                        : '🔄 Update Resolution / Reopen'
-                    }
-                    onPress={() => openActionModal(item)}
-                    variant={item.status === 'PENDING' ? 'primary' : 'secondary'}
-                    style={{ minHeight: 48 }}
-                  />
-                </GlassCard>
-              );
-            })}
-          </View>
-        )}
-
-        <View style={{ height: 40 }} />
-      </ScrollView>
+          ) : null
+        }
+        ListFooterComponent={<View style={{ height: 40 }} />}
+      />
+      <GlassBottomNav role="supervisor" activeRoute="FeedbackReview" navigation={navigation} />
       </SafeAreaView>
 
       {/* Full Photo Modal Viewer */}
@@ -710,23 +830,23 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
         onRequestClose={() => setSelectedPhoto(null)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { backgroundColor: isDark ? 'rgba(14, 14, 14, 0.94)' : 'rgba(255, 255, 255, 0.96)', borderColor: colors.secondaryPillBorder }]}>
             <View style={styles.modalHeader}>
               <View style={{ flex: 1, paddingRight: 8 }}>
-                <Text style={styles.modalTitle}>
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
                   {selectedPhoto?.studentName} ({selectedPhoto?.rollNumber})
                 </Text>
-                <Text style={styles.modalSubtitle}>
+                <Text style={[styles.modalSubtitle, { color: colors.textMuted }]}>
                   {selectedPhoto?.mealType?.toUpperCase()} • {selectedPhoto?.createdAt}
                 </Text>
               </View>
               <TouchableOpacity
-                style={styles.modalCloseBtn}
+                style={[styles.modalCloseBtn, { backgroundColor: colors.secondaryPillBg }]}
                 onPress={() => setSelectedPhoto(null)}
                 accessibilityRole="button"
                 accessibilityLabel="Close photo preview"
               >
-                <Text style={styles.modalCloseText}>✕</Text>
+                <Text style={[styles.modalCloseText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
@@ -744,7 +864,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
                   {'★'.repeat(selectedPhoto.rating || 5)}
                   {'☆'.repeat(5 - (selectedPhoto.rating || 5))}
                 </Text>
-                <Text style={styles.modalCommentText}>"{selectedPhoto.comment}"</Text>
+                <Text style={[styles.modalCommentText, { color: colors.textPrimary }]}>"{selectedPhoto.comment}"</Text>
               </View>
             ) : null}
 
@@ -766,28 +886,28 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
         onRequestClose={closeActionModal}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { maxWidth: 430 }]}>
+          <View style={[styles.modalContent, { maxWidth: 430, backgroundColor: isDark ? 'rgba(14, 14, 14, 0.94)' : 'rgba(255, 255, 255, 0.96)', borderColor: colors.secondaryPillBorder }]}>
             <View style={styles.modalHeader}>
               <View style={{ flex: 1, paddingRight: 8 }}>
-                <Text style={styles.modalTitle}>Update Complaint Status</Text>
-                <Text style={styles.modalSubtitle}>
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Update Complaint Status</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textMuted }]}>
                   {actionModal.item?.name} • {actionModal.item?.roll_number} •{' '}
                   {actionModal.item?.meal_type?.toUpperCase()}
                 </Text>
               </View>
               <TouchableOpacity
-                style={styles.modalCloseBtn}
+                style={[styles.modalCloseBtn, { backgroundColor: colors.secondaryPillBg }]}
                 onPress={closeActionModal}
                 disabled={actionModal.isSubmitting}
                 accessibilityRole="button"
                 accessibilityLabel="Close status update modal"
               >
-                <Text style={styles.modalCloseText}>✕</Text>
+                <Text style={[styles.modalCloseText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
             {/* Target Status Choice Chips */}
-            <Text style={styles.modalSectionLabel}>Select New Status:</Text>
+            <Text style={[styles.modalSectionLabel, { color: colors.textPrimary }]}>Select New Status:</Text>
             <View style={styles.statusChoiceRow}>
               {(['IN_PROGRESS', 'RESOLVED', 'REJECTED'] as const).map((st) => {
                 const isSelected = actionModal.targetStatus === st;
@@ -829,7 +949,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             </View>
 
             {/* Resolution Remark Input */}
-            <Text style={styles.modalSectionLabel}>
+            <Text style={[styles.modalSectionLabel, { color: colors.textPrimary }]}>
               {actionModal.targetStatus === 'RESOLVED'
                 ? 'Resolution Remark (Mandatory):'
                 : actionModal.targetStatus === 'REJECTED'
@@ -838,7 +958,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             </Text>
 
             <TextInput
-              style={styles.remarkInput}
+              style={[styles.remarkInput, { backgroundColor: 'transparent', borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(26, 25, 24, 0.08)', color: colors.textPrimary }]}
               multiline
               numberOfLines={4}
               maxLength={500}
@@ -849,7 +969,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
                   ? 'State why this complaint is not actionable or duplicate...'
                   : 'Note on initial inspection or student consultation...'
               }
-              placeholderTextColor={smartMessGlassTheme.colors.textSecondary}
+              placeholderTextColor={colors.textMuted}
               value={actionModal.remark}
               onChangeText={(text) =>
                 setActionModal((prev) => ({ ...prev, remark: text, error: null }))
@@ -921,12 +1041,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.68)',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.90)',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#5C2818',
+    shadowColor: '#1A1918',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -934,7 +1054,7 @@ const styles = StyleSheet.create({
   },
   navArrowText: {
     fontFamily: 'sans-serif',
-    color: '#1A1918',
+    color: '#D94514',
     fontSize: 22,
     lineHeight: 26,
     includeFontPadding: false,
@@ -943,7 +1063,7 @@ const styles = StyleSheet.create({
   },
   navDotsText: {
     fontFamily: 'sans-serif',
-    color: '#1A1918',
+    color: '#D94514',
     fontSize: 18,
     fontWeight: '800',
   },
@@ -975,8 +1095,8 @@ const styles = StyleSheet.create({
   },
   navTitleSub: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 11,
+    color: '#5C5855',
+    fontSize: 12,
     fontWeight: '600',
     marginTop: 1,
   },
@@ -1005,8 +1125,8 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontFamily: 'sans-serif',
-    color: '#E8531E',
-    fontSize: 9.5,
+    color: '#D94514',
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.6,
   },
@@ -1020,9 +1140,9 @@ const styles = StyleSheet.create({
   },
   summaryDesc: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 12,
-    lineHeight: 17,
+    color: '#5C5855',
+    fontSize: 14,
+    lineHeight: 19,
     marginBottom: 14,
   },
   countsGrid: {
@@ -1032,7 +1152,7 @@ const styles = StyleSheet.create({
   },
   countCard: {
     flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.56)',
+    backgroundColor: 'rgba(255, 255, 255, 0.62)',
     borderWidth: 1,
     borderRadius: 12,
     paddingVertical: 8,
@@ -1048,8 +1168,8 @@ const styles = StyleSheet.create({
   },
   countLbl: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 9.5,
+    color: '#5C5855',
+    fontSize: 12,
     fontWeight: '700',
     marginTop: 2,
   },
@@ -1086,19 +1206,19 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.54)',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.85)',
   },
   filterChipActive: {
-    backgroundColor: '#242426',
-    borderColor: '#242426',
+    backgroundColor: '#E8531E',
+    borderColor: '#E8531E',
   },
   filterChipText: {
     fontFamily: 'sans-serif',
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#1A1918',
+    color: '#D94514',
     fontVariant: ['tabular-nums'],
   },
   filterChipTextActive: {
@@ -1107,6 +1227,9 @@ const styles = StyleSheet.create({
   },
   listContainer: {
     gap: 14,
+  },
+  feedbackItemWrap: {
+    marginBottom: 14,
   },
   reviewCard: {
     padding: 16,
@@ -1126,9 +1249,9 @@ const styles = StyleSheet.create({
   studentName: {
     fontFamily: 'sans-serif',
     color: '#1A1918',
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
-    lineHeight: 19,
+    lineHeight: 20,
     flex: 1,
   },
   statusBadge: {
@@ -1140,7 +1263,7 @@ const styles = StyleSheet.create({
   },
   statusBadgeText: {
     fontFamily: 'sans-serif',
-    fontSize: 9.5,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.4,
   },
@@ -1151,15 +1274,15 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   rollBadge: {
-    backgroundColor: 'rgba(26, 25, 24, 0.08)',
+    backgroundColor: 'rgba(232, 83, 30, 0.10)',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
   },
   rollText: {
     fontFamily: 'monospace',
-    color: '#1A1918',
-    fontSize: 10,
+    color: '#D94514',
+    fontSize: 12,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
@@ -1171,14 +1294,14 @@ const styles = StyleSheet.create({
   },
   mealBadgeText: {
     fontFamily: 'sans-serif',
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
   metaDimText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 11,
+    color: '#5C5855',
+    fontSize: 12,
   },
   ratingAndDateRow: {
     flexDirection: 'row',
@@ -1199,29 +1322,29 @@ const styles = StyleSheet.create({
   },
   ratingFraction: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 11,
+    color: '#5C5855',
+    fontSize: 12,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   dateText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 10.5,
+    color: '#5C5855',
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   commentText: {
     fontFamily: 'sans-serif',
     color: '#1A1918',
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontStyle: 'italic',
     marginBottom: 10,
   },
   noCommentText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 11,
+    color: '#5C5855',
+    fontSize: 12,
     fontStyle: 'italic',
     marginBottom: 8,
   },
@@ -1266,7 +1389,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   resolutionBox: {
-    backgroundColor: 'rgba(255, 255, 255, 0.56)',
+    backgroundColor: 'rgba(255, 255, 255, 0.62)',
     borderRadius: 12,
     borderWidth: 1,
     padding: 12,
@@ -1280,27 +1403,27 @@ const styles = StyleSheet.create({
   },
   resolutionTitle: {
     fontFamily: 'sans-serif',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.3,
   },
   resolutionDateText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 10,
+    color: '#5C5855',
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   resolutionRemarkText: {
     fontFamily: 'sans-serif',
     color: '#1A1918',
-    fontSize: 12.5,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 19,
     marginBottom: 6,
   },
   resolutionByText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 10,
+    color: '#5C5855',
+    fontSize: 12,
     fontStyle: 'italic',
   },
   loadingContainer: {
@@ -1338,13 +1461,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontFamily: 'sans-serif',
     color: '#1A1918',
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '800',
   },
   emptySub: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 12,
+    color: '#5C5855',
+    fontSize: 14,
     textAlign: 'center',
     maxWidth: 280,
   },
@@ -1358,12 +1481,12 @@ const styles = StyleSheet.create({
   modalContent: {
     width: '100%',
     maxWidth: 430,
-    backgroundColor: '#FDFBF9',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 24,
     padding: 18,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.92)',
-    shadowColor: '#5C2818',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    shadowColor: '#1A1918',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.18,
     shadowRadius: 28,
@@ -1378,13 +1501,13 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontFamily: 'sans-serif',
     color: '#1A1918',
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
   },
   modalSubtitle: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 11,
+    color: '#5C5855',
+    fontSize: 12,
     fontWeight: '600',
     marginTop: 2,
   },
@@ -1397,14 +1520,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalCloseText: {
-    color: '#1A1918',
+    color: '#D94514',
     fontSize: 15,
     fontWeight: '800',
   },
   modalSectionLabel: {
     fontFamily: 'sans-serif',
     color: '#1A1918',
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '700',
     marginBottom: 8,
     marginTop: 6,
@@ -1421,27 +1544,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: 'rgba(26, 25, 24, 0.12)',
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
   statusChoiceBtnText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 10.5,
+    color: '#5C5855',
+    fontSize: 12,
     fontWeight: '700',
     textAlign: 'center',
   },
   remarkInput: {
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: 'rgba(255, 255, 255, 0.62)',
     borderWidth: 1.5,
-    borderColor: 'rgba(26, 25, 24, 0.12)',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
     borderRadius: 14,
     padding: 12,
     color: '#1A1918',
     fontFamily: 'sans-serif',
-    fontSize: 13,
+    fontSize: 14,
     textAlignVertical: 'top',
     minHeight: 88,
   },
@@ -1452,8 +1575,8 @@ const styles = StyleSheet.create({
   },
   charCountText: {
     fontFamily: 'sans-serif',
-    color: '#6A6663',
-    fontSize: 10,
+    color: '#5C5855',
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   modalErrorBox: {
@@ -1497,7 +1620,7 @@ const styles = StyleSheet.create({
   modalCommentText: {
     fontFamily: 'sans-serif',
     color: '#1A1918',
-    fontSize: 12,
+    fontSize: 14,
     fontStyle: 'italic',
   },
 });

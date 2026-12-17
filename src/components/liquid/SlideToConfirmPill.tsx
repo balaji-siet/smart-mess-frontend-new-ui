@@ -19,8 +19,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
 import {
   clampValue,
+  CompletionOrangeAshes,
   LIQUID_SPRING,
   OpticalGlassSurface,
+  RisingOrangeEmbers,
   smin,
   WARM_LIQUID_PALETTE,
 } from './liquidTheme';
@@ -36,10 +38,11 @@ export interface SlideToConfirmPillProps {
 
 const PUCK_SIZE = 48;
 const TRACK_PADDING = 4;
+const BORDER_WIDTH = 1;
 
 /**
  * 5. SlideToConfirmPill (slide.js)
- * Draggable crystal lens puck with emerald caustic wake (smin(track, puck))
+ * Draggable crystal lens puck with warm orange caustic wake (smin(track, puck))
  * and haptic threshold tick.
  */
 export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
@@ -53,10 +56,11 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
   const reducedMotion = useReducedMotion();
   const [trackWidth, setTrackWidth] = useState(280);
   const [confirmed, setConfirmed] = useState(false);
+  const [ashTrigger, setAshTrigger] = useState(0);
 
   const dragX = useSharedValue(0);
   const thresholdCrossedRef = useRef(false);
-  const maxTravel = Math.max(trackWidth - PUCK_SIZE - TRACK_PADDING * 2, 1);
+  const maxTravel = Math.max(trackWidth - PUCK_SIZE - TRACK_PADDING * 2 - BORDER_WIDTH * 2, 1);
 
   const panResponder = useMemo(
     () =>
@@ -85,6 +89,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
               ? withTiming(maxTravel, { duration: 0 })
               : withSpring(maxTravel, LIQUID_SPRING);
             setConfirmed(true);
+            setAshTrigger((c) => c + 1);
             safeHaptics.notificationSuccess();
             onConfirm();
             if (resetOnConfirm) {
@@ -107,15 +112,20 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
-    if (w > 0) setTrackWidth(w);
+    if (w > 0 && Math.abs(w - trackWidth) > 0.5) setTrackWidth(w);
   };
 
   const puckStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: dragX.value }],
+    transform: [{ translateX: clampValue(dragX.value, 0, maxTravel) }],
   }));
 
   const wakeStyle = useAnimatedStyle(() => {
-    const blendedWidth = smin(dragX.value + PUCK_SIZE + 8, trackWidth, 12);
+    const innerTrackWidth = Math.max(0, trackWidth - BORDER_WIDTH * 2);
+    const blendedWidth = smin(
+      clampValue(dragX.value, 0, maxTravel) + PUCK_SIZE + 8,
+      innerTrackWidth,
+      12,
+    );
     return {
       width: Math.max(PUCK_SIZE, blendedWidth),
       opacity: dragX.value > 2 ? 1 : 0,
@@ -123,7 +133,10 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
   });
 
   return (
-    <OpticalGlassSurface borderRadius={28} style={[styles.surface, style]}>
+    <View style={style}>
+      <CompletionOrangeAshes trigger={ashTrigger} />
+      <OpticalGlassSurface borderRadius={28} style={styles.surface}>
+      <RisingOrangeEmbers active={!disabled} count={4} />
       <View
         style={styles.track}
         onLayout={handleLayout}
@@ -133,7 +146,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
       >
         <Animated.View style={[styles.wake, wakeStyle]} pointerEvents="none">
           <LinearGradient
-            colors={[WARM_LIQUID_PALETTE.emeraldSoft, WARM_LIQUID_PALETTE.emerald]}
+            colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={StyleSheet.absoluteFill}
@@ -157,7 +170,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
           accessibilityLabel="Slide handle"
         >
           <LinearGradient
-            colors={[WARM_LIQUID_PALETTE.porcelain, '#EDE7E1']}
+            colors={['#FFFFFF', '#FDE8D8']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.puckGradient}
@@ -167,6 +180,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
         </Animated.View>
       </View>
     </OpticalGlassSurface>
+    </View>
   );
 };
 
@@ -197,7 +211,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   labelConfirmed: {
-    color: WARM_LIQUID_PALETTE.porcelain,
+    color: '#FFFFFF',
     fontWeight: '800',
   },
   puck: {
@@ -223,7 +237,7 @@ const styles = StyleSheet.create({
   puckArrow: {
     fontSize: 18,
     fontWeight: '800',
-    color: WARM_LIQUID_PALETTE.inkPrimary,
+    color: '#D94514',
   },
 });
 

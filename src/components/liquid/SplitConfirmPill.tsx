@@ -7,8 +7,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
+  CompletionOrangeAshes,
   LIQUID_SPRING,
   OpticalGlassSurface,
   WARM_LIQUID_PALETTE,
@@ -40,9 +43,23 @@ export const SplitConfirmPill: React.FC<SplitConfirmPillProps> = ({
   disabled = false,
   style,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const [phase, setPhase] = useState<'idle' | 'split' | 'confirmed'>('idle');
+  const [ashTrigger, setAshTrigger] = useState(0);
   const splitProgress = useSharedValue(0);
+  const pressScale = useSharedValue(1);
+  const pressScaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pressScale.value }],
+  }));
+  const handlePressIn = () => {
+    if (reducedMotion || disabled) return;
+    pressScale.value = withSpring(0.97, { damping: 20, stiffness: 400, mass: 0.5 });
+  };
+  const handlePressOut = () => {
+    if (reducedMotion) return;
+    pressScale.value = withSpring(1, { damping: 20, stiffness: 400, mass: 0.5 });
+  };
 
   const animatePhase = (nextPhase: 'idle' | 'split' | 'confirmed') => {
     setPhase(nextPhase);
@@ -63,35 +80,62 @@ export const SplitConfirmPill: React.FC<SplitConfirmPillProps> = ({
   if (phase === 'split') {
     return (
       <View style={[styles.splitRow, style]}>
-        <Animated.View style={[styles.splitHalf, leftOrbStyle]}>
-          <OpticalGlassSurface borderRadius={24}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={cancelLabel}
-              onPress={() => {
-                safeHaptics.selection();
-                animatePhase('idle');
-                onCancel?.();
-              }}
-              style={styles.splitBtn}
-            >
-              <Text style={styles.cancelText}>{cancelLabel}</Text>
-            </Pressable>
-          </OpticalGlassSurface>
-        </Animated.View>
+        {Boolean(cancelLabel) && (
+          <Animated.View style={[styles.splitHalf, leftOrbStyle]}>
+            <OpticalGlassSurface borderRadius={24}>
+              <Pressable
+                unstable_pressDelay={0}
+                accessibilityRole="button"
+                accessibilityLabel={cancelLabel}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
+                onPressIn={handlePressIn}
+                onPressOut={handlePressOut}
+                onPress={() => {
+                  safeHaptics.selection();
+                  animatePhase('idle');
+                  onCancel?.();
+                }}
+                style={styles.splitBtn}
+              >
+                <Text
+                  style={[styles.cancelText, { color: isDark ? '#FFFFFF' : '#D94514' }]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  {cancelLabel}
+                </Text>
+              </Pressable>
+            </OpticalGlassSurface>
+          </Animated.View>
+        )}
 
-        <Animated.View style={[styles.splitHalf, rightOrbStyle]}>
+        <Animated.View style={[styles.splitHalf, Boolean(cancelLabel) && rightOrbStyle]}>
           <Pressable
+            unstable_pressDelay={0}
             accessibilityRole="button"
             accessibilityLabel={confirmLabel}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
+            onPressIn={handlePressIn}
+            onPressOut={handlePressOut}
             onPress={() => {
               safeHaptics.notificationSuccess();
               animatePhase('confirmed');
+              setAshTrigger((c) => c + 1);
               onConfirm();
             }}
             style={[styles.splitBtn, styles.confirmBtn]}
           >
-            <Text style={styles.confirmText}>{confirmLabel}</Text>
+            <LinearGradient
+              colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Text style={styles.confirmText} numberOfLines={1} ellipsizeMode="tail">
+              {confirmLabel}
+            </Text>
           </Pressable>
         </Animated.View>
       </View>
@@ -101,11 +145,18 @@ export const SplitConfirmPill: React.FC<SplitConfirmPillProps> = ({
   const isConfirmed = phase === 'confirmed';
 
   return (
-    <Pressable
-      disabled={disabled || isConfirmed}
+    <Animated.View style={[style, pressScaleStyle]}>
+      <CompletionOrangeAshes trigger={ashTrigger} />
+      <Pressable
+        unstable_pressDelay={0}
+        disabled={disabled || isConfirmed}
+      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
       accessibilityRole="button"
       accessibilityLabel={isConfirmed ? confirmedLabel : label}
       accessibilityState={{ disabled }}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
       onPress={() => {
         safeHaptics.impactLight();
         animatePhase('split');
@@ -117,10 +168,17 @@ export const SplitConfirmPill: React.FC<SplitConfirmPillProps> = ({
         style,
       ]}
     >
-      <Text style={styles.singlePillText}>
+      <LinearGradient
+        colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <Text style={styles.singlePillText} numberOfLines={1} ellipsizeMode="tail">
         {isConfirmed ? confirmedLabel : label}
       </Text>
-    </Pressable>
+      </Pressable>
+    </Animated.View>
   );
 };
 
@@ -132,6 +190,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
     borderWidth: 1.2,
     borderColor: 'rgba(255, 255, 255, 0.25)',
     shadowColor: WARM_LIQUID_PALETTE.shadowWarm,
@@ -141,35 +200,40 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   idlePill: {
-    backgroundColor: WARM_LIQUID_PALETTE.obsidian,
+    backgroundColor: WARM_LIQUID_PALETTE.warmOrange,
   },
   confirmedPill: {
-    backgroundColor: WARM_LIQUID_PALETTE.emerald,
+    backgroundColor: WARM_LIQUID_PALETTE.warmOrange,
   },
   singlePillText: {
-    color: WARM_LIQUID_PALETTE.porcelain,
-    fontSize: 14,
+    color: '#FFFFFF',
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '800',
     letterSpacing: 0.2,
+    textAlign: 'center',
   },
   splitRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     minHeight: 50,
+    width: '100%',
   },
   splitHalf: {
     flex: 1,
+    minWidth: 0,
   },
   splitBtn: {
     minHeight: 48,
-    minWidth: 96,
+    width: '100%',
     borderRadius: 24,
     paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmBtn: {
+    overflow: 'hidden',
     backgroundColor: WARM_LIQUID_PALETTE.warmOrange,
     shadowColor: WARM_LIQUID_PALETTE.warmOrange,
     shadowOffset: { width: 0, height: 4 },
@@ -178,14 +242,18 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   cancelText: {
-    color: WARM_LIQUID_PALETTE.inkPrimary,
-    fontSize: 14,
+    color: '#D94514',
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '700',
+    textAlign: 'center',
   },
   confirmText: {
-    color: WARM_LIQUID_PALETTE.porcelain,
-    fontSize: 14,
+    color: '#FFFFFF',
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '800',
+    textAlign: 'center',
   },
   disabled: {
     opacity: 0.5,
