@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Platform, StatusBar, StyleSheet, Text, TextInput } from 'react-native';
+import Constants from 'expo-constants';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
@@ -11,6 +12,8 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { NetworkStatusBanner } from './src/components/NetworkStatusBanner';
 import { offlineSyncService } from './src/services/offlineSyncService';
 import { notificationService } from './src/services/notificationService';
+import { CANONICAL_RENDER_API_URL } from './src/services/ApiService';
+import { UpdateAvailableModal } from './src/components/UpdateAvailableModal';
 
 // Enforce standard clean sans-serif typography across Android to prevent system cursive fonts
 if (Platform.OS === 'android') {
@@ -33,7 +36,65 @@ const navTheme = {
   },
 };
 
+function isVersionNewer(candidate: string, current: string): boolean {
+  const parse = (v: string) =>
+    String(v || '0.0.0')
+      .replace(/^v/i, '')
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
+  const a = parse(candidate);
+  const b = parse(current);
+  const len = Math.max(a.length, b.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av > bv) return true;
+    if (av < bv) return false;
+  }
+  return false;
+}
+
 export default function App() {
+  const [updateInfo, setUpdateInfo] = useState<{
+    visible: boolean;
+    latestVersion: string;
+    releaseNotes: string;
+    apkUrl: string;
+    forceUpdate: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const checkAppVersion = async () => {
+      try {
+        const res = await fetch(`${CANONICAL_RENDER_API_URL}/app-version`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const latestVersion = typeof data?.latestVersion === 'string' ? data.latestVersion.trim() : '';
+        const apkUrl = typeof data?.apkUrl === 'string' ? data.apkUrl.trim() : '';
+        const minVersion = typeof data?.minVersion === 'string' ? data.minVersion.trim() : '';
+        const releaseNotes = typeof data?.releaseNotes === 'string' ? data.releaseNotes.trim() : '';
+        const installedVersion = Constants.expoConfig?.version || '9.0.0';
+
+        if (!cancelled && latestVersion && apkUrl && isVersionNewer(latestVersion, installedVersion)) {
+          const forceUpdate = Boolean(minVersion && isVersionNewer(minVersion, installedVersion));
+          setUpdateInfo({
+            visible: true,
+            latestVersion,
+            releaseNotes,
+            apkUrl,
+            forceUpdate,
+          });
+        }
+      } catch {
+        // Silent fail when offline or endpoint unavailable
+      }
+    };
+    checkAppVersion();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   useEffect(() => {
     // Initialize offline database and sync engine
     offlineSyncService.init().catch((err: any) => {
@@ -80,6 +141,18 @@ export default function App() {
             <AuthProvider>
               <SocketProvider>
                 <AppNavigator />
+                {updateInfo && (
+                  <UpdateAvailableModal
+                    visible={updateInfo.visible}
+                    latestVersion={updateInfo.latestVersion}
+                    releaseNotes={updateInfo.releaseNotes}
+                    apkUrl={updateInfo.apkUrl}
+                    forceUpdate={updateInfo.forceUpdate}
+                    onLater={() =>
+                      setUpdateInfo((prev) => (prev ? { ...prev, visible: false } : null))
+                    }
+                  />
+                )}
               </SocketProvider>
             </AuthProvider>
           </NavigationContainer>

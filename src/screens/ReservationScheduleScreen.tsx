@@ -84,6 +84,10 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
   const darkGlassPill = isDark
     ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
     : undefined;
+  const darkOrangeBlank = isDark
+    ? { backgroundColor: "#F26A21", borderColor: "rgba(242, 106, 33, 0.9)", borderWidth: 1, borderBottomWidth: 1, borderBottomColor: "rgba(242, 106, 33, 0.9)", borderRadius: 14 }
+    : undefined;
+  const darkBlankText = isDark ? { color: "#000000" } : undefined;
   const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
   const darkText = isDark ? { color: "#FFFFFF" } : undefined;
   const darkSubtext = isDark ? { color: "#E7E5E4" } : undefined;
@@ -356,7 +360,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
       <GlassBackground style={styles.container}>
         <SafeAreaView style={styles.loadingContainer} edges={["top", "left", "right"]}>
           <ActivityIndicator size="large" color={smartMessGlassTheme.colors.warmOrange} />
-          <Text style={styles.loadingText}>Loading reservation schedule...</Text>
+          <Text style={[styles.loadingText, darkSubtext]}>Loading reservation schedule...</Text>
         </SafeAreaView>
       </GlassBackground>
     );
@@ -395,11 +399,11 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityRole="button"
           accessibilityLabel="Back to Supervisor Dashboard"
         >
-          <Text style={[styles.navArrowText, darkText]}>‹</Text>
+          <Text style={[styles.navArrowText, { color: isDark ? "#FF9E57" : "#D94514" }]}>‹</Text>
         </TouchableOpacity>
 
         <View style={styles.navTitleRow}>
-          <Text style={[styles.navTitleText, darkText]} accessibilityRole="header">Meal Cutoffs</Text>
+          <Text style={[styles.navTitleText, { color: isDark ? "#FF9E57" : "#D94514" }]} accessibilityRole="header">Meal Cutoffs</Text>
         </View>
 
         <TouchableOpacity
@@ -409,7 +413,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityRole="button"
           accessibilityLabel="Refresh meal schedule"
         >
-          <Text style={[styles.navDotsText, darkText]}>↻</Text>
+          <Text style={[styles.navDotsText, { color: isDark ? "#FF9E57" : "#D94514" }]}>↻</Text>
         </TouchableOpacity>
       </View>
 
@@ -445,7 +449,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
       <GlassCard style={styles.dateCard}>
         <View style={styles.dateCardHeader}>
           <Text style={styles.dateCardIcon}>📅</Text>
-          <Text style={styles.dateCardTitle}>TARGET SCHEDULE DATE</Text>
+          <Text style={[styles.dateCardTitle, darkHeading]}>TARGET SCHEDULE DATE</Text>
         </View>
 
         <LiquidSegmentedTabs
@@ -462,9 +466,9 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
           style={{ marginBottom: 14 }}
         />
 
-        <Text style={styles.fieldLabel}>TARGET DATE</Text>
+        <Text style={[styles.fieldLabel, darkSubtext]}>TARGET DATE</Text>
         <TouchableOpacity
-          style={[styles.dateInputWrap, darkGlassPill]}
+          style={[styles.dateInputWrap, darkOrangeBlank]}
           onPress={() => setShowDatePicker(true)}
           activeOpacity={0.75}
           accessibilityRole="button"
@@ -472,53 +476,10 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
         >
           <View style={styles.dateInputLeft}>
             <Text style={styles.dateCalEmoji}>📅</Text>
-            <Text style={[styles.dateValueText, darkText]}>{formatDisplayDate(selectedDate)}</Text>
+            <Text style={[styles.dateValueText, darkBlankText]}>{formatDisplayDate(selectedDate)}</Text>
           </View>
-          <Text style={styles.pickDateLink}>Pick Date ⌵</Text>
+          <Text style={[styles.pickDateLink, darkBlankText]}>Pick Date ⌵</Text>
         </TouchableOpacity>
-      </GlassCard>
-
-      {/* 3. Floating Live Reservations Summary Card (2x2 Grid) */}
-      <GlassCard style={styles.summaryCard}>
-        <View style={styles.summaryHeaderRow}>
-          <View style={styles.summaryHeaderLeft}>
-            <Text style={styles.summaryChartEmoji}>📊</Text>
-            <Text style={[styles.summaryTitle, darkHeading]}>LIVE RESERVATIONS ({selectedDate})</Text>
-          </View>
-          {isOfflineMode && (
-            <View style={[styles.syncedPill, darkGlassPill]}>
-              <View style={[styles.greenHeaderDot, styles.offlineHeaderDot]} />
-              <Text style={[styles.syncedText, styles.offlineText]}>Offline</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={styles.summaryGrid}>
-          {[
-            { key: "breakfast" as const, label: "Breakfast", emoji: "🍳" },
-            { key: "lunch" as const, label: "Lunch", emoji: "🍛" },
-            { key: "snacks" as const, label: "Snacks", emoji: "🥪" },
-            { key: "dinner" as const, label: "Dinner", emoji: "🍲" },
-          ].map((item) => {
-            const count = parseMealCount(reservationCounts[item.key], 0) ?? 0;
-            return (
-              <View
-                key={item.key}
-                style={[styles.summaryBox, darkGlassPill]}
-                accessibilityRole="text"
-                accessibilityLabel={`${item.label} reservations: ${count}`}
-              >
-                <View style={styles.summaryBoxLeft}>
-                  <Text style={styles.summaryLabel}>{item.label}</Text>
-                  <Text style={[styles.summaryVal, darkText]}>{count}</Text>
-                </View>
-                <View style={styles.summaryEmojiCircle}>
-                  <Text style={styles.summaryEmoji}>{item.emoji}</Text>
-                </View>
-              </View>
-            );
-          })}
-        </View>
       </GlassCard>
 
       {/* 4. Floating Meal Window Cutoff Cards (Breakfast, Lunch, Snacks, Dinner) */}
@@ -538,7 +499,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
                 <View style={styles.mealTitleCol}>
                   <Text style={[styles.mealTitle, darkHeading]}>{title}</Text>
-                  <Text style={styles.mealCutoffHint}>{cutoffHint}</Text>
+                  <Text style={[styles.mealCutoffHint, darkSubtext]}>{cutoffHint}</Text>
                 </View>
               </View>
 
@@ -568,31 +529,31 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.twoColRow}>
               {/* Opening Time */}
               <View style={styles.halfCol}>
-                <Text style={styles.fieldLabel}>OPENING TIME</Text>
+                <Text style={[styles.fieldLabel, darkSubtext]}>OPENING TIME</Text>
                 <TouchableOpacity
-                  style={[styles.timeBox, darkGlassPill]}
+                  style={[styles.timeBox, darkOrangeBlank]}
                   onPress={() => setActiveTimePicker({ meal, field: "open_time" })}
                   activeOpacity={0.75}
                   accessibilityRole="button"
                   accessibilityLabel={`Set ${title} opening time, currently ${formatDisplayTime(windowData.open_time)}`}
                 >
                   <Text style={styles.timeClockIcon}>🕐</Text>
-                  <Text style={[styles.timeValueText, darkText]}>{formatDisplayTime(windowData.open_time)}</Text>
+                  <Text style={[styles.timeValueText, darkBlankText]}>{formatDisplayTime(windowData.open_time)}</Text>
                 </TouchableOpacity>
               </View>
 
               {/* Closing Time */}
               <View style={styles.halfCol}>
-                <Text style={styles.fieldLabel}>CLOSING TIME</Text>
+                <Text style={[styles.fieldLabel, darkSubtext]}>CLOSING TIME</Text>
                 <TouchableOpacity
-                  style={[styles.timeBox, darkGlassPill]}
+                  style={[styles.timeBox, darkOrangeBlank]}
                   onPress={() => setActiveTimePicker({ meal, field: "close_time" })}
                   activeOpacity={0.75}
                   accessibilityRole="button"
                   accessibilityLabel={`Set ${title} closing time, currently ${formatDisplayTime(windowData.close_time)}`}
                 >
                   <Text style={styles.timeClockIcon}>🕐</Text>
-                  <Text style={[styles.timeValueText, darkText]}>{formatDisplayTime(windowData.close_time)}</Text>
+                  <Text style={[styles.timeValueText, darkBlankText]}>{formatDisplayTime(windowData.close_time)}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -611,63 +572,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
           style={{ minHeight: 52 }}
           accessibilityLabel="Save reservation schedule"
         />
-
-        {/* Secondary Row: Copy to Tomorrow & Reset Defaults */}
-        <View style={styles.secondaryRow}>
-          <GoldButton
-            title="📋  Copy to Tomorrow"
-            onPress={handleCopyTomorrow}
-            disabled={saving}
-            variant="secondary"
-            style={{ flex: 1, minHeight: 48 }}
-            accessibilityLabel="Copy today's timings to tomorrow"
-          />
-
-          <GoldButton
-            title="🔄  Reset Defaults"
-            onPress={handleResetDefault}
-            disabled={saving}
-            variant="secondary"
-            style={{ flex: 1, minHeight: 48 }}
-            accessibilityLabel="Reset meal timings to defaults"
-          />
-        </View>
-
-        {/* Logs Toggle Link */}
-        <TouchableOpacity
-          style={styles.logsToggleWrap}
-          onPress={() => setShowLogs(!showLogs)}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel={showLogs ? "Hide SMS dispatch logs" : "View SMS dispatch logs"}
-        >
-          <Text style={[styles.logsToggleText, darkHeading]}>
-            🚨  {showLogs ? "Hide SMS Dispatch Logs" : `View SMS Dispatch Logs (${smsLogs.length})`}
-          </Text>
-        </TouchableOpacity>
       </GlassCard>
-
-      {/* SMS Logs Section */}
-      {showLogs && (
-        <GlassCard style={styles.logsCard}>
-          <Text style={styles.logsCardTitle}>📩 Automatic SMS Dispatch Logs</Text>
-          {smsLogs.length === 0 ? (
-            <Text style={styles.emptyLogsText}>No cut-off SMS dispatches recorded yet.</Text>
-          ) : (
-            smsLogs.map((log, idx) => (
-              <View key={idx} style={styles.logItem}>
-                <View style={styles.logHeader}>
-                  <Text style={[styles.logMeal, darkText]}>{log.meal?.toUpperCase()} ({log.date})</Text>
-                  <Text style={[styles.logStatus, log.status === "sent" || log.status === "simulated" ? styles.statusSuccess : styles.statusFail]}>
-                    {log.status?.toUpperCase()} ({log.provider})
-                  </Text>
-                </View>
-                <Text style={styles.logDetails}>Reserved: {log.reservation_count} students | Cut-off: {log.cutoff_time} | Sent To: {log.sent_to}</Text>
-              </View>
-            ))
-          )}
-        </GlassCard>
-      )}
 
       {/* Date Picker Component */}
       {showDatePicker && Platform.OS !== "web" && (
@@ -712,8 +617,8 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
                   fontSize: 15,
                   borderRadius: 8,
                   border: "1px solid #334155",
-                  backgroundColor: "rgba(14, 14, 14, 0.78)",
-                  color: "#f8fafc",
+                  backgroundColor: isDark ? "#F26A21" : "#FFFFFF",
+                  color: "#000000",
                   outline: "none",
                   width: "100%",
                   boxSizing: "border-box"
@@ -731,7 +636,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Done selecting date"
               >
-                <Text style={[styles.webModalCloseText, darkText]}>Done</Text>
+                <Text style={[styles.webModalCloseText, { color: "#FFFFFF" }]}>Done</Text>
               </TouchableOpacity>
             </View>
           </TouchableOpacity>
@@ -758,8 +663,8 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
                   fontSize: 15,
                   borderRadius: 8,
                   border: "1px solid #334155",
-                  backgroundColor: "rgba(14, 14, 14, 0.78)",
-                  color: "#f8fafc",
+                  backgroundColor: isDark ? "#F26A21" : "#FFFFFF",
+                  color: "#000000",
                   outline: "none",
                   width: "100%",
                   boxSizing: "border-box"
@@ -777,7 +682,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Done selecting time"
               >
-                <Text style={[styles.webModalCloseText, darkText]}>Done</Text>
+                <Text style={[styles.webModalCloseText, { color: "#FFFFFF" }]}>Done</Text>
               </TouchableOpacity>
             </View>
           </TouchableOpacity>
@@ -838,12 +743,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(14, 14, 14, 0.78)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderColor: "rgba(255, 255, 255, 0.85)",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#FFFFFF",
+    shadowColor: "#1A1918",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -1023,9 +928,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "rgba(14, 14, 14, 0.78)",
-    borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(26, 25, 24, 0.10)",
     borderRadius: 14,
     minHeight: 48,
     paddingHorizontal: 14,

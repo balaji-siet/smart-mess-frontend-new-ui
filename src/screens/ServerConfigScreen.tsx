@@ -60,19 +60,30 @@ const ServerConfigScreen = ({ navigation }: any) => {
         <View style={styles.headerRow}>
           {navigation?.canGoBack?.() ? (
             <TouchableOpacity
-              style={[styles.backBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
+              style={[
+                styles.backBtn,
+                isDark && {
+                  backgroundColor: "rgba(16, 14, 13, 0.78)",
+                  borderColor: "rgba(255, 255, 255, 0.16)",
+                  borderTopColor: "rgba(255, 255, 255, 0.16)",
+                  borderLeftColor: "rgba(255, 255, 255, 0.16)",
+                  borderRightColor: "rgba(255, 255, 255, 0.16)",
+                  borderBottomColor: "rgba(255, 255, 255, 0.16)",
+                  borderWidth: 1,
+                },
+              ]}
               onPress={() => navigation.goBack()}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Text style={[styles.backIcon, { color: colors.textPrimary }]}>‹</Text>
+              <Text style={[styles.backIcon, { color: isDark ? "#FFFFFF" : "#1A1918" }]}>‹</Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.backBtnPlaceholder} />
           )}
           <View style={styles.headerTitleWrap}>
-            <Text style={styles.eyebrow}>NETWORK GATEWAY</Text>
+            <Text style={[styles.eyebrow, { color: isDark ? "#F26A21" : "#D94514" }]}>NETWORK GATEWAY</Text>
             <Text style={[styles.title, { color: colors.textPrimary }]} accessibilityRole="header" numberOfLines={1}>
               Server Configuration
             </Text>
@@ -87,15 +98,22 @@ const ServerConfigScreen = ({ navigation }: any) => {
         <GlassCard style={styles.configCard} strong>
           <Text style={[styles.label, { color: colors.textMuted }]}>BACKEND API BASE URL</Text>
           <TextInput
-            style={[styles.input, { color: colors.textPrimary, borderBottomColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(26,25,24,0.08)' }]}
+            style={[
+              styles.input,
+              {
+                backgroundColor: isDark ? "#F26A21" : "#FFFFFF",
+                color: isDark ? "#000000" : "#1A1918",
+                borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.12)",
+              },
+            ]}
             value={urlInput}
             onChangeText={setUrlInput}
             placeholder="https://bava-backend.onrender.com/api"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
             autoCapitalize="none"
             autoCorrect={false}
-            cursorColor={smartMessGlassTheme.colors.warmOrange}
-            selectionColor="rgba(232, 83, 30, 0.25)"
+            cursorColor={isDark ? "#000000" : smartMessGlassTheme.colors.warmOrange}
+            selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(232, 83, 30, 0.25)"}
             accessibilityLabel="Backend API Base URL input"
           />
 
@@ -228,11 +246,12 @@ const styles = StyleSheet.create({
   },
   input: {
     ...smartMessGlassTheme.input,
-    backgroundColor: 'transparent',
+    backgroundColor: '#FFFFFF',
     color: '#1A1918',
-    borderWidth: 0,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(26, 25, 24, 0.12)',
+    borderRadius: 16,
+    paddingHorizontal: 14,
     minHeight: 50,
     fontSize: 14,
     lineHeight: 18,

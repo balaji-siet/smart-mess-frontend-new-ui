@@ -280,7 +280,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                 >
                   <Text style={[styles.barVal, darkText]}>{count}</Text>
                   <View style={[styles.bar, { height }]} />
-                  <Text style={styles.barLabel}>{dateLabel}</Text>
+                  <Text style={[styles.barLabel, darkSubtext]}>{dateLabel}</Text>
                 </View>
               );
             })}
@@ -315,11 +315,11 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Text style={[styles.navArrowText, darkText]}>‹</Text>
+              <Text style={[styles.navArrowText, { color: isDark ? "#FF9E57" : "#D94514" }]}>‹</Text>
             </TouchableOpacity>
 
             <View style={styles.navTitleRow}>
-              <Text style={[styles.navTitleText, darkText]} numberOfLines={1}>SMART MESS</Text>
+              <Text style={[styles.navTitleText, darkHeading]} numberOfLines={1}>SMART MESS</Text>
             </View>
 
             <TouchableOpacity
@@ -329,7 +329,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
               accessibilityRole="button"
               accessibilityLabel="Refresh attendance reports"
             >
-              <Text style={[styles.navRefreshText, darkText]}>↻</Text>
+              <Text style={[styles.navRefreshText, { color: isDark ? "#FF9E57" : "#D94514" }]}>↻</Text>
             </TouchableOpacity>
           </View>
 
@@ -371,7 +371,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                 size="large"
                 color={smartMessGlassTheme.colors.warmOrange}
               />
-              <Text style={styles.loadingText}>Fetching attendance reports...</Text>
+              <Text style={[styles.loadingText, darkSubtext]}>Fetching attendance reports...</Text>
             </GlassCard>
           ) : (
             <>
@@ -391,11 +391,11 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                             { backgroundColor: smartMessGlassTheme.colors.warmOrange },
                           ]}
                         />
-                        <Text style={styles.metricLabel}>TOTAL STUDENTS</Text>
+                        <Text style={[styles.metricLabel, darkHeading]}>TOTAL STUDENTS</Text>
                       </View>
                       <View style={styles.metricValueRow}>
                         <Text style={[styles.metricNumber, darkText]}>{totalStudents}</Text>
-                        <Text style={styles.metricSubtitle}>registered members</Text>
+                        <Text style={[styles.metricSubtitle, darkSubtext]}>registered members</Text>
                       </View>
                     </View>
                     <View style={styles.metricIconBox} accessibilityElementsHidden>
@@ -435,7 +435,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                         >
                           {presentStudents}
                         </Text>
-                        <Text style={styles.metricSubtitle}>scanned at door</Text>
+                        <Text style={[styles.metricSubtitle, darkSubtext]}>scanned at door</Text>
                       </View>
                     </View>
                     <View style={styles.metricIconBox} accessibilityElementsHidden>
@@ -482,7 +482,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                         >
                           {absentStudents}
                         </Text>
-                        <Text style={styles.metricSubtitle}>unaccounted entries</Text>
+                        <Text style={[styles.metricSubtitle, darkSubtext]}>unaccounted entries</Text>
                       </View>
                     </View>
                     <View style={styles.metricIconBox} accessibilityElementsHidden>
@@ -511,45 +511,14 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                             { backgroundColor: smartMessGlassTheme.colors.warmOrange },
                           ]}
                         />
-                        <Text style={styles.metricLabel}>ATTENDANCE PERCENTAGE</Text>
+                        <Text style={[styles.metricLabel, darkHeading]}>ATTENDANCE PERCENTAGE</Text>
                       </View>
                       <View style={styles.metricValueRow}>
                         <Text style={[styles.metricNumber, darkText]}>{attendancePercentage}%</Text>
-                        <Text style={styles.metricSubtitle}>turn-out ratio</Text>
+                        <Text style={[styles.metricSubtitle, darkSubtext]}>turn-out ratio</Text>
                       </View>
                     </View>
                     <TurnoutRing percentage={attendancePercentage} />
-                  </GlassCard>
-
-                  {/* Card 5: 4 Meal Windows Breakdown */}
-                  <GlassCard strong style={styles.breakdownCard}>
-                    <View style={styles.breakdownHeader}>
-                      <Text style={[styles.breakdownTitle, darkHeading]}>Meal Window Breakdown</Text>
-                      <View style={[styles.windowsChip, darkGlassPill]}>
-                        <Text style={styles.windowsChipText}>4 Windows</Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.breakdownGrid}>
-                      {MEAL_WINDOWS.map((meal) => {
-                        const { count, pct } = getMealBreakdown(meal.key);
-                        return (
-                          <View
-                            key={meal.key}
-                            style={styles.breakdownTile}
-                            accessibilityLabel={`${meal.label}: ${count} of ${totalNum}, ${pct} percent`}
-                          >
-                            <Text style={styles.breakdownMealLabel}>{meal.label}</Text>
-                            <View style={styles.breakdownValueRow}>
-                              <Text style={[styles.breakdownCount, darkText]}>
-                                {count}/{totalNum}
-                              </Text>
-                              <Text style={styles.breakdownPct}>{pct}%</Text>
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
                   </GlassCard>
                 </View>
               ) : (
@@ -568,7 +537,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                         ? "Download Consolidated Report"
                         : "Share Attendance Report"}
                     </Text>
-                    <Text style={styles.exportSubtitle}>
+                    <Text style={[styles.exportSubtitle, darkSubtext]}>
                       {Platform.OS === "web"
                         ? "Generates CSV file including dates, names, roll numbers, and entry times."
                         : "Shares report text across installed apps with full attendance breakdown."}
@@ -576,7 +545,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
                   </View>
                 </View>
 
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+                <View style={styles.exportActionsRow}>
                   <LiquidDownloadPill
                     label={Platform.OS === "web" ? "Export CSV" : "Share Report"}
                     savedLabel="✓ Saved"
@@ -632,7 +601,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     paddingHorizontal: 18,
     paddingTop: 12,
-    gap: 14,
+    gap: 12,
   },
 
   // Top Nav Bar
@@ -646,16 +615,16 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: smartMessGlassTheme.colors.porcelainLower,
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.2,
-    borderColor: smartMessGlassTheme.colors.snellRimStart,
+    borderColor: "rgba(255, 255, 255, 0.85)",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: smartMessGlassTheme.colors.shadowWarm,
+    shadowColor: "#1A1918",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 10,
-    elevation: 3,
+    elevation: 2,
   },
   navArrowText: {
     color: "#1A1918",
@@ -688,8 +657,8 @@ const styles = StyleSheet.create({
 
   // Header Summary Card (Upper Porcelain)
   headerCard: {
-    padding: 20,
-    gap: 10,
+    padding: 16,
+    gap: 6,
   },
   headerTagRow: {
     flexDirection: "row",
@@ -782,7 +751,7 @@ const styles = StyleSheet.create({
 
   // Detached Metric Cards (Lower Porcelain)
   metricsStack: {
-    gap: 12,
+    gap: 10,
   },
   metricCard: {
     paddingHorizontal: 18,
@@ -1046,17 +1015,17 @@ const styles = StyleSheet.create({
 
   // Export Card
   exportCard: {
-    padding: 20,
-    gap: 14,
+    padding: 16,
+    gap: 10,
   },
   exportHeaderRow: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 12,
+    gap: 10,
   },
   exportHeaderText: {
     flex: 1,
-    gap: 4,
+    gap: 2,
   },
   exportTitle: {
     color: "#1A1918",
@@ -1068,9 +1037,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
+  exportActionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
   downloadPill: {
-    alignSelf: "stretch",
-    marginTop: 2,
+    flex: 1,
   },
 });
 

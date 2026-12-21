@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   LIQUID_SPRING,
   OpticalGlassSurface,
@@ -45,6 +46,7 @@ const SatelliteOrb: React.FC<SatelliteOrbProps> = ({
   bloom,
   onSelect,
 }) => {
+  const { isDark } = useTheme();
   const angle = -Math.PI + ((index + 1) / (total + 1)) * Math.PI;
   const radius = 72;
 
@@ -66,7 +68,7 @@ const SatelliteOrb: React.FC<SatelliteOrbProps> = ({
           accessibilityLabel={action.label}
           style={styles.satelliteBtn}
         >
-          <Text style={styles.satelliteGlyph}>{action.iconText}</Text>
+          <Text style={[styles.satelliteGlyph, isDark && { color: '#FFFFFF' }]}>{action.iconText}</Text>
         </Pressable>
       </OpticalGlassSurface>
     </Animated.View>

@@ -17,6 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   clampValue,
   CompletionOrangeAshes,
@@ -53,6 +54,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
   resetOnConfirm = false,
   style,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const [trackWidth, setTrackWidth] = useState(280);
   const [confirmed, setConfirmed] = useState(false);
@@ -156,6 +158,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
         <Text
           style={[
             styles.label,
+            isDark && { color: '#E7E5E4' },
             confirmed && styles.labelConfirmed,
           ]}
           pointerEvents="none"

@@ -23,9 +23,7 @@ import { GlassBottomNav } from '../components/GlassBottomNav';
 import { GlassCard } from '../components/GlassCard';
 import { GoldButton } from '../components/GoldButton';
 import {
-  LiquidReactionDock,
   LiquidSegmentedTabs,
-  LiquidStarRating,
 } from '../components/liquid';
 import { smartMessGlassTheme } from '../theme/smartMessGlassTheme';
 import { safeHaptics } from '../utils/haptics';
@@ -71,14 +69,14 @@ const FeedbackReviewCard = React.memo<FeedbackReviewCardProps>(
     const resolvedUrl = resolvePhotoUrl(item.photo_url, apiUrl);
     const mealBadgeColor =
       item.meal_type === 'breakfast'
-        ? '#D94514'
+        ? isDark ? '#FF9E57' : '#D94514'
         : item.meal_type === 'lunch'
-        ? '#15803D'
+        ? isDark ? '#4ADE80' : '#15803D'
         : item.meal_type === 'snacks'
-        ? '#C2410C'
+        ? isDark ? '#FF9E57' : '#C2410C'
         : item.meal_type === 'dinner'
-        ? '#0369A1'
-        : '#5C5855';
+        ? isDark ? '#38BDF8' : '#0369A1'
+        : isDark ? '#E7E5E4' : '#5C5855';
 
     const formattedDate = (() => {
       try {
@@ -154,7 +152,7 @@ const FeedbackReviewCard = React.memo<FeedbackReviewCardProps>(
                   },
                 ]}
               >
-                <Text style={[styles.rollText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>
+                <Text style={[styles.rollText, { color: isDark ? '#FF9E57' : '#D94514' }]}>
                   {item.roll_number}
                 </Text>
               </View>
@@ -322,10 +320,8 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
   const [error, setError] = useState<string | null>(null);
   const [photoErrorMap, setPhotoErrorMap] = useState<Record<string, boolean>>({});
   const [activeFilter, setActiveFilter] = useState<
-    'all' | 'pending' | 'in_progress' | 'resolved' | 'rejected' | 'photos'
+    'all' | 'pending' | 'resolved'
   >('all');
-  const [minStarFilter, setMinStarFilter] = useState<number>(0);
-  const [supervisorTriageSentiment, setSupervisorTriageSentiment] = useState<string | null>(null);
 
   // Photo viewer modal state
   const [selectedPhoto, setSelectedPhoto] = useState<{
@@ -416,15 +412,11 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
   const filteredList = useMemo(
     () =>
       feedbackList.filter((item) => {
-        if (minStarFilter > 0 && item.rating < minStarFilter) return false;
         if (activeFilter === 'pending') return item.status === 'PENDING';
-        if (activeFilter === 'in_progress') return item.status === 'IN_PROGRESS';
         if (activeFilter === 'resolved') return item.status === 'RESOLVED';
-        if (activeFilter === 'rejected') return item.status === 'REJECTED';
-        if (activeFilter === 'photos') return Boolean(item.photo_url) && !photoErrorMap[item.id];
         return true;
       }),
-    [feedbackList, minStarFilter, activeFilter, photoErrorMap]
+    [feedbackList, activeFilter]
   );
 
   const keyExtractor = useCallback((item: any) => String(item.id), []);
@@ -625,24 +617,36 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
         {/* Top Navigation Bar */}
         <View style={styles.navBar}>
           <TouchableOpacity
-            style={[styles.navCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
+            style={[
+              styles.navCircleBtn,
+              {
+                backgroundColor: isDark ? 'rgba(16, 14, 13, 0.78)' : 'rgba(255, 255, 255, 0.72)',
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.85)',
+              },
+            ]}
             onPress={() => navigation?.goBack?.()}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Text style={[styles.navArrowText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>‹</Text>
+            <Text style={[styles.navArrowText, { color: isDark ? '#FF9E57' : '#D94514' }]}>‹</Text>
           </TouchableOpacity>
 
           <View style={styles.navTitleWrap}>
             <View style={styles.titleRow}>
-              <Text style={[styles.navTitleText, { color: colors.textPrimary }]}>Complaint Management</Text>
+              <Text style={[styles.navTitleText, { color: isDark ? '#FF9E57' : '#D94514' }]}>Complaint Management</Text>
             </View>
-            <Text style={[styles.navTitleSub, { color: colors.textMuted }]}>Supervisor Audit & Resolution</Text>
+            <Text style={[styles.navTitleSub, { color: isDark ? '#FF9E57' : '#E8531E' }]}>Supervisor Audit & Resolution</Text>
           </View>
 
           <TouchableOpacity
-            style={[styles.navCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
+            style={[
+              styles.navCircleBtn,
+              {
+                backgroundColor: isDark ? 'rgba(16, 14, 13, 0.78)' : 'rgba(255, 255, 255, 0.72)',
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.85)',
+              },
+            ]}
             onPress={() => {
               safeHaptics.impactLight();
               fetchFeedback();
@@ -654,7 +658,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             {loading ? (
               <ActivityIndicator size="small" color={smartMessGlassTheme.colors.warmOrange} />
             ) : (
-              <Text style={[styles.navDotsText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>↻</Text>
+              <Text style={[styles.navDotsText, { color: isDark ? '#FF9E57' : '#D94514' }]}>↻</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -668,16 +672,12 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
 
           <View style={styles.countsGrid}>
             <View style={[styles.countCard, { backgroundColor: 'transparent', borderWidth: 0 }]}>
-              <Text style={[styles.countNum, { color: isDark ? '#FFFFFF' : '#D94514' }]}>{counts.TOTAL}</Text>
+              <Text style={[styles.countNum, { color: isDark ? '#FF9E57' : '#D94514' }]}>{counts.TOTAL}</Text>
               <Text style={[styles.countLbl, { color: colors.textMuted }]}>Total</Text>
             </View>
             <View style={[styles.countCard, { backgroundColor: 'transparent', borderWidth: 0 }]}>
-              <Text style={[styles.countNum, { color: '#D94514' }]}>{counts.PENDING}</Text>
+              <Text style={[styles.countNum, { color: isDark ? '#FF9E57' : '#D94514' }]}>{counts.PENDING}</Text>
               <Text style={[styles.countLbl, { color: colors.textMuted }]}>Pending</Text>
-            </View>
-            <View style={[styles.countCard, { backgroundColor: 'transparent', borderWidth: 0 }]}>
-              <Text style={[styles.countNum, { color: '#0369A1' }]}>{counts.IN_PROGRESS}</Text>
-              <Text style={[styles.countLbl, { color: colors.textMuted }]}>Active</Text>
             </View>
             <View style={[styles.countCard, { backgroundColor: 'transparent', borderWidth: 0 }]}>
               <Text style={[styles.countNum, { color: '#15803D' }]}>{counts.RESOLVED}</Text>
@@ -689,14 +689,14 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           </View>
 
-          <View style={styles.subStatsRow}>
+          <View style={[styles.subStatsRow, { borderTopColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(26, 25, 24, 0.08)' }]}>
             <Text style={[styles.subStatText, { color: colors.textMuted }]}>
-              ⭐ <Text style={{ color: '#D94514', fontWeight: '800' }}>{averageRating}</Text> Avg
+              ⭐ <Text style={{ color: isDark ? '#FF9E57' : '#D94514', fontWeight: '800' }}>{averageRating}</Text> Avg
               Rating
             </Text>
-            <Text style={styles.subStatDivider}>•</Text>
+            <Text style={[styles.subStatDivider, { color: isDark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(26, 25, 24, 0.25)' }]}>•</Text>
             <Text style={[styles.subStatText, { color: colors.textMuted }]}>
-              📷 <Text style={{ color: isDark ? '#FFFFFF' : '#D94514', fontWeight: '800' }}>{photoCount}</Text> Photos
+              📷 <Text style={{ color: isDark ? '#FF9E57' : '#D94514', fontWeight: '800' }}>{photoCount}</Text> Photos
             </Text>
           </View>
         </GlassCard>
@@ -706,90 +706,22 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
           tabs={[
             { key: 'all', label: `All (${counts.TOTAL})` },
             { key: 'pending', label: `Pending (${counts.PENDING})` },
-            { key: 'in_progress', label: `Active (${counts.IN_PROGRESS})` },
             { key: 'resolved', label: `Done (${counts.RESOLVED})` },
           ]}
-          activeKey={
-            activeFilter === 'rejected' || activeFilter === 'photos' ? '' : activeFilter
-          }
+          activeKey={activeFilter}
           onChange={(key) => {
             safeHaptics.selection();
             setActiveFilter(key as typeof activeFilter);
           }}
           accessibilityLabel="Filter complaints by primary status"
-          style={{ marginBottom: 10 }}
+          style={{ marginBottom: 14 }}
         />
-
-        {/* Secondary Filter Chips (Rejected & Photos) */}
-        <View style={styles.secondaryFilterRow}>
-          {(
-            [
-              { key: 'rejected', label: `Rejected (${counts.REJECTED})` },
-              { key: 'photos', label: `📷 Photos (${photoCount})` },
-            ] as const
-          ).map((tab) => {
-            const isActive = activeFilter === tab.key;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                style={[
-                  styles.filterChip,
-                  !isActive && { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder },
-                  isActive && styles.filterChipActive,
-                ]}
-                onPress={() => {
-                  safeHaptics.selection();
-                  setActiveFilter(tab.key);
-                }}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel={`Filter by ${tab.label}`}
-                accessibilityState={{ selected: isActive }}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    { color: isDark ? '#FFFFFF' : '#D94514' },
-                    isActive && styles.filterChipTextActive,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tab.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {/* Supervisor Star Filter & Quick Sentiment Triage */}
-        <GlassCard style={{ marginBottom: 12, padding: 12, gap: 10 }}>
-          <View style={{ gap: 8 }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: "#6A6663" }}>
-              {minStarFilter > 0 ? `MIN RATING: ${minStarFilter}★+` : 'FILTER BY RATING'}
-            </Text>
-            <LiquidStarRating
-              value={minStarFilter}
-              onChange={(rating) => {
-                setMinStarFilter((prev) => (prev === rating ? 0 : rating));
-                safeHaptics.selection();
-              }}
-              accessibilityLabel="Filter feedback by minimum star rating"
-            />
-          </View>
-          <LiquidReactionDock
-            selectedId={supervisorTriageSentiment}
-            onSelect={(id) => {
-              setSupervisorTriageSentiment((prev) => (prev === id ? null : id));
-              safeHaptics.selection();
-            }}
-          />
-        </GlassCard>
 
         {/* List Content */}
         {loading && feedbackList.length === 0 ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={smartMessGlassTheme.colors.warmOrange} />
-            <Text style={styles.loadingText}>Fetching student complaints...</Text>
+            <Text style={[styles.loadingText, { color: colors.textMuted }]}>Fetching student complaints...</Text>
           </View>
         ) : error && feedbackList.length === 0 ? (
           <GlassCard style={styles.errorContainer}>
@@ -810,9 +742,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.emptyEmoji}>📝</Text>
             <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No Complaints In This Category</Text>
             <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-              {activeFilter === 'photos'
-                ? 'No student feedback with photo evidence found yet.'
-                : 'No student feedback found matching the selected filter.'}
+              No student feedback found matching the selected filter.
             </Text>
           </GlassCard>
           ) : null
@@ -846,7 +776,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Close photo preview"
               >
-                <Text style={[styles.modalCloseText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>✕</Text>
+                <Text style={[styles.modalCloseText, { color: isDark ? '#FF9E57' : '#D94514' }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
@@ -902,7 +832,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Close status update modal"
               >
-                <Text style={[styles.modalCloseText, { color: isDark ? '#FFFFFF' : '#D94514' }]}>✕</Text>
+                <Text style={[styles.modalCloseText, { color: isDark ? '#FF9E57' : '#D94514' }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
@@ -938,6 +868,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
                     <Text
                       style={[
                         styles.statusChoiceBtnText,
+                        { color: isDark ? '#FFFFFF' : '#5C5855' },
                         isSelected && { color: cfg.color, fontWeight: '800' },
                       ]}
                     >
@@ -958,7 +889,17 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             </Text>
 
             <TextInput
-              style={[styles.remarkInput, { backgroundColor: 'transparent', borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(26, 25, 24, 0.08)', color: colors.textPrimary }]}
+              style={[
+                styles.remarkInput,
+                {
+                  backgroundColor: isDark ? '#F26A21' : 'transparent',
+                  borderWidth: isDark ? 1 : 0,
+                  borderColor: isDark ? 'rgba(242, 106, 33, 0.9)' : 'transparent',
+                  borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth,
+                  borderBottomColor: isDark ? 'rgba(242, 106, 33, 0.9)' : 'rgba(26, 25, 24, 0.08)',
+                  color: isDark ? '#000000' : colors.textPrimary,
+                },
+              ]}
               multiline
               numberOfLines={4}
               maxLength={500}
@@ -969,7 +910,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
                   ? 'State why this complaint is not actionable or duplicate...'
                   : 'Note on initial inspection or student consultation...'
               }
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={isDark ? 'rgba(0, 0, 0, 0.65)' : colors.textMuted}
               value={actionModal.remark}
               onChangeText={(text) =>
                 setActionModal((prev) => ({ ...prev, remark: text, error: null }))
@@ -979,7 +920,7 @@ export const FeedbackReviewScreen: React.FC<Props> = ({ navigation }) => {
             />
 
             <View style={styles.charCountRow}>
-              <Text style={styles.charCountText}>{actionModal.remark.length}/500</Text>
+              <Text style={[styles.charCountText, { color: isDark ? '#E7E5E4' : '#5C5855' }]}>{actionModal.remark.length}/500</Text>
             </View>
 
             {/* Error Message if Validation or API Fails */}

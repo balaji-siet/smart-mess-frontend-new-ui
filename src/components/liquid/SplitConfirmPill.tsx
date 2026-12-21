@@ -99,7 +99,7 @@ export const SplitConfirmPill: React.FC<SplitConfirmPillProps> = ({
                 style={styles.splitBtn}
               >
                 <Text
-                  style={[styles.cancelText, { color: isDark ? '#FFFFFF' : '#D94514' }]}
+                  style={[styles.cancelText, { color: isDark ? '#FF9E57' : '#D94514' }]}
                   numberOfLines={1}
                   ellipsizeMode="tail"
                 >

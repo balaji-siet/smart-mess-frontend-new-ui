@@ -18,7 +18,7 @@ import { GlassBackground } from "../components/GlassBackground";
 import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GlassCard } from "../components/GlassCard";
 import { GoldButton } from "../components/GoldButton";
-import { LiquidSearchBar, LiquidSegmentedTabs, LiquidCopyPill } from "../components/liquid";
+import { LiquidSearchBar, LiquidCopyPill } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import { parseMealCount } from "../utils/countUtils";
 
@@ -44,9 +44,10 @@ interface StudentItem {
 interface StudentRowCardProps {
   student: StudentItem;
   colors: ReturnType<typeof useTheme>["colors"];
+  isDark: boolean;
 }
 
-const StudentRowCard = React.memo<StudentRowCardProps>(({ student: std, colors }) => {
+const StudentRowCard = React.memo<StudentRowCardProps>(({ student: std, colors, isDark }) => {
   const initial = (std.name || std.roll_number || "S")[0].toUpperCase();
   const isActive = (std.status || "active").toLowerCase() === "active";
   const pointsCount = parseMealCount(std.points, 0) ?? 0;
@@ -79,44 +80,6 @@ const StudentRowCard = React.memo<StudentRowCardProps>(({ student: std, colors }
               />
             </View>
           ) : null}
-          <View style={{ marginTop: 6, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-            <Text style={{ fontSize: 12, fontWeight: "600", color: colors.textMuted }}>
-              NFC UID: {std.nfc_card_id ? std.nfc_card_id : "Unassigned"}
-            </Text>
-            {std.nfc_card_id ? (
-              <LiquidCopyPill
-                valueToCopy={std.nfc_card_id}
-                label="Copy NFC"
-                copiedLabel="✓ Copied"
-              />
-            ) : null}
-          </View>
-        </View>
-
-        <View
-          style={[
-            styles.statusPill,
-            !isActive && styles.statusPillInactive,
-          ]}
-        >
-          <View
-            style={[
-              styles.statusDot,
-              {
-                backgroundColor: isActive
-                  ? "#15803D"
-                  : smartMessGlassTheme.colors.warmOrange,
-              },
-            ]}
-          />
-          <Text
-            style={[
-              styles.statusPillText,
-              !isActive && styles.statusPillTextInactive,
-            ]}
-          >
-            {isActive ? "ACTIVE" : "INACTIVE"}
-          </Text>
         </View>
       </View>
 
@@ -141,7 +104,7 @@ const StudentRowCard = React.memo<StudentRowCardProps>(({ student: std, colors }
         </View>
 
         <View style={[styles.metaTile, styles.pointsTile]}>
-          <Text style={styles.pointsLabel}>POINTS</Text>
+          <Text style={[styles.pointsLabel, isDark ? { color: "#FF9E57" } : undefined]}>POINTS</Text>
           <Text style={[styles.pointsValue, { color: colors.textPrimary }]} numberOfLines={1}>
             🏆 {pointsCount} XP
           </Text>
@@ -159,7 +122,15 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
   const { isDark, colors } = useTheme();
   const darkGlassPill = isDark
-    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    ? {
+        backgroundColor: "rgba(16, 14, 13, 0.78)",
+        borderColor: "rgba(255, 255, 255, 0.16)",
+        borderTopColor: "rgba(255, 255, 255, 0.16)",
+        borderLeftColor: "rgba(255, 255, 255, 0.16)",
+        borderRightColor: "rgba(255, 255, 255, 0.16)",
+        borderBottomColor: "rgba(255, 255, 255, 0.16)",
+        borderWidth: 1,
+      }
     : undefined;
   const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
   const darkText = isDark ? { color: "#FFFFFF" } : undefined;
@@ -244,10 +215,10 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
   const renderStudentItem = useCallback(
     ({ item }: { item: StudentItem }) => (
       <View style={styles.studentItemWrap}>
-        <StudentRowCard student={item} colors={colors} />
+        <StudentRowCard student={item} colors={colors} isDark={isDark} />
       </View>
     ),
-    [colors]
+    [colors, isDark]
   );
 
   const listData =
@@ -284,14 +255,10 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
           }
           ListHeaderComponent={
             <>
-          {/* Frameless Top Header (Glowing Orange Dot + SUPERVISOR DIRECTORY + Student Directory + 48x48 Buttons) */}
+          {/* Frameless Top Header */}
           <View style={styles.navBar}>
             <View style={styles.navLeftWrap}>
-              <View style={styles.titleRow}>
-                <View style={styles.navAccentDot} />
-                <Text style={styles.navEyebrowText}>SUPERVISOR DIRECTORY</Text>
-              </View>
-              <Text style={[styles.navMainTitle, darkText]} accessibilityRole="header">
+              <Text style={[styles.navMainTitle, { color: isDark ? "#FF9E57" : "#D94514" }]} accessibilityRole="header">
                 Student Directory
               </Text>
             </View>
@@ -304,7 +271,7 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
               >
-                <Text style={[styles.navArrowText, darkText]}>‹</Text>
+                <Text style={[styles.navArrowText, { color: isDark ? "#FF9E57" : "#D94514" }]}>‹</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -314,7 +281,7 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Refresh student directory"
               >
-                <Text style={[styles.navRefreshText, darkText]}>↻</Text>
+                <Text style={[styles.navRefreshText, { color: isDark ? "#FF9E57" : "#D94514" }]}>↻</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -324,22 +291,15 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.rosterSummaryRow}>
               <View style={styles.rosterTitleWrap}>
                 <Text style={[styles.headerTitle, darkHeading]}>Student Directory & Roster</Text>
-                <Text style={styles.countLabel}>Total Registered Active</Text>
+                <Text style={[styles.countLabel, darkSubtext]}>Total Registered Active</Text>
               </View>
               <View
                 style={styles.countBadge}
                 accessibilityLabel={`Total registered students: ${students.length}`}
               >
-                <Text style={styles.countBadgeText}>{students.length}</Text>
+                <Text style={[styles.countBadgeText, darkHeading]}>{students.length}</Text>
               </View>
             </View>
-
-            <LiquidSegmentedTabs
-              tabs={HOSTEL_TABS}
-              activeKey={hostelFilter}
-              onChange={(key) => setHostelFilter(key as "all" | "A-Block" | "B-Block")}
-              accessibilityLabel="Filter by hostel block"
-            />
           </GlassCard>
 
           {/* 2. SDF LiquidSearchBar with rising match count badge */}
@@ -368,7 +328,7 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
                 size="large"
                 color={smartMessGlassTheme.colors.warmOrange}
               />
-              <Text style={styles.loadingText}>Loading student directory...</Text>
+              <Text style={[styles.loadingText, darkSubtext]}>Loading student directory...</Text>
             </GlassCard>
           ) : null}
             </>
@@ -377,7 +337,7 @@ export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
             !(error && students.length === 0) && !loading ? (
             <GlassCard strong style={styles.stateCard}>
               <Text style={[styles.emptyTitle, darkSubtext]}>No Matching Students</Text>
-              <Text style={styles.emptyText}>
+              <Text style={[styles.emptyText, darkSubtext]}>
                 {query || hostelFilter !== "all"
                   ? "Try another name, roll number, or hostel block."
                   : "No student records are currently registered."}
@@ -469,16 +429,19 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: smartMessGlassTheme.colors.porcelainLower,
-    borderWidth: 1.2,
-    borderColor: smartMessGlassTheme.colors.snellRimStart,
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1.5,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
     justifyContent: "center",
     alignItems: "center",
     shadowColor: smartMessGlassTheme.colors.shadowWarm,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 10,
-    elevation: 3,
+    elevation: 2,
   },
   navArrowText: {
     color: "#1A1918",

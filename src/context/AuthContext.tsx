@@ -198,71 +198,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Load token and user atomically from environment-specific namespace on startup
+  // Always require explicit Sign In on cold start / app launch; never auto-restore active session.
+  // Saved quick-login credentials in secureCredentialStorage remain untouched for LoginScreen.
   useEffect(() => {
-    const loadStoredAuth = async () => {
+    const resetSessionOnLaunch = async () => {
       try {
         delete axios.defaults.headers.common['Authorization'];
-        const keys = getSessionStorageKeys();
-        const storedSession = await AsyncStorage.getItem(keys.SESSION);
-        if (storedSession) {
-          const parsed = JSON.parse(storedSession);
-          if (parsed && parsed.token && parsed.user) {
-            const normalizedRole = resolveValidRole(parsed.user.role, parseJwtPayload(parsed.token)?.role);
-            if (!normalizedRole) {
-              await AsyncStorage.multiRemove([keys.SESSION, keys.TOKEN, keys.USER]);
-              delete axios.defaults.headers.common['Authorization'];
-              setCachedAuthToken(null);
-              setError('Saved session role is invalid. Please sign in again.');
-              return;
-            }
-            const userWithRole: User = {
-              ...parsed.user,
-              role: normalizedRole
-            };
-            setToken(parsed.token);
-            setUser(userWithRole);
-            setCachedAuthToken(parsed.token);
-            delete axios.defaults.headers.common['Authorization'];
-            AsyncStorage.multiRemove([keys.TOKEN, keys.USER]).catch(() => {});
-            return;
-          }
-        }
-
-        // Secondary check within the same environment-specific namespace (for legacy unmigrated storage)
-        const storedToken = await AsyncStorage.getItem(keys.TOKEN);
-        const storedUser = await AsyncStorage.getItem(keys.USER);
-        
-        if (storedToken && storedUser) {
-          const parsedUser = JSON.parse(storedUser);
-          const normalizedRole = resolveValidRole(parsedUser.role, parseJwtPayload(storedToken)?.role);
-          if (!normalizedRole) {
-            await AsyncStorage.multiRemove([keys.SESSION, keys.TOKEN, keys.USER]);
-            delete axios.defaults.headers.common['Authorization'];
-            setCachedAuthToken(null);
-            setError('Saved session role is invalid. Please sign in again.');
-            return;
-          }
-          const userWithRole: User = {
-            ...parsedUser,
-            role: normalizedRole
-          };
-          setToken(storedToken);
-          setUser(userWithRole);
-          setCachedAuthToken(storedToken);
-          delete axios.defaults.headers.common['Authorization'];
-          // Consolidate into single authoritative session
-          await AsyncStorage.setItem(keys.SESSION, JSON.stringify({ token: storedToken, user: userWithRole }));
-          await AsyncStorage.multiRemove([keys.TOKEN, keys.USER]).catch(() => {});
-        }
+        setToken(null);
+        setUser(null);
+        setCachedAuthToken(null);
       } catch (err) {
-        console.error('Error loading auth from storage:', err);
+        console.error('Error initializing auth state on launch:', err);
       } finally {
         setIsLoading(false);
       }
     };
-    
-    loadStoredAuth();
+
+    resetSessionOnLaunch();
   }, []);
 
   const login = async (rollNumber: string, password: string, role?: string) => {

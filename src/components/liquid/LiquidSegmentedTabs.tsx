@@ -38,6 +38,7 @@ export interface LiquidSegmentedTabsProps {
   onChange: (key: string) => void;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  hideBorder?: boolean;
 }
 
 const TRACK_PADDING = 4;
@@ -54,6 +55,7 @@ export const LiquidSegmentedTabs: React.FC<LiquidSegmentedTabsProps> = ({
   onChange,
   style,
   accessibilityLabel = 'Segmented tabs',
+  hideBorder = false,
 }) => {
   const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
@@ -69,7 +71,8 @@ export const LiquidSegmentedTabs: React.FC<LiquidSegmentedTabsProps> = ({
   const prevX = useSharedValue(0);
 
   const tabCount = Math.max(tabs.length, 1);
-  const innerWidth = Math.max(0, measuredWidth - TRACK_PADDING * 2 - BORDER_WIDTH * 2);
+  const effectiveBorderWidth = hideBorder ? 0 : BORDER_WIDTH;
+  const innerWidth = Math.max(0, measuredWidth - TRACK_PADDING * 2 - effectiveBorderWidth * 2);
   const segmentWidth = innerWidth / tabCount;
   const maxTranslateX = Math.max(0, innerWidth - segmentWidth);
 
@@ -131,68 +134,73 @@ export const LiquidSegmentedTabs: React.FC<LiquidSegmentedTabsProps> = ({
     };
   });
 
+  const trackContent = (
+    <View
+      style={styles.track}
+      accessibilityRole="tablist"
+      accessibilityLabel={accessibilityLabel}
+    >
+      {segmentWidth > 0 && (
+        <Animated.View style={[styles.capsule, capsuleStyle]} pointerEvents="none">
+          <LinearGradient
+            colors={['#D94514', '#E8531E', '#F26A21']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      )}
+
+      {tabs.map((tab) => {
+        const isSelected = tab.key === activeKey;
+        return (
+          <Pressable
+            key={tab.key}
+            unstable_pressDelay={0}
+            accessibilityRole="tab"
+            accessibilityLabel={tab.accessibilityLabel ?? tab.label}
+            accessibilityState={{ selected: isSelected }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
+            onPress={() => {
+              if (tab.key !== activeKey) {
+                safeHaptics.selection();
+                setAshTrigger((c) => c + 1);
+                onChange(tab.key);
+              }
+            }}
+            style={styles.tabButton}
+          >
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              style={[
+                styles.tabText,
+                isSelected
+                  ? styles.tabTextActive
+                  : { color: isDark ? '#E7E5E4' : '#57534E' },
+              ]}
+            >
+              {tab.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
   return (
     <View style={[styles.outerShadow, style]} onLayout={handleLayout}>
       <CompletionOrangeAshes trigger={ashTrigger} />
       <Animated.View style={[styles.bulgeWrap, outerTrackBulgeStyle]}>
-        <OpticalGlassSurface
-          borderRadius={999}
-          style={styles.wrapper}
-        >
-        <View
-          style={styles.track}
-          accessibilityRole="tablist"
-          accessibilityLabel={accessibilityLabel}
-        >
-          {segmentWidth > 0 && (
-            <Animated.View style={[styles.capsule, capsuleStyle]} pointerEvents="none">
-              <LinearGradient
-                colors={['#D94514', '#E8531E', '#F26A21']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-            </Animated.View>
-          )}
-
-          {tabs.map((tab) => {
-            const isSelected = tab.key === activeKey;
-            return (
-              <Pressable
-                key={tab.key}
-                unstable_pressDelay={0}
-                accessibilityRole="tab"
-                accessibilityLabel={tab.accessibilityLabel ?? tab.label}
-                accessibilityState={{ selected: isSelected }}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
-                onPress={() => {
-                  if (tab.key !== activeKey) {
-                    safeHaptics.selection();
-                    setAshTrigger((c) => c + 1);
-                    onChange(tab.key);
-                  }
-                }}
-                style={styles.tabButton}
-              >
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.85}
-                  style={[
-                    styles.tabText,
-                    isSelected
-                      ? styles.tabTextActive
-                      : { color: isDark ? '#D6D3D1' : '#57534E' },
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        </OpticalGlassSurface>
+        {hideBorder ? (
+          <View style={styles.borderlessWrapper}>{trackContent}</View>
+        ) : (
+          <OpticalGlassSurface borderRadius={999} style={styles.wrapper}>
+            {trackContent}
+          </OpticalGlassSurface>
+        )}
       </Animated.View>
     </View>
   );
@@ -214,6 +222,14 @@ const styles = StyleSheet.create({
     minHeight: 54,
     borderRadius: 999,
     overflow: 'hidden',
+  },
+  borderlessWrapper: {
+    width: '100%',
+    minHeight: 54,
+    borderRadius: 999,
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   track: {
     flexDirection: 'row',

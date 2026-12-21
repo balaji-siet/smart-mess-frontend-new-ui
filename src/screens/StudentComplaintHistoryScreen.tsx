@@ -17,12 +17,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GlassBackground } from '../components/GlassBackground';
 import { GlassCard } from '../components/GlassCard';
 import { GlassBottomNav } from '../components/GlassBottomNav';
-import {
-  HoldToDeletePill,
-  LiquidSegmentedTabs,
-  MagneticSavePill,
-  VoiceNoteChamber,
-} from '../components/liquid';
+import { LiquidSegmentedTabs } from '../components/liquid';
 import { smartMessGlassTheme } from '../theme/smartMessGlassTheme';
 import { safeHaptics } from '../utils/haptics';
 import {
@@ -49,7 +44,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
   const [error, setError] = useState<string | null>(null);
   const [photoErrorMap, setPhotoErrorMap] = useState<Record<string, boolean>>({});
   const [activeFilter, setActiveFilter] = useState<
-    'all' | 'pending' | 'in_progress' | 'resolved' | 'rejected'
+    'all' | 'pending' | 'resolved'
   >('all');
 
   const [selectedPhoto, setSelectedPhoto] = useState<{
@@ -61,10 +56,6 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
   } | null>(null);
 
   const reqIdRef = useRef<number>(0);
-  const [voiceRecording, setVoiceRecording] = useState(false);
-  const [voiceDurationSec, setVoiceDurationSec] = useState(0);
-  const [hasVoiceDraft, setHasVoiceDraft] = useState(false);
-  const [voiceDraftSaved, setVoiceDraftSaved] = useState(false);
 
   const fetchMyFeedback = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -99,28 +90,6 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
   };
 
   useEffect(() => {
-    if (!voiceRecording) return;
-    const timer = setInterval(() => {
-      setVoiceDurationSec((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [voiceRecording]);
-
-  const handleToggleVoiceRecord = () => {
-    if (voiceRecording) {
-      setVoiceRecording(false);
-      setHasVoiceDraft(true);
-      safeHaptics.notificationSuccess();
-    } else {
-      setVoiceDurationSec(0);
-      setHasVoiceDraft(false);
-      setVoiceDraftSaved(false);
-      setVoiceRecording(true);
-      safeHaptics.selection();
-    }
-  };
-
-  useEffect(() => {
     fetchMyFeedback();
   }, [apiUrl, token]);
 
@@ -133,16 +102,12 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
   const counts = {
     TOTAL: feedbackList.length,
     PENDING: feedbackList.filter((f) => f.status === 'PENDING').length,
-    IN_PROGRESS: feedbackList.filter((f) => f.status === 'IN_PROGRESS').length,
     RESOLVED: feedbackList.filter((f) => f.status === 'RESOLVED').length,
-    REJECTED: feedbackList.filter((f) => f.status === 'REJECTED').length,
   };
 
   const filteredList = feedbackList.filter((item) => {
     if (activeFilter === 'pending') return item.status === 'PENDING';
-    if (activeFilter === 'in_progress') return item.status === 'IN_PROGRESS';
     if (activeFilter === 'resolved') return item.status === 'RESOLVED';
-    if (activeFilter === 'rejected') return item.status === 'REJECTED';
     return true;
   });
 
@@ -214,7 +179,17 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
         {/* Navigation Header */}
         <View style={styles.navBar}>
           <TouchableOpacity
-            style={[styles.navCircleBtn, isDark && { backgroundColor: 'rgba(16, 14, 13, 0.72)', borderColor: 'rgba(255, 255, 255, 0.14)' }]}
+            style={[
+              styles.navCircleBtn,
+              isDark && {
+                backgroundColor: 'rgba(16, 14, 13, 0.72)',
+                borderColor: 'rgba(255, 255, 255, 0.14)',
+                borderTopColor: 'rgba(255, 255, 255, 0.14)',
+                borderLeftColor: 'rgba(255, 255, 255, 0.14)',
+                borderRightColor: 'rgba(255, 255, 255, 0.14)',
+                borderBottomColor: 'rgba(255, 255, 255, 0.14)',
+              },
+            ]}
             onPress={() => navigation?.goBack?.()}
             activeOpacity={0.7}
             accessibilityRole="button"
@@ -231,7 +206,17 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
           </View>
 
           <TouchableOpacity
-            style={[styles.navCircleBtn, isDark && { backgroundColor: 'rgba(16, 14, 13, 0.72)', borderColor: 'rgba(255, 255, 255, 0.14)' }]}
+            style={[
+              styles.navCircleBtn,
+              isDark && {
+                backgroundColor: 'rgba(16, 14, 13, 0.72)',
+                borderColor: 'rgba(255, 255, 255, 0.14)',
+                borderTopColor: 'rgba(255, 255, 255, 0.14)',
+                borderLeftColor: 'rgba(255, 255, 255, 0.14)',
+                borderRightColor: 'rgba(255, 255, 255, 0.14)',
+                borderBottomColor: 'rgba(255, 255, 255, 0.14)',
+              },
+            ]}
             onPress={() => {
               safeHaptics.impactLight();
               fetchMyFeedback();
@@ -264,11 +249,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
             </View>
             <View style={[styles.countCard, { borderColor: 'rgba(180, 83, 9, 0.28)' }]}>
               <Text style={[styles.countNum, { color: '#B45309' }]}>{counts.PENDING}</Text>
-              <Text style={styles.countLbl}>Pending</Text>
-            </View>
-            <View style={[styles.countCard, { borderColor: 'rgba(3, 105, 161, 0.28)' }]}>
-              <Text style={[styles.countNum, { color: '#0369A1' }]}>{counts.IN_PROGRESS}</Text>
-              <Text style={styles.countLbl}>In Progress</Text>
+              <Text style={[styles.countLbl]}>Pending</Text>
             </View>
             <View style={[styles.countCard, { borderColor: 'rgba(21, 128, 61, 0.28)' }]}>
               <Text style={[styles.countNum, { color: '#22C55E' }]}>{counts.RESOLVED}</Text>
@@ -282,53 +263,15 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
           tabs={[
             { key: 'all', label: 'All' },
             { key: 'pending', label: 'Pending' },
-            { key: 'in_progress', label: 'Active' },
             { key: 'resolved', label: 'Resolved' },
-            { key: 'rejected', label: 'Closed' },
           ]}
           activeKey={activeFilter}
           onChange={(key) =>
-            setActiveFilter(key as 'all' | 'pending' | 'in_progress' | 'resolved' | 'rejected')
+            setActiveFilter(key as 'all' | 'pending' | 'resolved')
           }
           style={styles.filterScrollWrapper}
           accessibilityLabel="Filter complaints by status"
         />
-
-        {/* Voice Grievance Note Composer (VoiceNoteChamber + HoldToDeletePill) */}
-        <GlassCard style={{ marginBottom: 14, padding: 14, gap: 10 }}>
-          <VoiceNoteChamber
-            recording={voiceRecording}
-            durationSec={voiceDurationSec}
-            audioLevel={voiceRecording ? 0.72 : 0.2}
-            onToggleRecord={handleToggleVoiceRecord}
-            label="Voice Grievance Note"
-          />
-          {hasVoiceDraft && !voiceRecording && (
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-              <MagneticSavePill
-                saved={voiceDraftSaved}
-                onToggle={(next) => {
-                  setVoiceDraftSaved(next);
-                  safeHaptics.selection();
-                }}
-                label="Save Draft"
-                savedLabel="Draft Saved"
-                collectionLabel="Voice Grievance"
-              />
-              <HoldToDeletePill
-                label="Hold to Discard Draft"
-                holdingLabel="Keep Holding…"
-                confirmedLabel="Draft Discarded"
-                onDeleteConfirm={() => {
-                  setHasVoiceDraft(false);
-                  setVoiceDraftSaved(false);
-                  setVoiceDurationSec(0);
-                  safeHaptics.notificationWarning();
-                }}
-              />
-            </View>
-          )}
-        </GlassCard>
 
         {/* List Content */}
         {loading && feedbackList.length === 0 ? (
@@ -565,10 +508,10 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>
+                <Text style={[styles.modalTitle, { color: '#FFFFFF' }]}>
                   {selectedPhoto?.mealType?.toUpperCase()} Feedback Photo
                 </Text>
-                <Text style={styles.modalSubtitle}>{selectedPhoto?.createdAt}</Text>
+                <Text style={[styles.modalSubtitle, { color: '#E7E5E4' }]}>{selectedPhoto?.createdAt}</Text>
               </View>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
@@ -577,7 +520,7 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
                 accessibilityRole="button"
                 accessibilityLabel="Close photo preview"
               >
-                <Text style={styles.modalCloseText}>✕</Text>
+                <Text style={[styles.modalCloseText, { color: '#FFFFFF' }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
@@ -591,11 +534,11 @@ export const StudentComplaintHistoryScreen: React.FC<Props> = ({ navigation }) =
 
             {selectedPhoto?.comment ? (
               <View style={styles.modalCommentBox}>
-                <Text style={styles.modalStars}>
+                <Text style={[styles.modalStars, { color: '#F26A21' }]}>
                   {'★'.repeat(selectedPhoto.rating || 5)}
                   {'☆'.repeat(5 - (selectedPhoto.rating || 5))}
                 </Text>
-                <Text style={styles.modalCommentText}>"{selectedPhoto.comment}"</Text>
+                <Text style={[styles.modalCommentText, { color: '#FFFFFF' }]}>"{selectedPhoto.comment}"</Text>
               </View>
             ) : null}
 
@@ -635,19 +578,19 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   navCircleBtn: {
+    width: 48,
+    height: 48,
     minWidth: 48,
     minHeight: 48,
-    borderRadius: 16,
-    backgroundColor: 'transparent',
+    borderRadius: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderTopColor: '#FFFFFF',
+    borderLeftColor: 'rgba(255, 255, 255, 0.85)',
+    borderRightColor: 'rgba(255, 255, 255, 0.85)',
+    borderBottomColor: 'rgba(255, 255, 255, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#A8A29E',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
   },
   navArrowText: {
     fontFamily: 'sans-serif',

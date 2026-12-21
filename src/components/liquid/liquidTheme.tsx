@@ -271,23 +271,7 @@ const EmberParticle: React.FC<{ config: EmberConfig; active: boolean }> = ({ con
  * Capped to 6 lightweight UI-thread Reanimated sprites (transform + opacity only).
  * Respects useReducedMotion().
  */
-export const RisingOrangeEmbers: React.FC<{ active?: boolean; count?: number }> = ({
-  active = true,
-  count = 6,
-}) => {
-  const reducedMotion = useReducedMotion();
-  if (reducedMotion || !active) return null;
-
-  const cappedCount = Math.min(Math.max(count, 0), 6);
-  const embers = EMBER_PRESETS.slice(0, Math.min(cappedCount, EMBER_PRESETS.length));
-  return (
-    <View style={styles.embersOverlay} pointerEvents="none">
-      {embers.map((cfg) => (
-        <EmberParticle key={cfg.id} config={cfg} active={active} />
-      ))}
-    </View>
-  );
-};
+export const RisingOrangeEmbers: React.FC<{ active?: boolean; count?: number }> = () => null;
 
 interface AshPreset {
   id: number;
@@ -380,40 +364,4 @@ const CompletionAshParticle: React.FC<{ config: AshPreset; trigger: number }> = 
  * Emits delicate warm orange ambient ashes drifting softly upward above the panel.
  * Respects useReducedMotion().
  */
-export const CompletionOrangeAshes: React.FC<{ trigger: number }> = ({ trigger }) => {
-  const reducedMotion = useReducedMotion();
-  const [active, setActive] = useState(false);
-
-  useEffect(() => {
-    if (reducedMotion || trigger <= 0) {
-      setActive(false);
-      return;
-    }
-    setActive(true);
-    const timer = setTimeout(() => {
-      setActive(false);
-    }, 650);
-    return () => clearTimeout(timer);
-  }, [trigger, reducedMotion]);
-
-  if (reducedMotion || trigger <= 0 || !active) return null;
-
-  return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: 'absolute',
-        top: -14,
-        left: 0,
-        right: 0,
-        height: 24,
-        overflow: 'visible',
-        zIndex: 20,
-      }}
-    >
-      {COMPLETION_ASH_PRESETS.map((cfg) => (
-        <CompletionAshParticle key={cfg.id} config={cfg} trigger={trigger} />
-      ))}
-    </View>
-  );
-};
+export const CompletionOrangeAshes: React.FC<{ trigger: number }> = () => null;

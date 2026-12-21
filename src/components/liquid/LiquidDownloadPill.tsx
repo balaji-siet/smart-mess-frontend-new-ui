@@ -10,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   clampValue,
   LIQUID_SPRING,
@@ -43,6 +44,7 @@ export const LiquidDownloadPill: React.FC<LiquidDownloadPillProps> = ({
   disabled = false,
   style,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const isSaved = status === 'saved';
   const isDownloading = status === 'downloading';
@@ -113,7 +115,7 @@ export const LiquidDownloadPill: React.FC<LiquidDownloadPillProps> = ({
               <Animated.View style={[styles.droplet, dropletStyle]} />
             </View>
           )}
-          <Text style={[styles.text, isSaved && styles.savedText]}>
+          <Text style={[styles.text, isDark && { color: '#FFFFFF' }, isSaved && styles.savedText]}>
             {isSaved
               ? savedLabel
               : isDownloading

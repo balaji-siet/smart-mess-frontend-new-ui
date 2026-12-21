@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import * as Notifications from 'expo-notifications';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import AnimatedCard from '../components/AnimatedCard';
@@ -189,15 +191,14 @@ const MealRatingCardContent = React.memo<{
       style={[
         styles.commentInput,
         {
-          backgroundColor: 'transparent',
-          color: isDark ? '#FFFFFF' : '#1A1918',
-          borderWidth: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(26, 25, 24, 0.08)',
+          backgroundColor: isDark ? '#F26A21' : 'rgba(255, 255, 255, 0.78)',
+          color: isDark ? '#000000' : '#1A1918',
+          borderColor: isDark ? 'rgba(242, 106, 33, 0.9)' : 'rgba(255, 255, 255, 0.90)',
+          borderTopColor: isDark ? 'rgba(242, 106, 33, 0.9)' : '#FFFFFF',
         },
       ]}
       placeholder="Leave feedback (optional)..."
-      placeholderTextColor={isDark ? '#A8A29E' : '#5C5855'}
+      placeholderTextColor={isDark ? 'rgba(0, 0, 0, 0.65)' : '#5C5855'}
       value={comment}
       onChangeText={(text) => onCommentChange(meal, text)}
       accessibilityLabel={`${label} feedback comment`}
@@ -513,6 +514,23 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       notificationService.getPermissionStatusAsync().then(status => {
         setNotifPermissionGranted(status === 'granted');
       }).catch(() => {});
+
+      // Register & sync Expo Push Token on dashboard load (no-op on web, simulator, or denied permission)
+      if (Platform.OS !== 'web') {
+        (async () => {
+          try {
+            const { status } = await Notifications.getPermissionsAsync();
+            if (status !== 'granted') return;
+            const tokenData = await Notifications.getExpoPushTokenAsync();
+            const pushToken = tokenData?.data;
+            if (pushToken && pushToken.startsWith('ExponentPushToken[')) {
+              await axios.post(`${apiUrl}/notifications/push-token`, { pushToken });
+            }
+          } catch {
+            // Gracefully no-op on simulator or network error
+          }
+        })();
+      }
     });
 
     return () => {
@@ -606,12 +624,17 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         }));
         setPhotoStates(prev => ({ ...prev, [meal]: 'PROCESSING' }));
 
-        // 2. Background Photo Preparation: Resize to max edge 1280px & JPEG compress (0.75)
+        // 2. Background Photo Preparation: On-device resize (800px) & JPEG compress (0.65) before upload
         try {
+          const manipulated = await manipulateAsync(
+            asset.uri,
+            [{ resize: { width: 800 } }],
+            { compress: 0.65, format: SaveFormat.JPEG }
+          );
           const optimized = await optimizeFeedbackPhoto({
-            uri: asset.uri,
-            width: asset.width,
-            height: asset.height,
+            uri: manipulated.uri,
+            width: manipulated.width,
+            height: manipulated.height,
             fileSize: asset.fileSize,
           });
 
@@ -1015,12 +1038,12 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       {/* 4. FEEDBACK / RATE TODAY'S FOOD SECTION                 */}
       {/* ======================================================= */}
       <SectionErrorBoundary sectionName="Food Feedback">
-        <View style={styles.feedbackSectionHeader}>
-          <Text style={[styles.sectionTitle, { color: accentInk }]}>⭐ Rate Today's Food</Text>
-          <Text style={[styles.sectionSubtitle, { color: secondaryInk }]}>Slide across stars to rate today's meals and help the kitchen improve.</Text>
-        </View>
+        <View style={styles.feedbackTopBlock}>
+          <View style={styles.feedbackSectionHeader}>
+            <Text style={[styles.sectionTitle, { color: accentInk }]}>⭐ Rate Today's Food</Text>
+            <Text style={[styles.sectionSubtitle, { color: secondaryInk, marginBottom: 0 }]}>Slide across stars to rate today's meals and help the kitchen improve.</Text>
+          </View>
 
-        <View style={{ marginTop: 0, marginBottom: 8 }}>
           <LiquidReactionDock
             selectedId={selectedMood}
             onSelect={(id) => setSelectedMood(id)}
@@ -1619,9 +1642,14 @@ const styles = StyleSheet.create({
   },
 
   // Feedback styles
-  feedbackSectionHeader: {
+  feedbackTopBlock: {
     marginTop: 4,
-    marginBottom: 2,
+    marginBottom: 0,
+    gap: 0,
+  },
+  feedbackSectionHeader: {
+    marginTop: 0,
+    marginBottom: 0,
     paddingHorizontal: 4,
   },
   viewComplaintHistoryBtn: {
@@ -1706,19 +1734,15 @@ const styles = StyleSheet.create({
     color: '#A8A29E',
   },
   commentInput: {
-    backgroundColor: 'transparent',
-    borderRadius: 0,
-    paddingHorizontal: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderRadius: 999,
+    paddingHorizontal: 18,
     paddingVertical: 12,
     minHeight: 48,
-    color: '#FFFFFF',
+    color: '#1A1918',
     fontSize: 14,
-    borderWidth: 0,
-    shadowColor: '#A8A29E',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.90)',
   },
   photoContainer: {
     marginTop: 2,

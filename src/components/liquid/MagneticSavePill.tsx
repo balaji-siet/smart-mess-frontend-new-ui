@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   CompletionOrangeAshes,
   LIQUID_SPRING,
@@ -39,6 +40,7 @@ export const MagneticSavePill: React.FC<MagneticSavePillProps> = ({
   collectionLabel = 'Mess Favorites',
   style,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const [ashTrigger, setAshTrigger] = useState(0);
   const gravityPull = useSharedValue(saved ? 1 : 0);
@@ -109,7 +111,7 @@ export const MagneticSavePill: React.FC<MagneticSavePillProps> = ({
           <Text style={[styles.icon, saved && styles.savedText]}>
             {saved ? '★' : '☆'}
           </Text>
-          <Text style={[styles.label, saved && styles.savedText]}>
+          <Text style={[styles.label, isDark && { color: '#FFFFFF' }, saved && styles.savedText]}>
             {saved ? savedLabel : label}
           </Text>
         </Pressable>
@@ -118,7 +120,7 @@ export const MagneticSavePill: React.FC<MagneticSavePillProps> = ({
       <Animated.View style={[styles.chipWrap, chipStyle]} pointerEvents="none">
         <OpticalGlassSurface borderRadius={16}>
           <View style={styles.chipInner}>
-            <Text style={styles.chipText}>{collectionLabel}</Text>
+            <Text style={[styles.chipText, isDark && { color: '#E7E5E4' }]}>{collectionLabel}</Text>
           </View>
         </OpticalGlassSurface>
       </Animated.View>

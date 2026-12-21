@@ -86,22 +86,25 @@ interface ToolGridCardProps {
   onPress: () => void;
 }
 
-const ToolGridCard = React.memo<ToolGridCardProps>(({ title, subtitle, emoji, iconBg, onPress }) => (
-  <GlassCard
-    style={styles.toolCard}
-    onPress={onPress}
-    activeOpacity={0.75}
-    variant="compact"
-  >
-    <View style={[styles.toolIconWrap, { backgroundColor: 'transparent', borderWidth: 0 }]}>
-      <Text style={styles.toolIconEmoji}>{emoji}</Text>
-    </View>
-    <View style={styles.toolTextWrap}>
-      <Text style={styles.toolCardTitle} numberOfLines={1}>{title}</Text>
-      <Text style={styles.toolCardSub} numberOfLines={1}>{subtitle}</Text>
-    </View>
-  </GlassCard>
-));
+const ToolGridCard = React.memo<ToolGridCardProps>(({ title, subtitle, emoji, iconBg, onPress }) => {
+  const { isDark } = useTheme();
+  return (
+    <GlassCard
+      style={styles.toolCard}
+      onPress={onPress}
+      activeOpacity={0.75}
+      variant="compact"
+    >
+      <View style={[styles.toolIconWrap, { backgroundColor: 'transparent', borderWidth: 0 }]}>
+        <Text style={styles.toolIconEmoji}>{emoji}</Text>
+      </View>
+      <View style={styles.toolTextWrap}>
+        <Text style={[styles.toolCardTitle, isDark && { color: "#FFFFFF" }]} numberOfLines={1}>{title}</Text>
+        <Text style={[styles.toolCardSub, isDark && { color: "#E7E5E4" }]} numberOfLines={1}>{subtitle}</Text>
+      </View>
+    </GlassCard>
+  );
+});
 
 // Smooth Live Number Transition Component (Phase 11)
 const LiveCountDisplay: React.FC<{ value: number | null | undefined; loading?: boolean; style?: any }> = ({ value, loading, style }) => {
@@ -572,10 +575,10 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </View>
 
           <View style={[styles.barsContainer, { justifyContent: "center", alignItems: "center", paddingHorizontal: 16 }]}>
-            <Text style={{ color: "#1A1918", fontSize: 13, fontWeight: "700", textAlign: "center", marginBottom: 4 }}>
+            <Text style={{ color: isDark ? "#FFFFFF" : "#1A1918", fontSize: 13, fontWeight: "700", textAlign: "center", marginBottom: 4 }}>
               Attendance History Unavailable
             </Text>
-            <Text style={{ color: "#6A6663", fontSize: 12, textAlign: "center" }}>
+            <Text style={{ color: isDark ? "#E7E5E4" : "#6A6663", fontSize: 12, textAlign: "center" }}>
               Network connection is required to fetch history for this period.
             </Text>
           </View>
@@ -590,7 +593,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={styles.legendText}>Lunch</Text>
             </View>
             <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: "#242426" }]} />
+              <View style={[styles.legendDot, { backgroundColor: isDark ? "#FFFFFF" : "#242426" }]} />
               <Text style={styles.legendText}>Dinner</Text>
             </View>
           </View>
@@ -625,7 +628,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={styles.legendText}>Lunch</Text>
             </View>
             <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: "#242426" }]} />
+              <View style={[styles.legendDot, { backgroundColor: isDark ? "#FFFFFF" : "#242426" }]} />
               <Text style={styles.legendText}>Dinner</Text>
             </View>
           </View>
@@ -657,7 +660,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={styles.legendText}>Lunch</Text>
             </View>
             <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: "#242426" }]} />
+              <View style={[styles.legendDot, { backgroundColor: isDark ? "#FFFFFF" : "#242426" }]} />
               <Text style={styles.legendText}>Dinner</Text>
             </View>
           </View>
@@ -744,7 +747,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 {renderMealBar(d.breakfast, "#E8531E")}
                 {renderMealBar(d.lunch, "#15803D")}
                 {renderMealBar(d.snacks, "#FF9E57")}
-                {renderMealBar(d.dinner, "#242426")}
+                {renderMealBar(d.dinner, isDark ? "#FFFFFF" : "#242426")}
               </View>
               <Text style={[styles.barLabel, d.isCurrent && styles.barLabelActive]}>{d.date}</Text>
             </View>
@@ -765,7 +768,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.legendText}>Snacks</Text>
           </View>
           <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: "#242426" }]} />
+            <View style={[styles.legendDot, { backgroundColor: isDark ? "#FFFFFF" : "#242426" }]} />
             <Text style={styles.legendText}>Dinner</Text>
           </View>
         </View>
@@ -820,8 +823,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                   ? "rgba(16, 14, 13, 0.78)"
                   : "rgba(255, 255, 255, 0.72)",
                 borderColor: isDark
-                  ? "rgba(242, 106, 33, 0.35)"
-                  : "rgba(28, 26, 24, 0.14)",
+                  ? "rgba(255, 255, 255, 0.18)"
+                  : "rgba(255, 255, 255, 0.85)",
               },
             ]}
             onPress={() => setShowAccountSettings(true)}
@@ -879,11 +882,11 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             {/* Supervisor Identity Row */}
             <View style={styles.profileRow}>
               <View style={styles.profileAvatarBox}>
-                <Text style={styles.profileAvatarInitials}>{supervisorInitials}</Text>
+                <Text style={[styles.profileAvatarInitials, isDark && { color: "#FFFFFF" }]}>{supervisorInitials}</Text>
               </View>
               <View style={styles.profileInfo}>
-                <Text style={styles.profileName} numberOfLines={1}>{supervisorName}</Text>
-                <Text style={styles.profileRole} numberOfLines={1}>{supervisorRole}</Text>
+                <Text style={[styles.profileName, isDark && { color: "#FFFFFF" }]} numberOfLines={1}>{supervisorName}</Text>
+                <Text style={[styles.profileRole, isDark && { color: "#E7E5E4" }]} numberOfLines={1}>{supervisorRole}</Text>
               </View>
               <View style={styles.onDutyPill}>
                 <View style={styles.greenDutyDot} />
@@ -894,7 +897,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.gaugeTitleRow}>
               <Text style={[styles.gaugeHeader, isDark && { color: "#FF9E57" }]}>Mess Activity Score</Text>
               <View style={styles.occupancyBadge}>
-                <Text style={styles.occupancyText}>📈 +12% this week</Text>
+                <Text style={[styles.occupancyText, isDark && { color: "#FFFFFF" }]}>📈 +12% this week</Text>
               </View>
             </View>
 
@@ -908,8 +911,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 style={styles.gaugeArc}
               />
               <View style={styles.gaugeCenterTextWrapper}>
-                <Text style={styles.gaugeValue}>
-                  {gaugeState.displayValue} <Text style={styles.gaugeDenominator}>/ {hasForecasts ? maxTarget : (loading ? "..." : "—")}</Text>
+                <Text style={[styles.gaugeValue, isDark && { color: "#FFFFFF" }]}>
+                  {gaugeState.displayValue} <Text style={[styles.gaugeDenominator, isDark && { color: "#E7E5E4" }]}>/ {hasForecasts ? maxTarget : (loading ? "..." : "—")}</Text>
                 </Text>
                 <View style={styles.underutilizedBadge}>
                   <Text style={styles.underutilizedText}>{gaugeState.scoreText}</Text>
@@ -931,8 +934,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                   <Text style={styles.statLabel}>BREAKFAST</Text>
                   <Text style={styles.statIcon}>☕</Text>
                 </View>
-                <LiveCountDisplay value={todayCounts?.breakfast_count} loading={loading && todayCounts?.breakfast_count === null} style={styles.statNumber} />
-                <Text style={styles.statSubText}>{todayCounts?.breakfast_count !== null ? "Breakfast count" : "Breakfast (Unavailable)"}</Text>
+                <LiveCountDisplay value={todayCounts?.breakfast_count} loading={loading && todayCounts?.breakfast_count === null} style={[styles.statNumber, isDark && { color: "#FFFFFF" }]} />
+                <Text style={[styles.statSubText, isDark && { color: "#E7E5E4" }]}>{todayCounts?.breakfast_count !== null ? "Breakfast count" : "Breakfast (Unavailable)"}</Text>
               </TouchableOpacity>
             </GlassCard>
 
@@ -947,8 +950,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                   <Text style={styles.statLabel}>LUNCH</Text>
                   <Text style={styles.statIcon}>☀️</Text>
                 </View>
-                <LiveCountDisplay value={todayCounts?.lunch_count} loading={loading && todayCounts?.lunch_count === null} style={styles.statNumber} />
-                <Text style={styles.statSubText}>{todayCounts?.lunch_count !== null ? "Lunch count" : "Lunch (Unavailable)"}</Text>
+                <LiveCountDisplay value={todayCounts?.lunch_count} loading={loading && todayCounts?.lunch_count === null} style={[styles.statNumber, isDark && { color: "#FFFFFF" }]} />
+                <Text style={[styles.statSubText, isDark && { color: "#E7E5E4" }]}>{todayCounts?.lunch_count !== null ? "Lunch count" : "Lunch (Unavailable)"}</Text>
               </TouchableOpacity>
             </GlassCard>
 
@@ -963,8 +966,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                   <Text style={styles.statLabel}>SNACKS</Text>
                   <Text style={styles.statIcon}>🥪</Text>
                 </View>
-                <LiveCountDisplay value={todayCounts?.snacks_count} loading={loading && todayCounts?.snacks_count === null} style={styles.statNumber} />
-                <Text style={styles.statSubText}>{todayCounts?.snacks_count !== null ? "Snacks count" : "Snacks (Unavailable)"}</Text>
+                <LiveCountDisplay value={todayCounts?.snacks_count} loading={loading && todayCounts?.snacks_count === null} style={[styles.statNumber, isDark && { color: "#FFFFFF" }]} />
+                <Text style={[styles.statSubText, isDark && { color: "#E7E5E4" }]}>{todayCounts?.snacks_count !== null ? "Snacks count" : "Snacks (Unavailable)"}</Text>
               </TouchableOpacity>
             </GlassCard>
 
@@ -979,8 +982,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                   <Text style={styles.statLabel}>DINNER</Text>
                   <Text style={styles.statIcon}>🌙</Text>
                 </View>
-                <LiveCountDisplay value={todayCounts?.dinner_count} loading={loading && todayCounts?.dinner_count === null} style={styles.statNumber} />
-                <Text style={styles.statSubText}>{todayCounts?.dinner_count !== null ? "Dinner count" : "Dinner (Unavailable)"}</Text>
+                <LiveCountDisplay value={todayCounts?.dinner_count} loading={loading && todayCounts?.dinner_count === null} style={[styles.statNumber, isDark && { color: "#FFFFFF" }]} />
+                <Text style={[styles.statSubText, isDark && { color: "#E7E5E4" }]}>{todayCounts?.dinner_count !== null ? "Dinner count" : "Dinner (Unavailable)"}</Text>
               </TouchableOpacity>
             </GlassCard>
           </View>
@@ -992,11 +995,11 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={styles.demandTag}>EXPECTED IN DEMAND</Text>
               <View style={styles.demandNumberRow}>
                 {loading && !forecasts ? (
-                  <Text style={styles.demandNumber}>...</Text>
+                  <Text style={[styles.demandNumber, isDark && { color: "#FFFFFF" }]}>...</Text>
                 ) : (
-                  <Text style={styles.demandNumber}>{hasForecasts ? maxTarget : "—"}</Text>
+                  <Text style={[styles.demandNumber, isDark && { color: "#FFFFFF" }]}>{hasForecasts ? maxTarget : "—"}</Text>
                 )}
-                <Text style={styles.demandSub}> portions forecasted</Text>
+                <Text style={[styles.demandSub, isDark && { color: "#E7E5E4" }]}> portions forecasted</Text>
               </View>
               <View style={styles.demandAiRow}>
                 <Text style={styles.demandAiText}>
@@ -1015,9 +1018,6 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       {/* Supervisor Management Tools Grid */}
       <View style={styles.toolsSectionHeader}>
         <Text style={[styles.toolsTitle, isDark && { color: "#FF9E57" }]}>Supervisor Tools</Text>
-        <View style={styles.toolsModulePill}>
-          <Text style={[styles.toolsModuleCount, isDark && { color: "#FF9E57" }]}>11 Modules</Text>
-        </View>
       </View>
 
       <View style={styles.toolsGrid}>
@@ -1068,8 +1068,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.toolIconEmoji}>📋</Text>
           </View>
           <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>No-Show Tracking</Text>
-            <Text style={styles.toolCardSub}>Absence penalties</Text>
+            <Text style={[styles.toolCardTitle, isDark && { color: "#FFFFFF" }]}>No-Show Tracking</Text>
+            <Text style={[styles.toolCardSub, isDark && { color: "#E7E5E4" }]}>Absence penalties</Text>
           </View>
         </GlassCard>
 
@@ -1084,8 +1084,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.toolIconEmoji}>📊</Text>
           </View>
           <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>Mess Reports</Text>
-            <Text style={styles.toolCardSub}>PDF & CSV exports</Text>
+            <Text style={[styles.toolCardTitle, isDark && { color: "#FFFFFF" }]}>Mess Reports</Text>
+            <Text style={[styles.toolCardSub, isDark && { color: "#E7E5E4" }]}>PDF & CSV exports</Text>
           </View>
         </GlassCard>
 
@@ -1100,8 +1100,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.toolIconEmoji}>🗑️</Text>
           </View>
           <View style={styles.toolTextWrap}>
-            <Text style={styles.toolCardTitle}>Waste Analytics</Text>
-            <Text style={styles.toolCardSub}>Food waste tracker</Text>
+            <Text style={[styles.toolCardTitle, isDark && { color: "#FFFFFF" }]}>Waste Analytics</Text>
+            <Text style={[styles.toolCardSub, isDark && { color: "#E7E5E4" }]}>Food waste tracker</Text>
           </View>
         </GlassCard>
 
@@ -1153,8 +1153,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.toolIconEmoji}>👁️</Text>
         </View>
         <View style={styles.previewFullTextWrap}>
-          <Text style={styles.toolCardTitle}>Student Portal Preview</Text>
-          <Text style={styles.toolCardSub}>View mess booking interface from student vantage</Text>
+          <Text style={[styles.toolCardTitle, isDark && { color: "#FFFFFF" }]}>Student Portal Preview</Text>
+          <Text style={[styles.toolCardSub, isDark && { color: "#E7E5E4" }]}>View mess booking interface from student vantage</Text>
         </View>
         <Text style={styles.previewChevron}>›</Text>
       </GlassCard>
@@ -1210,9 +1210,10 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       {canUseCutoffSimulator && (
       <GlassCard style={styles.simulatorCard}>
         <View style={styles.simulatorHeaderRow}>
-          <View style={styles.simulatorTitleLeft} />
-          <View style={styles.devQaBadge}>
-            <Text style={[styles.devQaBadgeText, isDark && { color: "#FF9E57" }]}>DEV / QA ONLY</Text>
+          <View style={styles.simulatorTitleLeft}>
+            <Text style={[styles.simulatorTitle, { color: isDark ? "#FF9E57" : "#D94514" }]}>
+              SMS Simulator
+            </Text>
           </View>
         </View>
 
@@ -1250,6 +1251,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <DatePickerField
               label="SIMULATED DATE"
               value={triggerDate}
+              style={!isDark ? styles.simulatorWhiteField : styles.simulatorDarkField}
               onChange={(canonical) => {
                 setTriggerDate(canonical);
                 setHasCustomSimulatorDate(true);
@@ -1260,6 +1262,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <TimePickerField
               label="CUTOFF TIME"
               value={triggerTime}
+              style={!isDark ? styles.simulatorWhiteField : styles.simulatorDarkField}
               onChange={(canonical, display) => {
                 setTriggerTime(display);
                 setHasCustomSimulatorTime(true);
@@ -1269,14 +1272,23 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
         </View>
 
         <Text style={[styles.phoneLabel, isDark && { color: "#FF9E57" }]}>TARGET PHONE NUMBER</Text>
-        <View style={[styles.phoneInputRow, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }]}>
-          <Text style={[styles.phonePrefix, isDark && { color: "#FFFFFF" }]}>+91</Text>
+        <View
+          style={[
+            styles.phoneInputRow,
+            {
+              backgroundColor: isDark ? "#F26A21" : "#FFFFFF",
+              borderWidth: 1,
+              borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.10)",
+            },
+          ]}
+        >
+          <Text style={[styles.phonePrefix, isDark && { color: "#000000" }]}>+91</Text>
           <TextInput
-            style={[styles.phoneInputField, isDark && { color: "#FFFFFF" }]}
+            style={[styles.phoneInputField, isDark && { color: "#000000" }]}
             value={triggerPhone}
             onChangeText={setTriggerPhone}
             placeholder="Enter 10-digit number"
-            placeholderTextColor={isDark ? "#E7E5E4" : "#6A6663"}
+            placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#6A6663"}
             keyboardType="phone-pad"
             accessibilityLabel="Target phone number for cutoff SMS"
           />
@@ -1337,8 +1349,8 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.photoModalContent}>
             <View style={styles.photoModalHeader}>
               <View style={styles.photoModalHeaderInfo}>
-                <Text style={styles.photoModalStudentName}>{selectedPhoto?.studentName} ({selectedPhoto?.rollNumber})</Text>
-                <Text style={styles.photoModalMealText}>
+                <Text style={[styles.photoModalStudentName, isDark && { color: "#FFFFFF" }]}>{selectedPhoto?.studentName} ({selectedPhoto?.rollNumber})</Text>
+                <Text style={[styles.photoModalMealText, isDark && { color: "#F26A21" }]}>
                   {selectedPhoto?.mealType?.toUpperCase()} • {"★".repeat(selectedPhoto?.rating || 0)} ({selectedPhoto?.rating}/5)
                 </Text>
               </View>
@@ -1347,7 +1359,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 onPress={() => setSelectedPhoto(null)}
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               >
-                <Text style={styles.photoModalCloseText}>✕</Text>
+                <Text style={[styles.photoModalCloseText, isDark && { color: "#FFFFFF" }]}>✕</Text>
               </TouchableOpacity>
             </View>
 
@@ -1360,10 +1372,10 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             ) : null}
 
             {selectedPhoto?.comment ? (
-              <Text style={styles.photoModalComment}>"{selectedPhoto.comment}"</Text>
+              <Text style={[styles.photoModalComment, isDark && { color: "#FFFFFF" }]}>"{selectedPhoto.comment}"</Text>
             ) : null}
 
-            <Text style={styles.photoModalDate}>{selectedPhoto?.createdAt}</Text>
+            <Text style={[styles.photoModalDate, isDark && { color: "#E7E5E4" }]}>{selectedPhoto?.createdAt}</Text>
 
             <GoldButton
               title="Close Preview"
@@ -2182,6 +2194,22 @@ const styles = StyleSheet.create({
   },
   mealSelectTextActive: {
     color: "#FFFFFF",
+  },
+  simulatorWhiteField: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(26, 25, 24, 0.10)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  simulatorDarkField: {
+    backgroundColor: "rgba(16, 14, 13, 0.78)",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.16)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   phoneLabel: {
     fontFamily: "sans-serif",

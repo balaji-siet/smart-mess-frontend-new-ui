@@ -1,13 +1,11 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import {
   LiquidSegmentedTabs,
-  ShareBloomMenu,
   type LiquidTabItem,
-  type ShareBloomAction,
 } from './liquid';
 
 export type GlassNavRole = 'student' | 'supervisor';
@@ -43,7 +41,6 @@ export interface GlassBottomNavProps {
 const STUDENT_TABS: LiquidTabItem[] = [
   { key: 'Home', label: 'Home', accessibilityLabel: 'Home' },
   { key: 'Reservation', label: 'Reserve', accessibilityLabel: 'Meal Reservation' },
-  { key: 'Attendance', label: 'Attend', accessibilityLabel: 'Attendance' },
   {
     key: 'StudentComplaintHistory',
     label: 'Issues',
@@ -165,67 +162,6 @@ export const GlassBottomNav: React.FC<GlassBottomNavProps> = ({
     }
   };
 
-  const quickActions: ShareBloomAction[] = useMemo(() => {
-    if (role === 'supervisor') {
-      return [
-        {
-          id: 'schedule',
-          label: 'Schedule',
-          iconText: '📅',
-          onPress: () => handleSelectRoute('ReservationSchedule'),
-        },
-        {
-          id: 'feedback',
-          label: 'Feedback',
-          iconText: '💬',
-          onPress: () => handleSelectRoute('FeedbackReview'),
-        },
-        {
-          id: 'menu',
-          label: 'Menu',
-          iconText: '🍽️',
-          onPress: () => handleSelectRoute('MenuManagement'),
-        },
-        {
-          id: 'reports',
-          label: 'Reports',
-          iconText: '📊',
-          onPress: () => handleSelectRoute('AttendanceReports'),
-        },
-      ];
-    }
-
-    return [
-      {
-        id: 'reserve',
-        label: 'Reserve',
-        iconText: '🍽️',
-        onPress: () => (onCenterPress ? onCenterPress() : handleSelectRoute('Reservation')),
-      },
-      {
-        id: 'attend',
-        label: 'Attend',
-        iconText: '🪪',
-        onPress: () => (onSearchPress ? onSearchPress() : handleSelectRoute('Attendance')),
-      },
-      {
-        id: 'issues',
-        label: 'Issues',
-        iconText: '📋',
-        onPress: () =>
-          onProfilePress ? onProfilePress() : handleSelectRoute('StudentComplaintHistory'),
-      },
-      {
-        id: 'ranks',
-        label: 'Ranks',
-        iconText: '🏆',
-        onPress: () =>
-          onLeaderboardPress ? onLeaderboardPress() : handleSelectRoute('Leaderboard'),
-      },
-    ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, onNavigate, navigation, onCenterPress, onSearchPress, onProfilePress, onLeaderboardPress]);
-
   const snellColors: readonly [string, string, string] = isDark
     ? ['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0.02)', 'rgba(255, 158, 87, 0.10)']
     : ['rgba(255, 255, 255, 0.38)', 'rgba(255, 255, 255, 0.04)', 'rgba(242, 106, 33, 0.10)'];
@@ -277,19 +213,12 @@ export const GlassBottomNav: React.FC<GlassBottomNavProps> = ({
           tabs={tabs}
           activeKey={resolvedActiveKey}
           onChange={handleSelectRoute}
+          hideBorder={true}
           style={styles.segmentedDock}
           accessibilityLabel={
             role === 'supervisor' ? 'Supervisor navigation tabs' : 'Student navigation tabs'
           }
         />
-      </View>
-
-      <View
-        style={styles.bloomDockSlot}
-        accessibilityRole="button"
-        accessibilityLabel="Quick actions bloom menu"
-      >
-        <ShareBloomMenu actions={quickActions} label="⚡" />
       </View>
     </View>
   );
@@ -304,15 +233,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 100,
-  },
-  bloomDockSlot: {
-    position: 'absolute',
-    right: 16,
-    bottom: 78,
-    minWidth: 48,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   dockContainer: {
     marginHorizontal: 16,

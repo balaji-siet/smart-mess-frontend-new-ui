@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   CompletionOrangeAshes,
   LIQUID_SPRING,
@@ -90,6 +91,7 @@ export const LiquidReactionDock: React.FC<LiquidReactionDockProps> = ({
   open: controlledOpen,
   style,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = controlledOpen ?? internalOpen;
@@ -166,7 +168,7 @@ export const LiquidReactionDock: React.FC<LiquidReactionDockProps> = ({
           style={styles.counterPill}
         >
           <Text style={styles.counterEmoji}>{activeItem?.emoji ?? '✨'}</Text>
-          <Text style={styles.counterText}>{totalCount}</Text>
+          <Text style={[styles.counterText, isDark && { color: '#FFFFFF' }]}>{totalCount}</Text>
         </Pressable>
       </OpticalGlassSurface>
     </View>

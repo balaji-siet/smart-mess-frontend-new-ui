@@ -466,17 +466,28 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           {/* Settings Drawer */}
           {showSettings && (
             <GlassCard style={styles.settingsCard}>
-              <Text style={styles.settingsTitle}>⚙️ Server Configuration</Text>
+              <Text style={[styles.settingsTitle, { color: colors.textPrimary }]}>⚙️ Server Configuration</Text>
               {!settingsUnlocked ? (
                 <>
-                  <Text style={styles.settingsDesc}>Enter Balaji password to access configuration:</Text>
+                  <Text style={[styles.settingsDesc, { color: colors.textSecondary }]}>Enter Balaji password to access configuration:</Text>
                   <TextInput
-                    style={[styles.settingsInput, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary }]}
+                    style={[
+                      styles.settingsInput,
+                      isDark && {
+                        backgroundColor: "#F26A21",
+                        borderColor: "rgba(242, 106, 33, 0.9)",
+                        borderTopColor: "rgba(242, 106, 33, 0.9)",
+                        borderLeftColor: "rgba(242, 106, 33, 0.9)",
+                        borderRightColor: "rgba(242, 106, 33, 0.9)",
+                        borderBottomColor: "rgba(242, 106, 33, 0.9)",
+                      },
+                      { color: isDark ? "#000000" : colors.textPrimary },
+                    ]}
                     secureTextEntry
                     value={settingsPasswordInput}
                     onChangeText={setSettingsPasswordInput}
                     placeholder="Enter password"
-                    placeholderTextColor="#9E9A96"
+                    placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#9E9A96"}
                     autoCapitalize="none"
                     autoCorrect={false}
                     accessibilityLabel="Settings unlock password"
@@ -491,13 +502,24 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 </>
               ) : (
                 <>
-                  <Text style={styles.settingsDesc}>Customize Server URL to connect local emulator or device network:</Text>
+                  <Text style={[styles.settingsDesc, { color: colors.textSecondary }]}>Customize Server URL to connect local emulator or device network:</Text>
                   <TextInput
-                    style={[styles.settingsInput, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary }]}
+                    style={[
+                      styles.settingsInput,
+                      isDark && {
+                        backgroundColor: "#F26A21",
+                        borderColor: "rgba(242, 106, 33, 0.9)",
+                        borderTopColor: "rgba(242, 106, 33, 0.9)",
+                        borderLeftColor: "rgba(242, 106, 33, 0.9)",
+                        borderRightColor: "rgba(242, 106, 33, 0.9)",
+                        borderBottomColor: "rgba(242, 106, 33, 0.9)",
+                      },
+                      { color: isDark ? "#000000" : colors.textPrimary },
+                    ]}
                     value={customUrlInput}
                     onChangeText={setCustomUrlInput}
                     placeholder="e.g. http://<your-server-ip>:5000/api"
-                    placeholderTextColor="#9E9A96"
+                    placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#9E9A96"}
                     autoCapitalize="none"
                     autoCorrect={false}
                     accessibilityLabel="Custom Server URL"
@@ -531,7 +553,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
               {diagnostics && (
                 <View style={styles.diagContainer}>
-                  <Text style={styles.diagTitle}>📊 Diagnostic Audit Results</Text>
+                  <Text style={[styles.diagTitle, { color: colors.textPrimary }]}>📊 Diagnostic Audit Results</Text>
 
                   <View style={styles.diagRow}>
                     <Text style={[styles.diagLabel, { color: colors.textMuted }]}>Server URL:</Text>
@@ -539,7 +561,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   </View>
 
                   <View style={styles.diagRow}>
-                    <Text style={styles.diagLabel}>Host Reachable:</Text>
+                    <Text style={[styles.diagLabel, { color: colors.textMuted }]}>Host Reachable:</Text>
                     <Text style={[
                       styles.diagValue,
                       { color: diagnostics.backendReachable === "Reachable" ? "#4ade80" : "#f87171" }
@@ -549,13 +571,13 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   </View>
 
                   <View style={styles.diagRow}>
-                    <Text style={styles.diagLabel}>Latency:</Text>
-                    <Text style={styles.diagValue}>{diagnostics.responseTime}</Text>
+                    <Text style={[styles.diagLabel, { color: colors.textMuted }]}>Latency:</Text>
+                    <Text style={[styles.diagValue, { color: colors.textPrimary }]}>{diagnostics.responseTime}</Text>
                   </View>
 
                   <View style={styles.diagRow}>
-                    <Text style={styles.diagLabel}>API Version:</Text>
-                    <Text style={styles.diagValue}>{diagnostics.apiVersion}</Text>
+                    <Text style={[styles.diagLabel, { color: colors.textMuted }]}>API Version:</Text>
+                    <Text style={[styles.diagValue, { color: colors.textPrimary }]}>{diagnostics.apiVersion}</Text>
                   </View>
 
                   {diagnostics.lastError !== "None" && (
@@ -580,12 +602,24 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
             // Reset Password Screen Card
             <GlassCard style={styles.resetCard}>
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>ROLL NUMBER / ID</Text>
-                <View style={styles.inputContainer}>
+                <Text style={[styles.label, { color: colors.textMuted }]}>ROLL NUMBER / ID</Text>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    isDark && {
+                      backgroundColor: "#F26A21",
+                      borderColor: "rgba(242, 106, 33, 0.9)",
+                      borderTopColor: "rgba(242, 106, 33, 0.9)",
+                      borderLeftColor: "rgba(242, 106, 33, 0.9)",
+                      borderRightColor: "rgba(242, 106, 33, 0.9)",
+                      borderBottomColor: "rgba(242, 106, 33, 0.9)",
+                    },
+                  ]}
+                >
                   <TextInput
-                    style={styles.inputWithIcon}
+                    style={[styles.inputWithIcon, { color: isDark ? "#000000" : colors.textPrimary }]}
                     placeholder="e.g. RA1001"
-                    placeholderTextColor="#9E9A96"
+                    placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#9E9A96"}
                     value={recoveryRoll}
                     onChangeText={(text) => {
                       if (error) clearError();
@@ -597,8 +631,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                     autoComplete="off"
                     importantForAutofill="no"
                     textContentType="none"
-                    cursorColor="#E8531E"
-                    selectionColor="rgba(232, 83, 30, 0.25)"
+                    cursorColor={isDark ? "#000000" : "#E8531E"}
+                    selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(232, 83, 30, 0.25)"}
                     accessibilityLabel="Roll Number or ID for password reset"
                   />
                   <View style={styles.infoIconWrap}>
@@ -618,7 +652,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
               {showResetOtp && (
                 <View style={styles.resetOtpWrap}>
-                  <Text style={styles.label}>VERIFICATION CODE</Text>
+                  <Text style={[styles.label, { color: colors.textMuted }]}>VERIFICATION CODE</Text>
                   <OtpFusionInput
                     length={4}
                     value={resetOtp}
@@ -707,7 +741,17 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   <GlassCard key="login-saved-account-card" style={styles.savedAccountCard}>
                     <View style={styles.savedAccountHeader}>
                       <TouchableOpacity
-                        style={styles.forgetBtn}
+                        style={[
+                          styles.forgetBtn,
+                          isDark && {
+                            backgroundColor: "rgba(16, 14, 13, 0.72)",
+                            borderColor: "rgba(255, 255, 255, 0.14)",
+                            borderTopColor: "rgba(255, 255, 255, 0.14)",
+                            borderLeftColor: "rgba(255, 255, 255, 0.14)",
+                            borderRightColor: "rgba(255, 255, 255, 0.14)",
+                            borderBottomColor: "rgba(255, 255, 255, 0.14)",
+                          },
+                        ]}
                         onPress={handleForgetAccount}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         accessibilityRole="button"
@@ -763,13 +807,26 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
               <GlassCard key="login-form-card" style={styles.formCard}>
               <View key="login-roll-group" style={styles.inputGroup}>
                 <Text style={[styles.label, { color: colors.textMuted }]}>{activeTab === "Student" ? "ROLL NUMBER / ID" : "EMPLOYEE ID / EMAIL"}</Text>
-                <View style={[styles.inputContainer, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }, Platform.OS === "ios" && focusedInput === "roll" && styles.inputContainerFocused]}>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    isDark && {
+                      backgroundColor: "#F26A21",
+                      borderColor: "rgba(242, 106, 33, 0.9)",
+                      borderTopColor: "rgba(242, 106, 33, 0.9)",
+                      borderLeftColor: "rgba(242, 106, 33, 0.9)",
+                      borderRightColor: "rgba(242, 106, 33, 0.9)",
+                      borderBottomColor: "rgba(242, 106, 33, 0.9)",
+                    },
+                    Platform.OS === "ios" && focusedInput === "roll" && styles.inputContainerFocused,
+                  ]}
+                >
                   <TextInput
                     key="login-roll-input"
                     ref={rollInputRef}
-                    style={[styles.inputWithIcon, { color: colors.textPrimary }]}
+                    style={[styles.inputWithIcon, { color: isDark ? "#000000" : colors.textPrimary }]}
                     placeholder={activeTab === "Student" ? "e.g. RA1001" : "e.g. SUP-QA01"}
-                    placeholderTextColor={colors.textMuted}
+                    placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                     accessibilityLabel={activeTab === "Student" ? "Roll Number or ID" : "Employee ID or Email"}
                     value={rollNumber}
                     onFocus={() => {
@@ -790,8 +847,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                     autoComplete="off"
                     importantForAutofill="no"
                     textContentType="none"
-                    cursorColor="#FFC72C"
-                    selectionColor="rgba(255, 199, 44, 0.4)"
+                    cursorColor={isDark ? "#000000" : "#FFC72C"}
+                    selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(255, 199, 44, 0.4)"}
                     returnKeyType="next"
                     blurOnSubmit={false}
                     submitBehavior="submit"
@@ -812,13 +869,26 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
               <View key="login-password-group" style={styles.inputGroup}>
                 <Text style={[styles.label, { color: colors.textMuted }]}>PASSWORD</Text>
-                <View style={[styles.inputContainer, { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }, Platform.OS === "ios" && focusedInput === "password" && styles.inputContainerFocused]}>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    isDark && {
+                      backgroundColor: "#F26A21",
+                      borderColor: "rgba(242, 106, 33, 0.9)",
+                      borderTopColor: "rgba(242, 106, 33, 0.9)",
+                      borderLeftColor: "rgba(242, 106, 33, 0.9)",
+                      borderRightColor: "rgba(242, 106, 33, 0.9)",
+                      borderBottomColor: "rgba(242, 106, 33, 0.9)",
+                    },
+                    Platform.OS === "ios" && focusedInput === "password" && styles.inputContainerFocused,
+                  ]}
+                >
                   <TextInput
                     key="login-password-input"
                     ref={passwordInputRef}
-                    style={[styles.inputWithIcon, { color: colors.textPrimary }]}
+                    style={[styles.inputWithIcon, { color: isDark ? "#000000" : colors.textPrimary }]}
                     placeholder="••••••••••"
-                    placeholderTextColor={colors.textMuted}
+                    placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                     accessibilityLabel="Password"
                     secureTextEntry={!showPassword}
                     value={password}
@@ -840,8 +910,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                     autoComplete="off"
                     importantForAutofill="no"
                     textContentType="none"
-                    cursorColor="#FFC72C"
-                    selectionColor="rgba(255, 199, 44, 0.4)"
+                    cursorColor={isDark ? "#000000" : "#FFC72C"}
+                    selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(255, 199, 44, 0.4)"}
                     returnKeyType="done"
                     blurOnSubmit={true}
                     submitBehavior="blurAndSubmit"
@@ -957,7 +1027,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   accessibilityRole="button"
                   accessibilityLabel="Forgot Password"
                 >
-                  <Text style={styles.actionLinkText}>Forgot Password?</Text>
+                  <Text style={[styles.actionLinkText, { color: colors.textSecondary }]}>Forgot Password?</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1092,10 +1162,13 @@ const styles = StyleSheet.create({
   },
   settingsInput: {
     ...smartMessGlassTheme.input,
-    backgroundColor: "rgba(8, 8, 8, 0.75)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     color: "#1A1918",
-    borderColor: "rgba(255, 255, 255, 0.16)",
-    borderWidth: 1,
+    borderWidth: 1.2,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
     paddingHorizontal: 14,
     paddingVertical: 12,
     minHeight: 48,
@@ -1325,8 +1398,14 @@ const styles = StyleSheet.create({
   forgetBtn: {
     minHeight: 48,
     minWidth: 64,
-    paddingHorizontal: 12,
-    borderRadius: 9999,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1.2,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1412,9 +1491,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     ...smartMessGlassTheme.input,
-    backgroundColor: "rgba(8, 8, 8, 0.75)",
-    borderColor: "rgba(255, 255, 255, 0.16)",
-    borderWidth: 1,
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1.2,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
     borderRadius: 26,
     minHeight: 52,
     height: 52,

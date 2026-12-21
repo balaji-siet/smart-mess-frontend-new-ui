@@ -190,7 +190,17 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
 
         <View style={styles.navRightWrap}>
           <TouchableOpacity
-            style={[styles.navCircleBtn, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
+            style={[
+              styles.navCircleBtn,
+              isDark && {
+                backgroundColor: "rgba(16, 14, 13, 0.78)",
+                borderColor: "rgba(255, 255, 255, 0.16)",
+                borderTopColor: "rgba(255, 255, 255, 0.16)",
+                borderLeftColor: "rgba(255, 255, 255, 0.16)",
+                borderRightColor: "rgba(255, 255, 255, 0.16)",
+                borderBottomColor: "rgba(255, 255, 255, 0.16)",
+              },
+            ]}
             onPress={() => navigation?.goBack?.()}
             activeOpacity={0.7}
             accessibilityRole="button"
@@ -200,7 +210,17 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.navCircleBtn, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
+            style={[
+              styles.navCircleBtn,
+              isDark && {
+                backgroundColor: "rgba(16, 14, 13, 0.78)",
+                borderColor: "rgba(255, 255, 255, 0.16)",
+                borderTopColor: "rgba(255, 255, 255, 0.16)",
+                borderLeftColor: "rgba(255, 255, 255, 0.16)",
+                borderRightColor: "rgba(255, 255, 255, 0.16)",
+                borderBottomColor: "rgba(255, 255, 255, 0.16)",
+              },
+            ]}
             onPress={() => fetchAttendance()}
             activeOpacity={0.7}
             accessibilityRole="button"
@@ -250,12 +270,20 @@ const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
           </View>
 
           <View style={styles.searchRow}>
-            <View style={[styles.inputWrapper, { borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }]}>
+            <View
+              style={[
+                styles.inputWrapper,
+                {
+                  backgroundColor: isDark ? "#F26A21" : "#FFFFFF",
+                  borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.12)",
+                },
+              ]}
+            >
               <Text style={styles.idCardPrefixIcon}>🪪</Text>
               <TextInput
-                style={[styles.searchInput, { color: isDark ? "#FFFFFF" : "#1A1918" }]}
+                style={[styles.searchInput, { color: isDark ? "#000000" : "#1A1918" }]}
                 placeholder="e.g. RA1001"
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                 value={searchRoll}
                 onChangeText={setSearchRoll}
                 autoCapitalize="characters"
@@ -480,14 +508,17 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
     backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#A8A29E",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.10,
-    shadowRadius: 12,
-    elevation: 3,
+    shadowColor: "#5C2818",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
   },
   navArrowText: {
     fontFamily: "sans-serif",
@@ -646,13 +677,12 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "transparent",
-    borderRadius: 0,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
     minHeight: 52,
-    paddingHorizontal: 4,
-    borderWidth: 0,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(26, 25, 24, 0.08)",
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "rgba(26, 25, 24, 0.12)",
     marginRight: 10,
   },
   idCardPrefixIcon: {

@@ -7,6 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   CompletionOrangeAshes,
   LIQUID_SPRING,
@@ -40,6 +41,7 @@ export const LiquidStepperPill: React.FC<LiquidStepperPillProps> = ({
   style,
   accessibilityLabel = 'Quantity stepper',
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const shiftX = useSharedValue(0);
   const countScale = useSharedValue(1);
@@ -100,12 +102,12 @@ export const LiquidStepperPill: React.FC<LiquidStepperPillProps> = ({
             accessibilityState={{ disabled: !canDec }}
             style={[styles.capBtn, !canDec && styles.disabled]}
           >
-            <Text style={styles.capText}>−</Text>
+            <Text style={[styles.capText, isDark && { color: '#FFFFFF' }]}>−</Text>
           </Pressable>
 
           <Animated.View style={[styles.centerChamber, countStyle]}>
-            <Text style={styles.countText}>{value}</Text>
-            {label ? <Text style={styles.unitLabel}>{label}</Text> : null}
+            <Text style={[styles.countText, isDark && { color: '#FFFFFF' }]}>{value}</Text>
+            {label ? <Text style={[styles.unitLabel, isDark && { color: '#E7E5E4' }]}>{label}</Text> : null}
           </Animated.View>
 
           <Pressable

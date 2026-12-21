@@ -179,11 +179,13 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
             {/* ROLL NUMBER / EMAIL */}
             <View style={styles.inputGroup}>
               <Text style={[styles.label, { color: colors.textMuted }]}>ROLL NUMBER / EMAIL</Text>
-              <View style={[styles.inputBoxRow, { backgroundColor: colors.inputBg, borderTopColor: colors.inputBorder, borderLeftColor: colors.inputBorder, borderRightColor: colors.inputBorder }]}>
+              <View style={[styles.inputBoxRow, { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(28, 26, 24, 0.12)" }]}>
                 <TextInput
-                  style={[styles.inputField, styles.tabularInput, { color: colors.textPrimary }]}
+                  style={[styles.inputField, styles.tabularInput, { color: isDark ? "#000000" : "#1A1918" }]}
                   placeholder="Enter roll number or email"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#6A6663"}
+                  cursorColor={isDark ? "#000000" : "#E8531E"}
+                  selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(232, 83, 30, 0.25)"}
                   value={identifier}
                   onChangeText={setIdentifier}
                   autoCapitalize="none"
@@ -191,7 +193,7 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
                   accessibilityLabel="Roll Number or Email"
                 />
                 <View style={styles.inputIconWrap}>
-                  <Text style={styles.inputRightIcon}>👤</Text>
+                  <Text style={[styles.inputRightIcon, { color: isDark ? "#000000" : "#1A1918", opacity: isDark ? 1 : 0.75 }]}>👤</Text>
                 </View>
               </View>
             </View>
@@ -199,11 +201,11 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
             {/* CURRENT PASSWORD */}
             <View style={styles.inputGroup}>
               <Text style={[styles.label, { color: colors.textMuted }]}>CURRENT PASSWORD</Text>
-              <View style={[styles.inputBoxRow, { backgroundColor: colors.inputBg, borderTopColor: colors.inputBorder, borderLeftColor: colors.inputBorder, borderRightColor: colors.inputBorder }]}>
+              <View style={[styles.inputBoxRow, { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(28, 26, 24, 0.12)" }]}>
                 <TextInput
-                  style={[styles.inputField, { color: colors.textPrimary }]}
+                  style={[styles.inputField, { color: isDark ? "#000000" : "#1A1918" }]}
                   placeholder="Current Password"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#6A6663"}
                   secureTextEntry={!showCurrentPassword}
                   value={currentPassword}
                   onChangeText={setCurrentPassword}
@@ -212,8 +214,8 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
                   autoComplete="off"
                   importantForAutofill="no"
                   textContentType="none"
-                  cursorColor="#E8531E"
-                  selectionColor="rgba(232, 83, 30, 0.25)"
+                  cursorColor={isDark ? "#000000" : "#E8531E"}
+                  selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(232, 83, 30, 0.25)"}
                   accessibilityLabel="Current Password"
                 />
                 <TouchableOpacity
@@ -223,7 +225,7 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
                   accessibilityRole="button"
                   accessibilityLabel={showCurrentPassword ? "Hide current password" : "Show current password"}
                 >
-                  <Text style={styles.inputRightIcon}>{showCurrentPassword ? "👁️" : "👁️‍🗨️"}</Text>
+                  <Text style={[styles.inputRightIcon, { color: isDark ? "#000000" : "#1A1918", opacity: isDark ? 1 : 0.75 }]}>{showCurrentPassword ? "👁️" : "👁️‍🗨️"}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -234,11 +236,11 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
                 <Text style={[styles.label, { color: colors.textMuted }]}>NEW PASSWORD </Text>
                 <Text style={[styles.labelSubText, { color: colors.textMuted }]}>(MIN 8 CHARS)</Text>
               </View>
-              <View style={[styles.inputBoxRow, { backgroundColor: colors.inputBg, borderTopColor: colors.inputBorder, borderLeftColor: colors.inputBorder, borderRightColor: colors.inputBorder }]}>
+              <View style={[styles.inputBoxRow, { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(28, 26, 24, 0.12)" }]}>
                 <TextInput
-                  style={[styles.inputField, { color: colors.textPrimary }]}
+                  style={[styles.inputField, { color: isDark ? "#000000" : "#1A1918" }]}
                   placeholder="New Password"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#6A6663"}
                   secureTextEntry={!showNewPassword}
                   value={newPassword}
                   onChangeText={setNewPassword}
@@ -247,8 +249,8 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
                   autoComplete="off"
                   importantForAutofill="no"
                   textContentType="none"
-                  cursorColor="#E8531E"
-                  selectionColor="rgba(232, 83, 30, 0.25)"
+                  cursorColor={isDark ? "#000000" : "#E8531E"}
+                  selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(232, 83, 30, 0.25)"}
                   accessibilityLabel="New Password"
                 />
                 <TouchableOpacity
@@ -258,7 +260,7 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
                   accessibilityRole="button"
                   accessibilityLabel={showNewPassword ? "Hide new password" : "Show new password"}
                 >
-                  <Text style={styles.inputRightIcon}>{showNewPassword ? "👁️" : "👁️‍🗨️"}</Text>
+                  <Text style={[styles.inputRightIcon, { color: isDark ? "#000000" : "#1A1918", opacity: isDark ? 1 : 0.75 }]}>{showNewPassword ? "👁️" : "👁️‍🗨️"}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -266,11 +268,11 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
             {/* CONFIRM NEW PASSWORD */}
             <View style={styles.inputGroup}>
               <Text style={[styles.label, { color: colors.textMuted }]}>CONFIRM NEW PASSWORD</Text>
-              <View style={[styles.inputBoxRow, { backgroundColor: colors.inputBg, borderTopColor: colors.inputBorder, borderLeftColor: colors.inputBorder, borderRightColor: colors.inputBorder }]}>
+              <View style={[styles.inputBoxRow, { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(28, 26, 24, 0.12)" }]}>
                 <TextInput
-                  style={[styles.inputField, { color: colors.textPrimary }]}
+                  style={[styles.inputField, { color: isDark ? "#000000" : "#1A1918" }]}
                   placeholder="Confirm New Password"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#6A6663"}
                   secureTextEntry={!showConfirmPassword}
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
@@ -279,8 +281,8 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
                   autoComplete="off"
                   importantForAutofill="no"
                   textContentType="none"
-                  cursorColor="#E8531E"
-                  selectionColor="rgba(232, 83, 30, 0.25)"
+                  cursorColor={isDark ? "#000000" : "#E8531E"}
+                  selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(232, 83, 30, 0.25)"}
                   accessibilityLabel="Confirm New Password"
                 />
                 <TouchableOpacity
@@ -290,7 +292,7 @@ const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentif
                   accessibilityRole="button"
                   accessibilityLabel={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
                 >
-                  <Text style={styles.inputRightIcon}>{showConfirmPassword ? "👁️" : "👁️‍🗨️"}</Text>
+                  <Text style={[styles.inputRightIcon, { color: isDark ? "#000000" : "#1A1918", opacity: isDark ? 1 : 0.75 }]}>{showConfirmPassword ? "👁️" : "👁️‍🗨️"}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -467,7 +469,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: "#1A1918",
     letterSpacing: -0.2,
     marginBottom: 4,
   },
@@ -509,12 +511,9 @@ const styles = StyleSheet.create({
   inputBoxRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.62)",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.14)",
-    borderLeftColor: "rgba(255, 255, 255, 0.14)",
-    borderRightColor: "rgba(255, 255, 255, 0.14)",
-    borderBottomColor: "rgba(217, 119, 69, 0.18)",
+    borderColor: "rgba(28, 26, 24, 0.12)",
     borderRadius: 26,
     minHeight: 52,
   },
@@ -525,7 +524,7 @@ const styles = StyleSheet.create({
     fontFamily: "sans-serif",
     flex: 1,
     paddingHorizontal: 16,
-    color: "#FFFFFF",
+    color: "#1A1918",
     fontSize: 14,
     lineHeight: 18,
     includeFontPadding: false,

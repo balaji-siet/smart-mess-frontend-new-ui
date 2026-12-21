@@ -253,8 +253,13 @@ export const getApiUrl = (): string => {
   return CANONICAL_RENDER_API_URL;
 };
 
-// Retry delays in ms
-const RETRY_DELAYS = [800, 2000];
+// Exponential-backoff retry delays in ms (up to 3 silent retries with jitter)
+const RETRY_DELAYS = [800, 1600, 3200];
+const getRetryDelayWithJitter = (attemptIndex: number): number => {
+  const base = RETRY_DELAYS[Math.min(attemptIndex, RETRY_DELAYS.length - 1)];
+  const jitter = Math.floor(Math.random() * 250);
+  return base + jitter;
+};
 
 // Configure base defaults
 axios.defaults.timeout = 20000;
@@ -344,6 +349,18 @@ export const requestSecurityInterceptor = async (config: any) => {
     config.headers['Bypass-Tunnel-Reminder'] = 'true';
   }
 
+  // Client burst jitter (0–600 ms) on initial reservation submission to smooth peak cutoff spikes
+  if (
+    method === 'POST' &&
+    !config.__retryCount &&
+    /\/reservations\/?$/.test(effectiveUrl.split('?')[0])
+  ) {
+    const jitterMs = Math.floor(Math.random() * 601);
+    if (jitterMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, jitterMs));
+    }
+  }
+
   console.log(`[API] ${method} ${effectiveUrl}`);
   return config;
 };
@@ -388,17 +405,19 @@ axios.interceptors.response.use(
 
     const isNetworkError = !error.response || error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK';
     const isColdStartOrServerErr = status === 502 || status === 503 || status === 504;
+    const isRateLimited = status === 429;
+    const isRetryable = isNetworkError || isColdStartOrServerErr || isRateLimited;
 
     const isAuthOrDiag = config.url && (config.url.includes('/login') || config.url.includes('/diagnostics'));
-    const shouldRetry = !isAuthOrDiag && (isNetworkError || isColdStartOrServerErr) && config.__retryCount < RETRY_DELAYS.length;
+    const shouldRetry = !isAuthOrDiag && isRetryable && config.__retryCount < RETRY_DELAYS.length;
 
     if (shouldRetry) {
-      const delayMs = RETRY_DELAYS[config.__retryCount];
+      const delayMs = getRetryDelayWithJitter(config.__retryCount);
       config.__retryCount += 1;
       
       console.log(
-        `[API RETRY ${config.__retryCount}/${RETRY_DELAYS.length}] Waiting ${delayMs / 1000}s for ${config.url}... ${
-          isColdStartOrServerErr ? '(Server waking up)' : '(Network delay)'
+        `[API RETRY ${config.__retryCount}/${RETRY_DELAYS.length}] Waiting ${(delayMs / 1000).toFixed(2)}s for ${config.url}... ${
+          isRateLimited ? '(Rate limited)' : isColdStartOrServerErr ? '(Server waking up)' : '(Network delay)'
         }`
       );
 
@@ -408,7 +427,9 @@ axios.interceptors.response.use(
 
     // Format final error message if all retries fail
     let userFriendlyMsg = error.message;
-    if (isColdStartOrServerErr) {
+    if (isRateLimited) {
+      userFriendlyMsg = 'Too many requests right now. Please wait a moment and try again.';
+    } else if (isColdStartOrServerErr) {
       userFriendlyMsg = 'Server is waking up (Render free tier cold start). Please allow 30 seconds and try again.';
     } else if (isNetworkError) {
       userFriendlyMsg = 'Cannot reach the server. Please check your internet connection.';

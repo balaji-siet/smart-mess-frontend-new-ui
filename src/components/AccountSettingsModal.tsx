@@ -37,12 +37,19 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
 }) => {
   const { isDark } = useTheme();
   const accentInk = isDark ? '#FF9E57' : '#D94514';
-  const bodyInk = isDark ? '#F2EFEA' : '#1C1A18';
-  const mutedInk = isDark ? 'rgba(255, 158, 87, 0.78)' : '#6E665E';
+  const bodyInk = isDark ? '#FFFFFF' : '#1C1A18';
+  const mutedInk = isDark ? '#E7E5E4' : '#6E665E';
 
   return (
     <GlassModal visible={visible} onClose={onClose} dismissable={true}>
-      <View style={styles.container}>
+      <View
+        style={[
+          styles.container,
+          {
+            backgroundColor: isDark ? 'rgba(16, 14, 13, 0.78)' : '#FFFFFF',
+          },
+        ]}
+      >
         <View style={styles.headerRow}>
           <Text
             style={[styles.title, { color: accentInk }]}
@@ -59,15 +66,12 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
             style={[
               styles.closeBtn,
               {
-                backgroundColor: isDark
-                  ? 'rgba(16, 14, 13, 0.78)'
-                  : 'rgba(255, 255, 255, 0.72)',
+                backgroundColor: 'transparent',
                 borderColor: isDark
-                  ? 'rgba(242, 106, 33, 0.35)'
-                  : 'rgba(28, 26, 24, 0.14)',
+                  ? 'rgba(255, 255, 255, 0.22)'
+                  : 'rgba(217, 69, 20, 0.22)',
               },
             ]}
-            hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
             accessibilityRole="button"
             accessibilityLabel="Close Account Settings"
           >
@@ -86,12 +90,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
           ]}
         />
 
-        {/* 1. Notification Preferences (Meal Reminders) */}
+        {/* 1. Meal Reminders */}
         <View style={styles.sectionBlock}>
-          <Text style={[styles.sectionLabel, { color: accentInk }]}>
-            Notification Preferences
-          </Text>
-
           {typeof notificationsEnabled === 'boolean' && onToggleNotifications ? (
             <View style={styles.toggleRow}>
               <View style={styles.toggleTextCol}>
@@ -203,8 +203,8 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     paddingHorizontal: 22,
-    paddingVertical: 22,
-    gap: 16,
+    paddingVertical: 20,
+    gap: 12,
   },
   headerRow: {
     flexDirection: 'row',
@@ -219,17 +219,17 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   closeBtnText: {
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 20,
+    fontSize: 20,
+    fontWeight: '600',
+    lineHeight: 22,
   },
   divider: {
     width: '100%',
@@ -237,13 +237,6 @@ const styles = StyleSheet.create({
   },
   sectionBlock: {
     width: '100%',
-  },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    marginBottom: 8,
   },
   toggleRow: {
     flexDirection: 'row',

@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import { CompletionOrangeAshes, LIQUID_SPRING, WARM_LIQUID_PALETTE } from './liquidTheme';
 
 export interface BiometricLensButtonProps {
@@ -39,6 +40,7 @@ export const BiometricLensButton: React.FC<BiometricLensButtonProps> = ({
   style,
   accessibilityLabel = 'Biometric authentication',
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const [internalUnlocked, setInternalUnlocked] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -156,7 +158,7 @@ export const BiometricLensButton: React.FC<BiometricLensButtonProps> = ({
           <Text style={styles.unlockedText}>{unlockedLabel}</Text>
         )}
       </Animated.View>
-      {!isUnlocked && <Text style={styles.caption}>{label}</Text>}
+      {!isUnlocked && <Text style={[styles.caption, isDark && { color: '#E7E5E4' }]}>{label}</Text>}
     </Pressable>
   );
 };

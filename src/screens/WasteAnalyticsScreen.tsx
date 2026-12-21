@@ -107,10 +107,19 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
   const { isDark, colors } = useTheme();
   const darkGlassPill = isDark
-    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    ? {
+        backgroundColor: "rgba(16, 14, 13, 0.78)",
+        borderColor: "rgba(255, 255, 255, 0.16)",
+        borderTopColor: "rgba(255, 255, 255, 0.16)",
+        borderLeftColor: "rgba(255, 255, 255, 0.16)",
+        borderRightColor: "rgba(255, 255, 255, 0.16)",
+        borderBottomColor: "rgba(255, 255, 255, 0.16)",
+        borderWidth: 1,
+      }
     : undefined;
   const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
   const darkText = isDark ? { color: "#FFFFFF" } : undefined;
+  const darkSubtext = isDark ? { color: "#E7E5E4" } : undefined;
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
@@ -183,7 +192,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
           {/* Frameless Top Header (Glowing Orange Dot + SYSTEM INTELLIGENCE + Waste Analytics + 48x48 Buttons) */}
           <View style={styles.navBar}>
             <View style={styles.navLeftWrap}>
-              <Text style={[styles.navMainTitle, darkText]} accessibilityRole="header" numberOfLines={1}>
+              <Text style={[styles.navMainTitle, darkHeading]} accessibilityRole="header" numberOfLines={1}>
                 Waste Analytics
               </Text>
             </View>
@@ -196,7 +205,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
               >
-                <Text style={[styles.navArrowText, darkText]}>‹</Text>
+                <Text style={[styles.navArrowText, { color: isDark ? "#FF9E57" : "#D94514" }]}>‹</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -206,7 +215,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Refresh waste analytics"
               >
-                <Text style={[styles.navRefreshText, darkText]}>↻</Text>
+                <Text style={[styles.navRefreshText, { color: isDark ? "#FF9E57" : "#D94514" }]}>↻</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -228,7 +237,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 size="large"
                 color={smartMessGlassTheme.colors.warmOrange}
               />
-              <Text style={styles.loadingText}>
+              <Text style={[styles.loadingText, darkSubtext]}>
                 Computing food waste intelligence...
               </Text>
             </GlassCard>
@@ -239,7 +248,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.mapHeaderRow}>
                   <View style={styles.mapTitleWrap}>
                     <Text style={[styles.mapTitle, darkHeading]}>Mess Efficiency Map</Text>
-                    <Text style={styles.mapSubtitle}>
+                    <Text style={[styles.mapSubtitle, darkSubtext]}>
                       Multi-axis operational performance
                     </Text>
                   </View>
@@ -256,7 +265,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                         { backgroundColor: smartMessGlassTheme.colors.warmOrange },
                       ]}
                     />
-                    <Text style={styles.legendText}>This Week</Text>
+                    <Text style={[styles.legendText, darkText]}>This Week</Text>
                   </View>
                   <View style={styles.legendItem}>
                     <View
@@ -277,7 +286,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
               {/* 2. Floating Food Waste Percentage KPI & ElasticGlassSlider Card */}
               <GlassCard strong style={styles.kpiCard}>
                 <View style={styles.kpiTopRow}>
-                  <Text style={styles.kpiLabel}>FOOD WASTE PERCENTAGE</Text>
+                  <Text style={[styles.kpiLabel, darkHeading]}>FOOD WASTE PERCENTAGE</Text>
                   <View
                     style={[
                       styles.statusBadge,
@@ -350,7 +359,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
 
                 <View style={styles.formulaBox}>
-                  <Text style={styles.formulaHeader}>FORMULA APPLIED</Text>
+                  <Text style={[styles.formulaHeader, darkHeading]}>FORMULA APPLIED</Text>
                   <Text style={[styles.formulaText, darkText]}>
                     ((Reserved [{reservedCount}] - Actual [{actualAttendance}]) / Reserved [{reservedCount}]) × 100
                   </Text>
@@ -361,10 +370,10 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                   <View style={styles.sliderHeaderRow}>
                     <Text style={[styles.sliderTitle, darkHeading]}>Waste Alert Sensitivity</Text>
                     <View style={[styles.thresholdChip, darkGlassPill]}>
-                      <Text style={styles.thresholdChipText}>{thresholdPct}%</Text>
+                      <Text style={[styles.thresholdChipText, darkHeading]}>{thresholdPct}%</Text>
                     </View>
                   </View>
-                  <Text style={styles.sliderSub}>
+                  <Text style={[styles.sliderSub, darkSubtext]}>
                     Adjust target ceiling to simulate over-production alerts.
                   </Text>
                   <ElasticGlassSlider
@@ -375,7 +384,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                     style={styles.elasticSlider}
                   />
                   <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-                    <Text style={styles.sliderSub}>Portion Headcount Buffer</Text>
+                    <Text style={[styles.sliderSub, darkSubtext]}>Portion Headcount Buffer</Text>
                     <LiquidStepperPill
                       value={portionHeadcount}
                       onChange={setPortionHeadcount}
@@ -393,7 +402,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
               <View style={styles.activitySection}>
                 <GlassCard strong style={styles.activityHeaderBar}>
                   <Text style={[styles.sectionTitle, darkHeading]}>Activity Log & Savings</Text>
-                  <Text style={styles.accuracySummary}>
+                  <Text style={[styles.accuracySummary, darkHeading]}>
                     {accuracy}% Accuracy
                   </Text>
                 </GlassCard>
@@ -403,11 +412,11 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                   <View style={styles.mealDispatchLeft}>
                     <View style={[styles.activityTimeBox, darkGlassPill]}>
                       <Text style={[styles.activityTime, darkText]}>08:20 AM</Text>
-                      <Text style={styles.activityPeriod}>MORNING</Text>
+                      <Text style={[styles.activityPeriod, darkSubtext]}>MORNING</Text>
                     </View>
                     <View style={styles.activityContent}>
                       <Text style={[styles.activityTitle, darkText]}>Breakfast Audit</Text>
-                      <Text style={styles.activityDesc}>
+                      <Text style={[styles.activityDesc, darkSubtext]}>
                         Reserved but absent: {missedMeals}
                       </Text>
                     </View>
@@ -429,11 +438,11 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                   <View style={styles.mealDispatchLeft}>
                     <View style={[styles.activityTimeBox, darkGlassPill]}>
                       <Text style={[styles.activityTime, darkText]}>11:15 AM</Text>
-                      <Text style={styles.activityPeriod}>NOON</Text>
+                      <Text style={[styles.activityPeriod, darkSubtext]}>NOON</Text>
                     </View>
                     <View style={styles.activityContent}>
                       <Text style={[styles.activityTitle, darkText]}>Lunch Allocation</Text>
-                      <Text style={styles.activityDesc}>
+                      <Text style={[styles.activityDesc, darkSubtext]}>
                         AI demand forecast applied
                       </Text>
                     </View>
@@ -455,11 +464,11 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                   <View style={styles.mealDispatchLeft}>
                     <View style={[styles.activityTimeBox, darkGlassPill]}>
                       <Text style={[styles.activityTime, darkText]}>04:15 PM</Text>
-                      <Text style={styles.activityPeriod}>EVENING</Text>
+                      <Text style={[styles.activityPeriod, darkSubtext]}>EVENING</Text>
                     </View>
                     <View style={styles.activityContent}>
                       <Text style={[styles.activityTitle, darkText]}>Snacks Prep Check</Text>
-                      <Text style={styles.activityDesc}>
+                      <Text style={[styles.activityDesc, darkSubtext]}>
                         Portion variance: {snacksVariance}%
                       </Text>
                     </View>
@@ -468,7 +477,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                     <Text
                       style={[
                         styles.activityBadgeText,
-                        { color: "#D94514" },
+                        { color: isDark ? "#FF9E57" : "#D94514" },
                       ]}
                     >
                       Balanced
@@ -481,13 +490,13 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
                   <View style={styles.mealDispatchLeft}>
                     <View style={[styles.activityTimeBox, darkGlassPill]}>
                       <Text style={[styles.activityTime, darkText]}>06:30 PM</Text>
-                      <Text style={styles.activityPeriod}>NIGHT</Text>
+                      <Text style={[styles.activityPeriod, darkSubtext]}>NIGHT</Text>
                     </View>
                     <View style={styles.activityContent}>
                       <Text style={[styles.activityTitle, darkText]}>
                         Dinner Cutoff Dispatch
                       </Text>
-                      <Text style={styles.activityDesc}>
+                      <Text style={[styles.activityDesc, darkSubtext]}>
                         Cutoff SMS notifications synced
                       </Text>
                     </View>
@@ -516,7 +525,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
 
                 <View style={styles.tipRow}>
                   <View style={styles.tipDot} />
-                  <Text style={styles.tipText}>
+                  <Text style={[styles.tipText, darkSubtext]}>
                     Use the AI demand forecasting tool to seed predictions based
                     on historical weekday trends.
                   </Text>
@@ -524,7 +533,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
 
                 <View style={styles.tipRow}>
                   <View style={styles.tipDot} />
-                  <Text style={styles.tipText}>
+                  <Text style={[styles.tipText, darkSubtext]}>
                     Consider reducing breakfast production margin if waste exceeds{" "}
                     {thresholdPct}% consistently.
                   </Text>
@@ -532,7 +541,7 @@ const WasteAnalyticsScreen: React.FC<Props> = ({ navigation }) => {
 
                 <View style={styles.tipRow}>
                   <View style={styles.tipDot} />
-                  <Text style={styles.tipText}>
+                  <Text style={[styles.tipText, darkSubtext]}>
                     Students with high no-show ratios can be alerted
                     automatically via notifications.
                   </Text>
@@ -612,16 +621,19 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: smartMessGlassTheme.colors.porcelainLower,
-    borderWidth: 1.2,
-    borderColor: smartMessGlassTheme.colors.snellRimStart,
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1.5,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
     justifyContent: "center",
     alignItems: "center",
     shadowColor: smartMessGlassTheme.colors.shadowWarm,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 10,
-    elevation: 3,
+    elevation: 2,
   },
   navArrowText: {
     color: "#1A1918",

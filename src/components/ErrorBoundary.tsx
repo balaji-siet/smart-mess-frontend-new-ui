@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
     fontFamily: 'sans-serif',
     fontSize: 20,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: '#1A1918',
     textAlign: 'center',
     marginBottom: 8,
   },
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   },
   sectionButtonText: {
     fontFamily: 'sans-serif',
-    color: '#FFFFFF',
+    color: '#D94514',
     fontSize: 13,
     fontWeight: '800',
   },

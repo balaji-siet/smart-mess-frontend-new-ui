@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   clampValue,
   LIQUID_SPRING,
@@ -41,6 +42,7 @@ export const VoiceNoteChamber: React.FC<VoiceNoteChamberProps> = ({
   label = 'Voice Feedback',
   style,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const level = useSharedValue(clampValue(audioLevel, 0, 1));
 
@@ -95,14 +97,16 @@ export const VoiceNoteChamber: React.FC<VoiceNoteChamberProps> = ({
                       : 6,
                     backgroundColor: recording
                       ? WARM_LIQUID_PALETTE.vermilion
-                      : WARM_LIQUID_PALETTE.inkSecondary,
+                      : isDark
+                        ? '#E7E5E4'
+                        : WARM_LIQUID_PALETTE.inkSecondary,
                   },
                 ]}
               />
             ))}
           </View>
 
-          <Text style={styles.timer}>{formattedTime}</Text>
+          <Text style={[styles.timer, isDark && { color: '#FFFFFF' }]}>{formattedTime}</Text>
         </View>
       </OpticalGlassSurface>
     </Animated.View>

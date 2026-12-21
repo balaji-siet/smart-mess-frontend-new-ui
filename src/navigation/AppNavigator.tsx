@@ -58,6 +58,7 @@ const AppNavigator = () => {
 
   return (
     <Stack.Navigator
+      initialRouteName="Login"
       screenOptions={{
         headerShown: false,
         animation: 'fade',

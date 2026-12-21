@@ -30,7 +30,15 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
   const { isDark, colors } = useTheme();
   const darkGlassPill = isDark
-    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    ? {
+        backgroundColor: "rgba(16, 14, 13, 0.78)",
+        borderColor: "rgba(255, 255, 255, 0.16)",
+        borderTopColor: "rgba(255, 255, 255, 0.16)",
+        borderLeftColor: "rgba(255, 255, 255, 0.16)",
+        borderRightColor: "rgba(255, 255, 255, 0.16)",
+        borderBottomColor: "rgba(255, 255, 255, 0.16)",
+        borderWidth: 1,
+      }
     : undefined;
   const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
   const darkText = isDark ? { color: "#FFFFFF" } : undefined;
@@ -190,24 +198,24 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
         {/* Frameless Top Header (Glowing Orange Dot + SYSTEM TELEMETRY + CONFIGURATION + 48x48 Buttons) */}
         <View style={styles.navBar}>
           <View style={styles.navLeftWrap}>
-            <Text style={[styles.navTitleText, { color: colors.textPrimary }]} accessibilityRole="header">
+            <Text style={[styles.navTitleText, darkHeading]} accessibilityRole="header">
               CONFIGURATION
             </Text>
           </View>
 
           <View style={styles.navButtonsRow}>
             <TouchableOpacity
-              style={[styles.navCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
+              style={[styles.navCircleBtn, darkGlassPill]}
               onPress={() => navigation?.goBack?.()}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
-              <Text style={[styles.navArrowText, darkText]}>‹</Text>
+              <Text style={[styles.navArrowText, { color: isDark ? "#FF9E57" : "#D94514" }]}>‹</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.navCircleBtn, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
+              style={[styles.navCircleBtn, darkGlassPill]}
               onPress={runAudit}
               activeOpacity={0.75}
               accessibilityRole="button"
@@ -219,7 +227,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
                   color={smartMessGlassTheme.colors.warmOrange}
                 />
               ) : (
-                <Text style={styles.navDotsText}>↻</Text>
+                <Text style={[styles.navDotsText, { color: isDark ? "#FF9E57" : "#D94514" }]}>↻</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -228,7 +236,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
         {/* 1. Floating API Endpoint Card (Upper Porcelain over Orange Glow) */}
         <GlassCard style={styles.endpointCard}>
           <View style={styles.endpointHeaderRow}>
-            <Text style={styles.endpointLabel}>API ENDPOINT</Text>
+            <Text style={[styles.endpointLabel, darkHeading]}>API ENDPOINT</Text>
             <View
               style={[
                 styles.statusPill,
@@ -275,7 +283,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.serviceHealthHeader}>
             <Text style={[styles.serviceHealthTitle, darkHeading]}>Service Health</Text>
             <View style={[styles.checksChip, darkGlassPill]}>
-              <Text style={styles.checksChipText}>8 Checks</Text>
+              <Text style={[styles.checksChipText, darkHeading]}>8 Checks</Text>
             </View>
           </View>
 
@@ -365,7 +373,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.rowLabelTop, darkText]}>Database Name</Text>
             </View>
             <View style={[styles.dbNameChip, darkGlassPill]}>
-              <Text style={styles.dbNameChipText}>{displayDatabaseBadge}</Text>
+              <Text style={[styles.dbNameChipText, darkHeading]}>{displayDatabaseBadge}</Text>
             </View>
           </View>
 
@@ -375,7 +383,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.rowEmoji, { marginRight: 10 }]}>👥</Text>
               <Text style={[styles.rowLabelTop, darkText]}>Total Students</Text>
             </View>
-            <Text style={styles.metricValueText}>{diagnostics.totalStudents}</Text>
+            <Text style={[styles.metricValueText, darkText]}>{diagnostics.totalStudents}</Text>
           </View>
 
           {/* Row 5: Total Supervisors */}
@@ -384,7 +392,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.rowEmoji, { marginRight: 10 }]}>🛡️</Text>
               <Text style={[styles.rowLabelTop, darkText]}>Total Supervisors</Text>
             </View>
-            <Text style={styles.metricValueText}>{diagnostics.totalSupervisors}</Text>
+            <Text style={[styles.metricValueText, darkText]}>{diagnostics.totalSupervisors}</Text>
           </View>
 
           {/* Row 6: Total Reservations */}
@@ -393,7 +401,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.rowEmoji, { marginRight: 10 }]}>🍽️</Text>
               <Text style={[styles.rowLabelTop, darkText]}>Total Reservations</Text>
             </View>
-            <Text style={styles.metricValueText}>{diagnostics.totalReservations}</Text>
+            <Text style={[styles.metricValueText, darkText]}>{diagnostics.totalReservations}</Text>
           </View>
 
           {/* Row 7: Attendance Records */}
@@ -402,7 +410,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.rowEmoji, { marginRight: 10 }]}>📶</Text>
               <Text style={[styles.rowLabelTop, darkText]}>Attendance Records</Text>
             </View>
-            <Text style={styles.metricValueText}>{diagnostics.totalAttendance}</Text>
+            <Text style={[styles.metricValueText, darkText]}>{diagnostics.totalAttendance}</Text>
           </View>
 
           {/* Row 8: Response Time */}
@@ -412,7 +420,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.rowLabelTop, darkText]}>Response Time</Text>
             </View>
             <View style={styles.latencyPill}>
-              <Text style={styles.latencyPillText}>{diagnostics.responseTime}</Text>
+              <Text style={[styles.latencyPillText, darkHeading]}>{diagnostics.responseTime}</Text>
             </View>
           </View>
         </GlassCard>
@@ -427,7 +435,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
                   { backgroundColor: isError ? "#F87171" : "#22C55E" },
                 ]}
               />
-              <Text style={styles.errorTitleText}>LAST ERROR / DETAILS</Text>
+              <Text style={[styles.errorTitleText, darkHeading]}>LAST ERROR / DETAILS</Text>
             </View>
             <View
               style={[

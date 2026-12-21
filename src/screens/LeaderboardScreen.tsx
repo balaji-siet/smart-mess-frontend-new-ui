@@ -3,7 +3,6 @@ import { GlassCard } from "../components/GlassCard";
 import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GoldButton } from "../components/GoldButton";
 import { DemoBadge } from "../components/DemoBadge";
-import { ShareBloomMenu } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import React, { useState, useEffect, useLayoutEffect } from 'react';
 import {
@@ -12,7 +11,6 @@ import {
   View,
   FlatList,
   RefreshControl,
-  Share,
   TouchableOpacity,
   InteractionManager,
 } from 'react-native';
@@ -143,13 +141,23 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
           <>
         <View style={styles.navBar}>
           <TouchableOpacity
-            style={[styles.navCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
+            style={[
+              styles.navCircleBtn,
+              isDark && {
+                backgroundColor: 'rgba(16, 14, 13, 0.72)',
+                borderColor: 'rgba(255, 255, 255, 0.14)',
+                borderTopColor: 'rgba(255, 255, 255, 0.14)',
+                borderLeftColor: 'rgba(255, 255, 255, 0.14)',
+                borderRightColor: 'rgba(255, 255, 255, 0.14)',
+                borderBottomColor: 'rgba(255, 255, 255, 0.14)',
+              },
+            ]}
             onPress={() => navigation?.goBack?.()}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Text style={[styles.navArrowText, { color: colors.textPrimary }]}>‹</Text>
+            <Text style={[styles.navArrowText, { color: accentInk }]}>‹</Text>
           </TouchableOpacity>
 
           <View style={styles.navTitleWrap}>
@@ -164,55 +172,24 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
           </View>
 
           <TouchableOpacity
-            style={[styles.navCircleBtn, { backgroundColor: colors.secondaryPillBg, borderColor: colors.secondaryPillBorder }]}
+            style={[
+              styles.navCircleBtn,
+              isDark && {
+                backgroundColor: 'rgba(16, 14, 13, 0.72)',
+                borderColor: 'rgba(255, 255, 255, 0.14)',
+                borderTopColor: 'rgba(255, 255, 255, 0.14)',
+                borderLeftColor: 'rgba(255, 255, 255, 0.14)',
+                borderRightColor: 'rgba(255, 255, 255, 0.14)',
+                borderBottomColor: 'rgba(255, 255, 255, 0.14)',
+              },
+            ]}
             onPress={onRefresh}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Refresh leaderboard"
           >
-            <Text style={[styles.navRefreshText, { color: colors.textPrimary }]}>↻</Text>
+            <Text style={[styles.navRefreshText, { color: accentInk }]}>↻</Text>
           </TouchableOpacity>
-        </View>
-
-        <View style={{ alignItems: 'center', marginBottom: 14, zIndex: 20 }}>
-          <ShareBloomMenu
-            label="Share Rank / XP"
-            actions={[
-              {
-                id: 'rank',
-                label: 'Rank',
-                iconText: '🏆',
-                onPress: () => {
-                  safeHaptics.selection();
-                  Share.share({
-                    message: `SMART MESS Hostel XP Leaderboard: Check out our latest hostel sustainability rankings!`,
-                  }).catch(() => {});
-                },
-              },
-              {
-                id: 'xp',
-                label: 'XP',
-                iconText: '⚡',
-                onPress: () => {
-                  safeHaptics.selection();
-                  Share.share({
-                    message: `I'm earning Hostel XP on SMART MESS by reducing food waste!`,
-                  }).catch(() => {});
-                },
-              },
-              {
-                id: 'board',
-                label: 'Board',
-                iconText: '📋',
-                onPress: () => {
-                  safeHaptics.selection();
-                  Share.share({
-                    message: `SMART MESS XP Rankings — Join the zero-waste hostel challenge!`,
-                  }).catch(() => {});
-                },
-              },
-            ]}
-          />
         </View>
 
         <AnimatedCard style={styles.headerCard} delay={50}>
@@ -223,7 +200,7 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
             {isDemo ? <DemoBadge /> : null}
           </View>
 
-          <View style={styles.heroTitleRow}>
+          <View style={[styles.heroTitleRow, { marginBottom: 0 }]}>
             <View style={styles.heroTrophyBox}>
               <Text style={styles.heroTrophyIcon}>🏆</Text>
             </View>
@@ -234,23 +211,6 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
               <Text style={[styles.subtitle, { color: secondaryInk }]}>
                 Top student rankings awarded for consistent mess attendance & zero-wastage compliance.
               </Text>
-            </View>
-          </View>
-
-          <View style={styles.heroMetaGrid}>
-            <View style={styles.heroMetaPill}>
-              <View style={styles.heroMetaLabelRow}>
-                <View style={styles.syncedDot} />
-                <Text style={[styles.heroMetaLabel, { color: secondaryInk }]}>COMPLIANCE PERIOD</Text>
-              </View>
-              <Text style={[styles.heroMetaValue, { color: accentInk }]}>Current Semester</Text>
-            </View>
-            <View style={styles.heroMetaPill}>
-              <View style={styles.heroMetaLabelRow}>
-                <Text style={styles.heroMetaBolt}>⚡</Text>
-                <Text style={[styles.heroMetaLabel, { color: secondaryInk }]}>XP ALGORITHM</Text>
-              </View>
-              <Text style={[styles.heroMetaValue, { color: accentInk }]}>Zero-Waste Engine</Text>
             </View>
           </View>
         </AnimatedCard>
@@ -292,7 +252,6 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
                   <Text style={styles.totalCountText}>{leaderboard.length} Total</Text>
                 </View>
               </View>
-              <Text style={styles.auditSyncText}>Real-time Audit ↻</Text>
             </View>
           </View>
         )}
@@ -314,7 +273,7 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
               accessibilityLabel={`Rank ${idx + 1}, ${item.name}, ${item.roll_number}, ${points} XP`}
             >
               <View style={[styles.rankPill, isTop3 && styles.rankPillTop, isCurrentUser && styles.rankPillYou]}>
-                <Text style={[styles.rankBadge, isTop3 && styles.rankBadgeTop, isCurrentUser && styles.rankBadgeYou]}>
+                <Text style={[styles.rankBadge, { color: secondaryInk }, isTop3 && styles.rankBadgeTop, isCurrentUser && styles.rankBadgeYou]}>
                   {rankLabel}
                 </Text>
               </View>
@@ -325,7 +284,7 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
                   </Text>
                   {isCurrentUser && (
                     <View style={styles.youBadge}>
-                      <Text style={[styles.youBadgeText, !isDark && { color: '#D94514' }]}>YOU</Text>
+                      <Text style={[styles.youBadgeText, { color: isDark ? '#F26A21' : '#D94514' }]}>YOU</Text>
                     </View>
                   )}
                 </View>

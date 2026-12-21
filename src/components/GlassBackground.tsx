@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, Image, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
-import { RisingOrangeEmbers } from './liquid/liquidTheme';
 
 interface GlassBackgroundProps {
   children?: React.ReactNode;
@@ -29,12 +28,6 @@ export const GlassBackground: React.FC<GlassBackgroundProps> = ({ children, styl
         />
       </View>
       {children}
-      <View
-        style={[StyleSheet.absoluteFill, styles.embersOverlay]}
-        pointerEvents="none"
-      >
-        <RisingOrangeEmbers active={true} count={14} />
-      </View>
     </View>
   );
 };
@@ -44,10 +37,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F7F4F0',
     position: 'relative',
-  },
-  embersOverlay: {
-    zIndex: 999,
-    elevation: 999,
   },
 });
 

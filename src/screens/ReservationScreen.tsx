@@ -250,12 +250,8 @@ const ReservationScreen: React.FC = () => {
 
   const targetDate = activeTab === "custom" ? customDate : getDateString(activeTab);
 
-  // Display counts returned from read-only counts endpoint
-  const [counts, setCounts] = useState<ReservationCountData | null>(null);
-  const [countsLoading, setCountsLoading] = useState(false);
-  const countsCacheRef = React.useRef<Record<string, { breakfast: number | null; lunch: number | null; snacks: number | null; dinner: number | null }>>({});
+  // Live reservation counts panel removed per owner spec; parseMealCount() preserved.
   const activeTargetDateRef = React.useRef<string>(targetDate);
-  const countReqIdRef = React.useRef<number>(0);
 
   useEffect(() => {
     activeTargetDateRef.current = targetDate;
@@ -266,67 +262,6 @@ const ReservationScreen: React.FC = () => {
       headerShown: false,
     });
   }, [navigation]);
-
-
-
-  // Refresh live reservation statistics from existing read-only endpoint
-  const fetchReservationCounts = async (dateStr: string) => {
-    const reqId = ++countReqIdRef.current;
-    try {
-      const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
-      if (isOffline) return;
-      setCountsLoading(true);
-      const res = await axios.get(`${apiUrl}/reservations/counts`, {
-        params: { date: dateStr },
-        timeout: 6000,
-      });
-
-      // Prevent stale asynchronous responses from previous dates overwriting current selected date
-      if (reqId !== countReqIdRef.current || dateStr !== activeTargetDateRef.current) {
-        return;
-      }
-
-      if (res.data) {
-        const d = res.data;
-        const parsedBreakfast = parseMealCount(d.breakfast, d.breakfast_count);
-        const parsedLunch = parseMealCount(d.lunch, d.lunch_count);
-        const parsedSnacks = parseMealCount(d.snacks, d.snacks_count);
-        const parsedDinner = parseMealCount(d.dinner, d.dinner_count);
-
-        const freshCounts = {
-          breakfast: parsedBreakfast,
-          lunch: parsedLunch,
-          snacks: parsedSnacks,
-          dinner: parsedDinner,
-        };
-
-        // Cache confirmed values
-        countsCacheRef.current[dateStr] = freshCounts;
-
-        setCounts({
-          date: dateStr,
-          ...freshCounts,
-          isStale: false,
-        });
-      }
-    } catch (e) {
-      console.warn("Failed to fetch reservation counts for date:", dateStr, e);
-      // Retain last confirmed values only with a clearly identified stale/cached state
-      if (reqId === countReqIdRef.current && dateStr === activeTargetDateRef.current) {
-        if (countsCacheRef.current[dateStr]) {
-          setCounts({
-            date: dateStr,
-            ...countsCacheRef.current[dateStr],
-            isStale: true,
-          });
-        }
-      }
-    } finally {
-      if (reqId === countReqIdRef.current) {
-        setCountsLoading(false);
-      }
-    }
-  };
 
   // Fetch reservations for the selected date
   const fetchReservations = async (silent = false) => {
@@ -360,7 +295,6 @@ const ReservationScreen: React.FC = () => {
         setWindowDetails(response.data.settings);
       }
       setServerTime(response.data.serverTime);
-      await fetchReservationCounts(targetDate);
       setIsOfflineMode(false);
       const now = new Date().toISOString();
       setLastSyncTime(now);
@@ -618,7 +552,6 @@ const ReservationScreen: React.FC = () => {
         dinner: reservations.dinner
       }, { headers });
 
-      await fetchReservationCounts(targetDate);
       (["breakfast", "lunch", "snacks", "dinner"] as const).forEach(m => {
         const mealKey = m;
         if (reservations[mealKey]) {
@@ -651,11 +584,6 @@ const ReservationScreen: React.FC = () => {
     if (event.type === "set" && selectedDate) {
       const canonical = parseDateToCanonical(selectedDate);
       activeTargetDateRef.current = canonical;
-      if (countsCacheRef.current[canonical]) {
-        setCounts({ date: canonical, ...countsCacheRef.current[canonical], isStale: true });
-      } else {
-        setCounts(null);
-      }
       setCustomDate(canonical);
       setActiveTab("custom");
     }
@@ -837,11 +765,6 @@ const ReservationScreen: React.FC = () => {
             const tab = key as "today" | "tomorrow";
             const dateStr = getDateString(tab);
             activeTargetDateRef.current = dateStr;
-            if (countsCacheRef.current[dateStr]) {
-              setCounts({ date: dateStr, ...countsCacheRef.current[dateStr], isStale: true });
-            } else {
-              setCounts(null);
-            }
             setActiveTab(tab);
           }}
           style={styles.tabsContainer}
@@ -879,60 +802,6 @@ const ReservationScreen: React.FC = () => {
             formatWindowSchedule(windowDetails.dinner, targetDate, "dinner")
           )}
         </View>
-      )}
-
-      {/* Submission Counts Preview with Success Pop */}
-      {counts && (
-        <MotiView
-          from={{ opacity: 0, scale: 0.94, translateY: 10 }}
-          animate={{ opacity: 1, scale: 1, translateY: 0 }}
-          transition={{ type: "spring", damping: 18 }}
-        >
-        <GlassCard strong={true} style={styles.countsCard}>
-          <View style={styles.countsHeaderRow}>
-            <Text style={[styles.countsTitle, { color: accentInk }]}>Live Total Reservation Counts for {formatDisplayDate(counts.date || targetDate)}</Text>
-            {counts.isStale && (
-              <View style={styles.cachedBadge}>
-                <Text style={styles.cachedBadgeText}>🕒 Cached</Text>
-              </View>
-            )}
-          </View>
-          <View style={styles.countsRow}>
-            <View style={styles.countItem}>
-              <Text style={[styles.countNumber, { color: accentInk }]}>
-                {counts.breakfast !== null ? counts.breakfast : "—"}
-              </Text>
-              <Text style={[styles.countLabel, { color: secondaryInk }]}>
-                {counts.breakfast !== null ? "Breakfast" : "Breakfast (Unavailable)"}
-              </Text>
-            </View>
-            <View style={styles.countItem}>
-              <Text style={[styles.countNumber, { color: accentInk }]}>
-                {counts.lunch !== null ? counts.lunch : "—"}
-              </Text>
-              <Text style={[styles.countLabel, { color: secondaryInk }]}>
-                {counts.lunch !== null ? "Lunch" : "Lunch (Unavailable)"}
-              </Text>
-            </View>
-            <View style={styles.countItem}>
-              <Text style={[styles.countNumber, { color: accentInk }]}>
-                {counts.snacks !== null ? counts.snacks : "—"}
-              </Text>
-              <Text style={[styles.countLabel, { color: secondaryInk }]}>
-                {counts.snacks !== null ? "Snacks" : "Snacks (Unavailable)"}
-              </Text>
-            </View>
-            <View style={styles.countItem}>
-              <Text style={[styles.countNumber, { color: accentInk }]}>
-                {counts.dinner !== null ? counts.dinner : "—"}
-              </Text>
-              <Text style={[styles.countLabel, { color: secondaryInk }]}>
-                {counts.dinner !== null ? "Dinner" : "Dinner (Unavailable)"}
-              </Text>
-            </View>
-          </View>
-        </GlassCard>
-        </MotiView>
       )}
 
       {/* Submit Button with 120ms Spring Press Feedback, shake and multi-state UI */}
@@ -1041,17 +910,7 @@ const ReservationMealCard = React.memo<ReservationMealCardProps>(({
         animate={{ opacity: 1, translateY: 0, scale: 1 }}
         transition={{ type: "timing", duration: reducedMotion ? 0 : 320, delay: reducedMotion ? 0 : delay }}
       >
-        <GlassCard
-          style={[
-            styles.mealCard,
-            {
-              borderLeftColor: isReserved ? "#22C55E" : config.cardBorder,
-              borderLeftWidth: isReserved ? 5 : 4,
-              borderColor: isReserved ? "rgba(21, 128, 61, 0.35)" : isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(217, 69, 20, 0.22)",
-              borderWidth: 1.5,
-            }
-          ]}
-        >
+        <GlassCard style={styles.mealCard}>
 
         {/* Meal Header */}
         <View style={styles.mealHeader}>
@@ -1090,20 +949,14 @@ const ReservationMealCard = React.memo<ReservationMealCardProps>(({
 
         {/* Bottom Actions Row */}
         <View style={[styles.bottomActionsRow, !isDark && { borderTopColor: "rgba(26, 25, 24, 0.08)" }]}>
-          <View style={styles.timeSelectorWrap}>
-            <Text style={[styles.timePrefixIcon, { color: secondaryInk }]}>🕒 Pickup Time:</Text>
-            <TimePickerField
-              value={pickupTime || config.defaultTime}
-              onChange={(_canonical, display) => onPickupTimeChange(meal, display)}
-              disabled={saving || (!isOpen && !isOfflineMode)}
-              placeholder="Select Time"
-              style={styles.timePickerContainer}
-            />
-          </View>
-
           <View style={styles.switchContainer}>
-            <Text style={[styles.statusSlantedText, { color: secondaryInk }, isReserved && styles.statusSlantedReserved]}>
-              {statusText}
+            <Text
+              style={[
+                styles.reserveLabelText,
+                { color: isDark ? "#FF9E57" : "#D94514" },
+              ]}
+            >
+              Reserve
             </Text>
             <Switch
               value={isReserved}
@@ -1117,13 +970,14 @@ const ReservationMealCard = React.memo<ReservationMealCardProps>(({
           </View>
         </View>
 
-        <View style={{ marginTop: 12, gap: 10 }}>
+        <View style={{ marginTop: 10, gap: 6, marginBottom: 0 }}>
           <MagneticSavePill
             saved={isFavorite}
             onToggle={(next) => onFavoriteToggle(meal, next)}
             label="Save Favorite"
             savedLabel="Favorited"
             collectionLabel={title}
+            style={{ paddingBottom: 0, marginBottom: isFavorite ? 4 : -26 }}
           />
           {!isReserved && (isOpen || isOfflineMode) ? (
             <SlideToConfirmPill
@@ -1204,12 +1058,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.16)",
-    shadowColor: "#A8A29E",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.10,
-    shadowRadius: 12,
-    elevation: 3,
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
   },
   backIcon: {
     fontFamily: "sans-serif",
@@ -1346,7 +1198,9 @@ const styles = StyleSheet.create({
   },
   mealCard: {
     borderRadius: 26,
-    padding: 18,
+    paddingTop: 18,
+    paddingHorizontal: 18,
+    paddingBottom: 0,
   },
   mealHeader: {
     flexDirection: "row",
@@ -1467,11 +1321,20 @@ const styles = StyleSheet.create({
   bottomActionsRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     borderTopWidth: 1,
     borderTopColor: "rgba(255, 255, 255, 0.10)",
-    paddingTop: 12,
+    paddingTop: 8,
     minHeight: 48,
+  },
+  reserveLabelText: {
+    fontFamily: "sans-serif",
+    fontSize: 13,
+    lineHeight: 17,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "700",
+    marginRight: 8,
   },
   timeSelectorWrap: {
     flex: 1,

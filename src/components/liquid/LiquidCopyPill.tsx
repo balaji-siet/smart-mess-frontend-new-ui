@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   LIQUID_SPRING,
   OpticalGlassSurface,
@@ -35,6 +36,7 @@ export const LiquidCopyPill: React.FC<LiquidCopyPillProps> = ({
   onCopy,
   style,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -95,7 +97,7 @@ export const LiquidCopyPill: React.FC<LiquidCopyPillProps> = ({
           accessibilityLabel={copied ? copiedLabel : label}
           style={styles.pill}
         >
-          <Text style={styles.pillText}>{label}</Text>
+          <Text style={[styles.pillText, isDark && { color: '#FFFFFF' }]}>{label}</Text>
         </Pressable>
       </OpticalGlassSurface>
     </View>

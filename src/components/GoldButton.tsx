@@ -96,7 +96,7 @@ export const GoldButton: React.FC<GoldButtonProps> = ({
     isPrimary && styles.primaryText,
     isSecondary && [
       styles.secondaryText,
-      { color: isDark ? '#FFFFFF' : '#D94514' },
+      { color: isDark ? '#FF9E57' : '#D94514' },
     ],
     isDanger && styles.dangerText,
     textStyle,

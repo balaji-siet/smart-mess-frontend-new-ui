@@ -231,12 +231,13 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   style={[
                     styles.backBtn,
                     isDark && {
-                      backgroundColor: "rgba(16, 14, 13, 0.72)",
-                      borderColor: "rgba(255, 255, 255, 0.14)",
-                      borderTopColor: "rgba(255, 255, 255, 0.14)",
-                      borderLeftColor: "rgba(255, 255, 255, 0.14)",
-                      borderRightColor: "rgba(255, 255, 255, 0.14)",
-                      borderBottomColor: "rgba(255, 255, 255, 0.14)",
+                      backgroundColor: "rgba(16, 14, 13, 0.78)",
+                      borderColor: "rgba(255, 255, 255, 0.16)",
+                      borderTopColor: "rgba(255, 255, 255, 0.16)",
+                      borderLeftColor: "rgba(255, 255, 255, 0.16)",
+                      borderRightColor: "rgba(255, 255, 255, 0.16)",
+                      borderBottomColor: "rgba(255, 255, 255, 0.16)",
+                      borderWidth: 1,
                     },
                   ]}
                   onPress={() => navigation.goBack()}
@@ -319,7 +320,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   ref={nameInputRef}
                   style={[
                     styles.input,
-                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
                     focusedField === "name" && styles.inputFocused,
                     !!fieldErrors.name && styles.inputError
                   ]}
@@ -331,7 +332,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   cursorColor="#E8531E"
                   selectionColor="rgba(232, 83, 30, 0.25)"
                   placeholder="e.g. Alice Smith"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                   accessibilityLabel="Full Name"
                   value={name}
                   onChangeText={(text) => {
@@ -355,7 +356,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   ref={rollInputRef}
                   style={[
                     styles.input,
-                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
                     styles.tabularInput,
                     focusedField === "rollNumber" && styles.inputFocused,
                     !!fieldErrors.rollNumber && styles.inputError
@@ -368,7 +369,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   cursorColor="#E8531E"
                   selectionColor="rgba(232, 83, 30, 0.25)"
                   placeholder={activeTab === "Student" ? "e.g. RA1001" : "e.g. SUP104"}
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                   accessibilityLabel={activeTab === "Student" ? "Roll Number" : "Staff ID"}
                   value={rollNumber}
                   onChangeText={(text) => {
@@ -399,7 +400,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                     ref={authCodeInputRef}
                     style={[
                       styles.input,
-                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
                       focusedField === "authorizationCode" && styles.inputFocused,
                       !!fieldErrors.authorizationCode && styles.inputError
                     ]}
@@ -411,7 +412,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                     cursorColor="#E8531E"
                     selectionColor="rgba(232, 83, 30, 0.25)"
                     placeholder="Enter Admin Provisioning Key"
-                    placeholderTextColor={colors.textMuted}
+                    placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                     accessibilityLabel="Admin Authorization Code"
                     secureTextEntry
                     value={authorizationCode}
@@ -439,7 +440,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                       ref={departmentInputRef}
                       style={[
                         styles.input,
-                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
                         focusedField === "department" && styles.inputFocused,
                         !!fieldErrors.department && styles.inputError
                       ]}
@@ -451,7 +452,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                       cursorColor="#E8531E"
                       selectionColor="rgba(232, 83, 30, 0.25)"
                       placeholder="E.G. CSE"
-                      placeholderTextColor={colors.textMuted}
+                      placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                       accessibilityLabel="Department"
                       value={department}
                       onChangeText={(text) => {
@@ -473,7 +474,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                       ref={hostelBlockInputRef}
                       style={[
                         styles.input,
-                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
                         focusedField === "hostelBlock" && styles.inputFocused,
                         !!fieldErrors.hostelBlock && styles.inputError
                       ]}
@@ -485,7 +486,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                       cursorColor="#E8531E"
                       selectionColor="rgba(232, 83, 30, 0.25)"
                       placeholder="e.g. A-Block"
-                      placeholderTextColor={colors.textMuted}
+                      placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                       accessibilityLabel="Hostel Block"
                       value={hostelBlock}
                       onChangeText={(text) => {
@@ -509,7 +510,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   ref={mobileInputRef}
                   style={[
                     styles.input,
-                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
                     styles.tabularInput,
                     focusedField === "mobileNumber" && styles.inputFocused,
                     !!fieldErrors.mobileNumber && styles.inputError
@@ -522,7 +523,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   cursorColor="#E8531E"
                   selectionColor="rgba(232, 83, 30, 0.25)"
                   placeholder="Enter 10-digit mobile number"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                   accessibilityLabel="Mobile Number"
                   value={mobileNumber}
                   onChangeText={(text) => {
@@ -545,7 +546,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   ref={emailInputRef}
                   style={[
                     styles.input,
-                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)", color: colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
                     focusedField === "email" && styles.inputFocused,
                     !!fieldErrors.email && styles.inputError
                   ]}
@@ -557,7 +558,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   cursorColor="#E8531E"
                   selectionColor="rgba(232, 83, 30, 0.25)"
                   placeholder="e.g. alice@college.edu"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                   accessibilityLabel="Email Address"
                   value={email}
                   onChangeText={(text) => {
@@ -581,14 +582,14 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                 <View
                   style={[
                     styles.inputContainer,
-                    { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" },
+                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)" },
                     focusedField === "password" && styles.inputFocused,
                     !!fieldErrors.password && styles.inputContainerError
                   ]}
                 >
                   <TextInput
                     ref={passwordInputRef}
-                    style={[styles.inputWithToggle, { color: colors.textPrimary }]}
+                    style={[styles.inputWithToggle, { color: isDark ? "#000000" : colors.textPrimary }]}
                     onFocus={() => setFocusedField("password")}
                     onBlur={() => setFocusedField(null)}
                     autoComplete="off"
@@ -597,7 +598,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                     cursorColor="#E8531E"
                     selectionColor="rgba(232, 83, 30, 0.25)"
                     placeholder="Create a strong password"
-                    placeholderTextColor={colors.textMuted}
+                    placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
                     accessibilityLabel="Password"
                     secureTextEntry={!showPassword}
                     value={password}
@@ -662,7 +663,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               />
 
               <View style={styles.loginLinkContainer}>
-                <Text style={styles.loginText}>Already registered? </Text>
+                <Text style={[styles.loginText, { color: colors.textSecondary }]}>Already registered? </Text>
                 <TouchableOpacity
                   style={styles.signInLinkBtn}
                   onPress={() => {
@@ -672,7 +673,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   accessibilityRole="button"
                   accessibilityLabel="Sign In to existing account"
                 >
-                  <Text style={styles.loginLink}>Sign In</Text>
+                  <Text style={[styles.loginLink, { color: isDark ? "#F26A21" : "#D94514" }]}>Sign In</Text>
                 </TouchableOpacity>
               </View>
               </View>
@@ -915,7 +916,6 @@ const styles = StyleSheet.create({
   inputFocused: {
     borderColor: "#E8531E",
     borderWidth: 1.5,
-    backgroundColor: "rgba(8, 8, 8, 0.85)",
   },
   inputError: {
     borderColor: "#F87171",
@@ -923,9 +923,9 @@ const styles = StyleSheet.create({
   },
   input: {
     ...smartMessGlassTheme.input,
-    backgroundColor: "rgba(8, 8, 8, 0.75)",
+    backgroundColor: "#FFFFFF",
     color: "#1A1918",
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderColor: "rgba(26, 25, 24, 0.12)",
     borderWidth: 1,
     borderRadius: 26,
     paddingHorizontal: 16,
@@ -940,8 +940,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     ...smartMessGlassTheme.input,
-    backgroundColor: "rgba(8, 8, 8, 0.75)",
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    backgroundColor: "#FFFFFF",
+    borderColor: "rgba(26, 25, 24, 0.12)",
     borderWidth: 1,
     borderRadius: 26,
     minHeight: 52,

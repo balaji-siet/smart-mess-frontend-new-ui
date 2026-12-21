@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   LIQUID_SPRING,
   OpticalGlassSurface,
@@ -38,6 +39,7 @@ export const DynamicLiveStatusPill: React.FC<DynamicLiveStatusPillProps> = ({
   endAccessibilityLabel = 'End live session',
   style,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const pulse = useSharedValue(0.4);
   const orbSplit = useSharedValue(active ? 1 : 0);
@@ -88,10 +90,10 @@ export const DynamicLiveStatusPill: React.FC<DynamicLiveStatusPillProps> = ({
             <Animated.View style={[styles.waveBar, barStyle2]} />
             <Animated.View style={[styles.waveBar, barStyle3]} />
           </View>
-          <Text style={styles.label} numberOfLines={1} ellipsizeMode="tail">
+          <Text style={[styles.label, isDark && { color: '#FFFFFF' }]} numberOfLines={1} ellipsizeMode="tail">
             {label}
           </Text>
-          <Text style={styles.timer} numberOfLines={1}>
+          <Text style={[styles.timer, isDark && { color: '#FF9E57' }]} numberOfLines={1}>
             {timerText}
           </Text>
         </View>

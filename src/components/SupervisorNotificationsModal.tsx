@@ -231,7 +231,7 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
                   accessibilityRole="button"
                   accessibilityLabel="Refresh Feed"
                 >
-                  <Text style={styles.refreshBtnText}>↻ Refresh</Text>
+                  <Text style={[styles.refreshBtnText, { color: isDark ? "#FF9E57" : "#D94514" }]}>↻ Refresh</Text>
                 </TouchableOpacity>
               </View>
 
@@ -259,7 +259,7 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
                           {item.title}
                         </Text>
                         <View style={styles.audienceBadge}>
-                          <Text style={styles.audienceBadgeText}>
+                          <Text style={[styles.audienceBadgeText, { color: isDark ? "#FF9E57" : "#D94514" }]}>
                             {(item.target_audience || "all").toUpperCase()}
                           </Text>
                         </View>
@@ -288,19 +288,21 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
 
               {/* Notice Title Field */}
               <Text style={[styles.inputLabel, { color: colors.textMuted }]}>NOTICE TITLE</Text>
-              <View style={[styles.titleInputWrap, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+              <View style={[styles.titleInputWrap, { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(28, 26, 24, 0.12)" }]}>
                 <TextInput
-                  style={[styles.titleInput, { color: colors.textPrimary }]}
+                  style={[styles.titleInput, { color: isDark ? "#000000" : "#1A1918" }]}
                   value={title}
                   onChangeText={(txt) => {
                     setTitle(txt);
                     if (dispatchStatusText) setDispatchStatusText(null);
                   }}
                   placeholder="e.g. Lunch Cutoff Extended 15 Mins"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#6A6663"}
+                  cursorColor={isDark ? "#000000" : "#E8531E"}
+                  selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(232, 83, 30, 0.25)"}
                   accessibilityLabel="Notice Title"
                 />
-                <Text style={styles.inputTrailingIcon}>🔔</Text>
+                <Text style={[styles.inputTrailingIcon, { color: isDark ? "#000000" : "#1A1918" }]}>🔔</Text>
               </View>
 
               {/* Target Audience Segmented Pill Selector */}
@@ -342,14 +344,16 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
               {/* Message Details Field */}
               <Text style={[styles.inputLabel, { marginTop: 14, color: colors.textMuted }]}>MESSAGE DETAILS</Text>
               <TextInput
-                style={[styles.textAreaInput, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.textPrimary }]}
+                style={[styles.textAreaInput, { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(28, 26, 24, 0.12)", color: isDark ? "#000000" : "#1A1918" }]}
                 value={message}
                 onChangeText={(txt) => {
                   setMessage(txt);
                   if (dispatchStatusText) setDispatchStatusText(null);
                 }}
                 placeholder="Enter details of the operational notice..."
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#6A6663"}
+                cursorColor={isDark ? "#000000" : "#E8531E"}
+                selectionColor={isDark ? "rgba(0, 0, 0, 0.25)" : "rgba(232, 83, 30, 0.25)"}
                 multiline
                 numberOfLines={4}
                 accessibilityLabel="Message Details"
@@ -358,7 +362,7 @@ export const SupervisorNotificationsModal: React.FC<Props> = ({
               {dispatchStatusText ? (
                 <View style={styles.dispatchStatusChip} accessibilityLiveRegion="polite">
                   <Text style={styles.dispatchStatusIcon}>✓</Text>
-                  <Text style={styles.dispatchStatusText}>{dispatchStatusText}</Text>
+                  <Text style={[styles.dispatchStatusText, { color: isDark ? "#FFFFFF" : "#1A1918" }]}>{dispatchStatusText}</Text>
                 </View>
               ) : null}
 
@@ -578,7 +582,7 @@ const styles = StyleSheet.create({
   },
   refreshBtnText: {
     fontFamily: "sans-serif",
-    color: "#FFFFFF",
+    color: "#D94514",
     fontSize: 12,
     fontWeight: "800",
   },
@@ -678,7 +682,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "700",
-    color: "#5C2818",
+    color: "#D94514",
   },
   noticeMessage: {
     fontFamily: "sans-serif",
@@ -715,9 +719,9 @@ const styles = StyleSheet.create({
   titleInputWrap: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderColor: "rgba(28, 26, 24, 0.12)",
     borderRadius: 9999,
     minHeight: 52,
     paddingHorizontal: 16,
@@ -730,7 +734,7 @@ const styles = StyleSheet.create({
   titleInput: {
     fontFamily: "sans-serif",
     flex: 1,
-    color: "#FFFFFF",
+    color: "#1A1918",
     fontSize: 14,
     lineHeight: 20,
     includeFontPadding: false,
@@ -759,12 +763,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   audienceOptionBtnActive: {
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    backgroundColor: "#D94514",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.96)",
+    borderColor: "rgba(255, 255, 255, 0.28)",
     shadowColor: "#5C2818",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.10,
+    shadowOpacity: 0.14,
     shadowRadius: 10,
     elevation: 3,
   },
@@ -782,13 +786,13 @@ const styles = StyleSheet.create({
   },
   textAreaInput: {
     fontFamily: "sans-serif",
-    backgroundColor: "rgba(255, 255, 255, 0.68)",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderColor: "rgba(28, 26, 24, 0.12)",
     borderRadius: 24,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    color: "#FFFFFF",
+    color: "#1A1918",
     fontSize: 14,
     minHeight: 112,
     textAlignVertical: "top",
@@ -812,7 +816,7 @@ const styles = StyleSheet.create({
   dispatchStatusText: {
     fontFamily: "sans-serif",
     fontSize: 13,
-    color: "#FFFFFF",
+    color: "#1A1918",
     fontWeight: "600",
     flex: 1,
   },

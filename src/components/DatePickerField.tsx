@@ -16,6 +16,7 @@ import {
   dateStringToDate,
   getTodayDateString,
 } from '../utils/dateUtils';
+import { useTheme } from '../context/ThemeContext';
 
 interface DatePickerFieldProps {
   label?: string;
@@ -42,6 +43,7 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
   error,
   testID,
 }) => {
+  const { isDark } = useTheme();
   const [showPicker, setShowPicker] = useState<boolean>(false);
 
   const currentDateObj = dateStringToDate(value);
@@ -66,7 +68,9 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
 
   return (
     <View style={[styles.container, style]}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? (
+        <Text style={[styles.label, isDark && styles.labelDark]}>{label}</Text>
+      ) : null}
 
       <TouchableOpacity
         testID={testID}
@@ -77,12 +81,20 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
         accessibilityLabel={label ? `${label}: ${displayString || placeholder}` : displayString || placeholder}
         style={[
           styles.fieldContainer,
+          isDark ? styles.fieldContainerDark : styles.fieldContainerLight,
           disabled && styles.disabledContainer,
           error ? styles.errorBorder : null,
         ]}
       >
-        <Text style={styles.icon}>📅</Text>
-        <Text style={[styles.valueText, !displayString && styles.placeholderText]}>
+        <Text style={[styles.icon, isDark && styles.iconDark]}>📅</Text>
+        <Text
+          style={[
+            styles.valueText,
+            isDark && styles.valueTextDark,
+            !displayString && styles.placeholderText,
+            !displayString && isDark && styles.placeholderTextDark,
+          ]}
+        >
           {displayString || placeholder}
         </Text>
       </TouchableOpacity>
@@ -97,7 +109,7 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
           minimumDate={minimumDate}
           maximumDate={maximumDate}
           onChange={handleNativeChange}
-          themeVariant="light"
+          themeVariant={isDark ? 'dark' : 'light'}
         />
       )}
 
@@ -114,8 +126,20 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
             activeOpacity={1}
             onPress={() => setShowPicker(false)}
           >
-            <View style={styles.webModalContent}>
-              <Text style={styles.webModalTitle}>Select Date (YYYY-MM-DD)</Text>
+            <View
+              style={[
+                styles.webModalContent,
+                isDark ? styles.webModalContentDark : styles.webModalContentLight,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.webModalTitle,
+                  { color: isDark ? '#FFFFFF' : '#1A1918' },
+                ]}
+              >
+                Select Date (YYYY-MM-DD)
+              </Text>
               <input
                 type="date"
                 defaultValue={parseDateToCanonical(value) || getTodayDateString()}
@@ -123,9 +147,11 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
                   padding: 12,
                   fontSize: 16,
                   borderRadius: 12,
-                  border: '1px solid rgba(255, 255, 255, 0.14)',
-                  backgroundColor: 'rgba(255, 255, 255, 0.62)',
-                  color: '#FFFFFF',
+                  border: isDark
+                    ? '1px solid rgba(242, 106, 33, 0.9)'
+                    : '1px solid rgba(28, 26, 24, 0.14)',
+                  backgroundColor: isDark ? '#F26A21' : '#FFFFFF',
+                  color: isDark ? '#000000' : '#1A1918',
                   outline: 'none',
                   width: '100%',
                   boxSizing: 'border-box',
@@ -167,16 +193,26 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     letterSpacing: 0.3,
   },
+  labelDark: {
+    color: '#FF9E57',
+  },
   fieldContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(217, 119, 69, 0.22)',
-    paddingHorizontal: 4,
+    borderRadius: 12,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     minHeight: 48,
+  },
+  fieldContainerLight: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(28, 26, 24, 0.12)',
+  },
+  fieldContainerDark: {
+    backgroundColor: '#F26A21',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 106, 33, 0.9)',
   },
   disabledContainer: {
     opacity: 0.5,
@@ -188,6 +224,10 @@ const styles = StyleSheet.create({
     fontFamily: 'sans-serif',
     fontSize: 16,
     marginRight: 8,
+    color: '#1A1918',
+  },
+  iconDark: {
+    color: '#000000',
   },
   valueText: {
     fontFamily: 'sans-serif',
@@ -196,10 +236,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
+  valueTextDark: {
+    color: '#000000',
+  },
   placeholderText: {
     fontFamily: 'sans-serif',
     color: '#6A6663',
     fontWeight: '400',
+  },
+  placeholderTextDark: {
+    color: 'rgba(0, 0, 0, 0.65)',
   },
   errorText: {
     fontFamily: 'sans-serif',
@@ -215,16 +261,22 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   webModalContent: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderRadius: 24,
     padding: 20,
     width: 280,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
     shadowColor: '#5C2818',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.14,
     shadowRadius: 24,
+  },
+  webModalContentLight: {
+    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(28, 26, 24, 0.12)',
+  },
+  webModalContentDark: {
+    backgroundColor: 'rgba(16, 14, 13, 0.92)',
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
   webModalTitle: {
     fontFamily: 'sans-serif',
@@ -236,7 +288,7 @@ const styles = StyleSheet.create({
   },
   webCloseBtn: {
     marginTop: 14,
-    backgroundColor: '#242426',
+    backgroundColor: '#D94514',
     paddingVertical: 12,
     minHeight: 48,
     borderRadius: 14,

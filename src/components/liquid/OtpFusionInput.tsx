@@ -18,6 +18,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   CompletionOrangeAshes,
   LIQUID_SPRING,
@@ -54,6 +55,7 @@ export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
   style,
   accessibilityLabel = 'One-time passcode input',
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const inputRef = useRef<TextInput>(null);
   const sanitized = value.replace(/[^0-9]/g, '').slice(0, length);
@@ -163,12 +165,15 @@ export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
                   key={idx}
                   style={[
                     styles.digitTile,
+                    isDark && styles.digitTileDark,
                     isFocused && styles.digitTileFocused,
                     error && styles.digitTileError,
                     isComplete && styles.digitTileFused,
                   ]}
                 >
-                  <Text style={styles.digitText}>{digit || '•'}</Text>
+                  <Text style={[styles.digitText, isDark && styles.digitTextDark]}>
+                    {digit || '•'}
+                  </Text>
                 </View>
               );
             })}
@@ -219,11 +224,15 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 14,
-    backgroundColor: WARM_LIQUID_PALETTE.smokedGlass,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: WARM_LIQUID_PALETTE.smokedGlassBorder,
+    borderColor: 'rgba(28, 26, 24, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  digitTileDark: {
+    backgroundColor: '#F26A21',
+    borderColor: 'rgba(242, 106, 33, 0.9)',
   },
   digitTileFocused: {
     borderColor: WARM_LIQUID_PALETTE.warmOrange,
@@ -242,6 +251,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: WARM_LIQUID_PALETTE.inkPrimary,
     fontVariant: ['tabular-nums'],
+  },
+  digitTextDark: {
+    color: '#000000',
   },
   verifiedOverlay: {
     ...StyleSheet.absoluteFillObject,

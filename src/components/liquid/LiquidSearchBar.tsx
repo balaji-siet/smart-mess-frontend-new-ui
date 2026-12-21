@@ -16,6 +16,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   LIQUID_SPRING,
   OpticalGlassSurface,
@@ -47,6 +48,7 @@ export const LiquidSearchBar: React.FC<LiquidSearchBarProps> = ({
   style,
   accessibilityLabel = 'Search',
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const hasQuery = value.trim().length > 0;
   const showBadge = hasQuery && matchCount !== undefined;
@@ -88,19 +90,34 @@ export const LiquidSearchBar: React.FC<LiquidSearchBarProps> = ({
         </OpticalGlassSurface>
       </Animated.View>
 
-      <OpticalGlassSurface borderRadius={26} style={styles.capsule}>
+      <View
+        style={[
+          styles.capsule,
+          isDark ? styles.capsuleDark : styles.capsuleLight,
+        ]}
+      >
         <View style={styles.row}>
-          <Text style={styles.searchIcon} accessibilityElementsHidden>
+          <Text
+            style={[
+              styles.searchIcon,
+              isDark && styles.searchIconDark,
+            ]}
+            accessibilityElementsHidden
+          >
             ⌕
           </Text>
           <TextInput
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
-            placeholderTextColor={WARM_LIQUID_PALETTE.inkSecondary}
+            placeholderTextColor={
+              isDark ? 'rgba(0, 0, 0, 0.65)' : WARM_LIQUID_PALETTE.inkSecondary
+            }
+            cursorColor={isDark ? '#000000' : '#E8531E'}
+            selectionColor={isDark ? 'rgba(0, 0, 0, 0.25)' : 'rgba(232, 83, 30, 0.25)'}
             accessibilityLabel={accessibilityLabel}
             returnKeyType="search"
-            style={styles.input}
+            style={[styles.input, isDark && styles.inputDark]}
           />
           {hasQuery && (
             <Pressable
@@ -113,11 +130,15 @@ export const LiquidSearchBar: React.FC<LiquidSearchBarProps> = ({
               }}
               style={styles.clearBtn}
             >
-              <Text style={styles.clearText}>✕</Text>
+              <Text
+                style={[styles.clearText, isDark && styles.clearTextDark]}
+              >
+                ✕
+              </Text>
             </Pressable>
           )}
         </View>
-      </OpticalGlassSurface>
+      </View>
     </View>
   );
 };
@@ -153,6 +174,17 @@ const styles = StyleSheet.create({
   },
   capsule: {
     minHeight: 52,
+    borderRadius: 26,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  capsuleLight: {
+    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(28, 26, 24, 0.12)',
+  },
+  capsuleDark: {
+    backgroundColor: '#F26A21',
+    borderColor: 'rgba(242, 106, 33, 0.9)',
   },
   row: {
     flexDirection: 'row',
@@ -166,12 +198,18 @@ const styles = StyleSheet.create({
     color: WARM_LIQUID_PALETTE.inkSecondary,
     marginRight: 8,
   },
+  searchIconDark: {
+    color: '#000000',
+  },
   input: {
     flex: 1,
     minHeight: 48,
     fontSize: 15,
     fontWeight: '500',
     color: WARM_LIQUID_PALETTE.inkPrimary,
+  },
+  inputDark: {
+    color: '#000000',
   },
   clearBtn: {
     minWidth: 48,
@@ -183,6 +221,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: WARM_LIQUID_PALETTE.inkSecondary,
+  },
+  clearTextDark: {
+    color: '#000000',
   },
 });
 

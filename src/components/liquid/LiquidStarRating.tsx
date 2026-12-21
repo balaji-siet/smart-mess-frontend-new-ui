@@ -55,6 +55,7 @@ const StarNode: React.FC<StarNodeProps> = ({
   onPress,
   disabled,
 }) => {
+  const { isDark } = useTheme();
   const animStyle = useAnimatedStyle(() => {
     const dx = fingerX.value - starCenterX;
     const gaussianWave = 14 * Math.exp(-(dx * dx) / 900);
@@ -75,7 +76,14 @@ const StarNode: React.FC<StarNodeProps> = ({
         accessibilityState={{ selected: active, disabled }}
         style={styles.starTouch}
       >
-        <Text style={[styles.starGlyph, active ? styles.starActive : styles.starInactive]}>
+        <Text
+          style={[
+            styles.starGlyph,
+            active
+              ? styles.starActive
+              : [styles.starInactive, isDark && { color: '#E7E5E4' }],
+          ]}
+        >
           {active ? '★' : '☆'}
         </Text>
       </Pressable>

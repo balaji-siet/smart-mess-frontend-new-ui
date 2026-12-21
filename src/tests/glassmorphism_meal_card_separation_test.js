@@ -130,7 +130,8 @@ console.log('\n--- 4. ReservationScreen Meal Separation & Token Purification ---
 const resCode = fs.readFileSync('src/screens/ReservationScreen.tsx', 'utf8');
 
 assert(
-  resCode.includes('<GlassCard\n          style={[\n            styles.mealCard'),
+  resCode.includes('<GlassCard style={styles.mealCard}>') ||
+    resCode.includes('<GlassCard\n          style={[\n            styles.mealCard'),
   '[FAIL] ReservationScreen renderMealItem must render individual GlassCards'
 );
 assert(

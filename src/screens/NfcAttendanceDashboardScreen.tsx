@@ -2,7 +2,7 @@ import { GlassCard } from "../components/GlassCard";
 import { GlassBackground } from "../components/GlassBackground";
 import { GlassBottomNav } from "../components/GlassBottomNav";
 import { GoldButton } from "../components/GoldButton";
-import { DynamicLiveStatusPill, LiquidSegmentedTabs } from "../components/liquid";
+import { LiquidSegmentedTabs } from "../components/liquid";
 import { parseMealCount } from "../utils/countUtils";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import React, { useState, useEffect } from "react";
@@ -54,7 +54,15 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
   const { isDark, colors } = useTheme();
   const darkGlassPill = isDark
-    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    ? {
+        backgroundColor: "rgba(16, 14, 13, 0.78)",
+        borderColor: "rgba(255, 255, 255, 0.16)",
+        borderTopColor: "rgba(255, 255, 255, 0.16)",
+        borderLeftColor: "rgba(255, 255, 255, 0.16)",
+        borderRightColor: "rgba(255, 255, 255, 0.16)",
+        borderBottomColor: "rgba(255, 255, 255, 0.16)",
+        borderWidth: 1,
+      }
     : undefined;
   const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
   const darkText = isDark ? { color: "#FFFFFF" } : undefined;
@@ -121,7 +129,7 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
       <GlassBackground style={styles.container}>
         <SafeAreaView style={styles.loadingContainer} edges={["top", "left", "right"]}>
           <ActivityIndicator size="large" color={smartMessGlassTheme.colors.warmOrange} />
-          <Text style={styles.loadingText}>Connecting to NFC reader stream...</Text>
+          <Text style={[styles.loadingText, darkSubtext]}>Connecting to NFC reader stream...</Text>
         </SafeAreaView>
       </GlassBackground>
     );
@@ -165,11 +173,11 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityRole="button"
           accessibilityLabel="Back to Supervisor Dashboard"
         >
-          <Text style={[styles.navArrowText, darkText]}>‹</Text>
+          <Text style={[styles.navArrowText, { color: isDark ? "#FF9E57" : "#D94514" }]}>‹</Text>
         </TouchableOpacity>
 
         <View style={styles.navTitleRow}>
-          <Text style={[styles.navTitleText, darkText]} accessibilityRole="header">NFC Live</Text>
+          <Text style={[styles.navTitleText, darkHeading]} accessibilityRole="header">NFC Live</Text>
         </View>
 
         <TouchableOpacity
@@ -179,22 +187,12 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityRole="button"
           accessibilityLabel="Refresh NFC attendance statistics"
         >
-          <Text style={[styles.navDotsText, darkText]}>↻</Text>
+          <Text style={[styles.navDotsText, { color: isDark ? "#FF9E57" : "#D94514" }]}>↻</Text>
         </TouchableOpacity>
       </View>
 
       {/* 1. Floating Hero Monitor Card */}
       <GlassCard strong style={styles.heroCard}>
-        <View style={styles.headerTagRow}>
-          <View style={styles.badgePill}>
-            <View style={styles.greenDutyDot} />
-            <Text style={styles.badgeText}>SUPERVISOR LIVE MONITOR</Text>
-          </View>
-          <View style={[styles.gatePill, darkGlassPill]}>
-            <Text style={styles.gateText}>Today • Gate #1</Text>
-          </View>
-        </View>
-
         <Text style={[styles.mainTitlePrimary, darkHeading]}>NFC Live Attendance Dashboard</Text>
         <Text style={[styles.mainSubTitle, darkSubtext]}>
           Real-time student mess entry status and verification monitoring feed.
@@ -243,31 +241,11 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.statLabel, darkHeading]}>TOTAL HOSTEL STUDENTS</Text>
               <View style={styles.statValueRow}>
                 <Text style={[styles.statNumber, darkText]}>{totalStudents}</Text>
-                <Text style={[styles.statSuffix, { color: "#6A6663" }]}> Registered</Text>
+                <Text style={[styles.statSuffix, { color: isDark ? "#E7E5E4" : "#6A6663" }]}> Registered</Text>
               </View>
             </View>
             <View style={styles.statIconBox}>
               <Text style={styles.statEmoji}>👥</Text>
-            </View>
-          </View>
-        </GlassCard>
-
-        {/* Card 2: Meal Reservations */}
-        <GlassCard style={styles.metricCard}>
-          <View
-            style={styles.summaryStatRow}
-            accessibilityRole="text"
-            accessibilityLabel={`Meal Reservations: ${totalReserved} Booked for ${mealTitle}`}
-          >
-            <View style={styles.statLeft}>
-              <Text style={[styles.statLabel, darkHeading]}>MEAL RESERVATIONS</Text>
-              <View style={styles.statValueRow}>
-                <Text style={[styles.statNumber, { color: smartMessGlassTheme.colors.warmOrange }]}>{totalReserved}</Text>
-                <Text style={[styles.statSuffix, { color: "#6A6663" }]}> Booked for {mealTitle}</Text>
-              </View>
-            </View>
-            <View style={styles.statIconBox}>
-              <Text style={styles.statEmoji}>📖</Text>
             </View>
           </View>
         </GlassCard>
@@ -283,7 +261,7 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.statLabel, { color: "#15803D" }]}>ACTUAL ATTENDED</Text>
               <View style={styles.statValueRow}>
                 <Text style={[styles.statNumber, { color: "#15803D" }]}>{actualAttendance}</Text>
-                <Text style={[styles.statSuffix, { color: "#6A6663" }]}> Verified entry</Text>
+                <Text style={[styles.statSuffix, { color: isDark ? "#E7E5E4" : "#6A6663" }]}> Verified entry</Text>
               </View>
             </View>
             <View style={styles.statIconBox}>
@@ -303,7 +281,7 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.statLabel, { color: "#D13B1C" }]}>NOT ATTENDED (ABSENT)</Text>
               <View style={styles.statValueRow}>
                 <Text style={[styles.statNumber, { color: "#D13B1C" }]}>{notAttended}</Text>
-                <Text style={[styles.statSuffix, { color: "#6A6663" }]}> No check-in</Text>
+                <Text style={[styles.statSuffix, { color: isDark ? "#E7E5E4" : "#6A6663" }]}> No check-in</Text>
               </View>
             </View>
             <View style={styles.statIconBox}>
@@ -315,18 +293,24 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
 
       {/* 4. Floating Today's Attendance Rate Card */}
       <GlassCard style={styles.pctCard}>
-        <Text style={styles.pctLabel}>TODAY'S ATTENDANCE RATE</Text>
+        <Text style={[styles.pctLabel, darkHeading]}>TODAY'S ATTENDANCE RATE</Text>
 
         <View
-          style={styles.pctCircleOuter}
+          style={[
+            styles.pctCircleOuter,
+            isDark && {
+              backgroundColor: "rgba(16, 14, 13, 0.78)",
+              borderColor: "rgba(255, 255, 255, 0.16)",
+            },
+          ]}
           accessibilityRole="text"
           accessibilityLabel={`${attendanceRate} percent attendance rate`}
         >
           <Text style={[styles.pctValue, darkText]}>{attendanceRate}%</Text>
-          <Text style={styles.pctRateTag}>RATE</Text>
+          <Text style={[styles.pctRateTag, darkSubtext]}>RATE</Text>
         </View>
 
-        <Text style={styles.pctSub}>Of students who reserved a meal today</Text>
+        <Text style={[styles.pctSub, darkSubtext]}>Of students who reserved a meal today</Text>
       </GlassCard>
 
       {/* 5. Floating Live Mess Entrance Scanning Feed */}
@@ -348,20 +332,11 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
           )}
         </View>
 
-        <DynamicLiveStatusPill
-          label={streamActive ? "NFC Stream Live" : "Stream Paused"}
-          timerText={`${recentScans.length} scans`}
-          active={streamActive}
-          onEnd={() => setStreamActive((prev) => !prev)}
-          endAccessibilityLabel={streamActive ? "Pause live NFC scan stream" : "Resume live NFC scan stream"}
-          style={{ marginBottom: 14 }}
-        />
-
         {/* Live Terminal / Reader Box */}
         <View style={styles.terminalContainer}>
           <FingerprintGraphic />
 
-          <Text style={styles.waitingText}>
+          <Text style={[styles.waitingText, darkSubtext]}>
             Waiting for student NFC card taps at the gate...
           </Text>
 
@@ -370,42 +345,31 @@ const NfcAttendanceDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.activityBarNeon} />
           </View>
 
-          <Text style={styles.terminalSubText}>
+          <Text style={[styles.terminalSubText, darkSubtext]}>
             NFC READER: TERMINAL A1 ONLINE
           </Text>
         </View>
 
-        {/* Recent Live Scans Feed List (if any) or Hardware-Ready Standby */}
-        {recentScans.length > 0 ? (
+        {/* Recent Live Scans Feed List (if any) */}
+        {recentScans.length > 0 && (
           <View style={styles.scansList}>
-            <Text style={styles.recentScansHeader}>RECENT CARD DETECTIONS</Text>
+            <Text style={[styles.recentScansHeader, darkHeading]}>RECENT CARD DETECTIONS</Text>
             {recentScans.map((scan, idx) => (
               <View key={idx} style={styles.feedRow}>
                 <View style={styles.feedRowLeft}>
                   <Text style={[styles.studentName, darkText]}>{scan.student_name}</Text>
-                  <Text style={styles.studentMeta}>
+                  <Text style={[styles.studentMeta, darkSubtext]}>
                     {scan.roll_number} • {scan.department} • {scan.hostel_block}
                   </Text>
                 </View>
                 <View style={styles.feedRowRight}>
-                  <Text style={styles.entryTime}>{scan.entry_time}</Text>
+                  <Text style={[styles.entryTime, darkText]}>{scan.entry_time}</Text>
                   <View style={styles.mealTag}>
-                    <Text style={styles.mealTagText}>{scan.meal_type?.toUpperCase()}</Text>
+                    <Text style={[styles.mealTagText, darkHeading]}>{scan.meal_type?.toUpperCase()}</Text>
                   </View>
                 </View>
               </View>
             ))}
-          </View>
-        ) : (
-          <View
-            style={[styles.standbyBanner, darkGlassPill]}
-            accessibilityRole="text"
-            accessibilityLabel="NFC Reader Standby — Ready for Hardware. Manual and QR attendance remain active. Connect an ESP32 and RC522 reader to stream live card taps."
-          >
-            <Text style={[styles.standbyTitle, darkHeading]}>NFC Reader Standby — Ready for Hardware</Text>
-            <Text style={styles.standbyNote}>
-              Manual &amp; QR attendance remain active. Connect an ESP32 + RC522 reader to stream live card taps.
-            </Text>
           </View>
         )}
       </GlassCard>
@@ -459,12 +423,15 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(14, 14, 14, 0.78)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#FFFFFF",
+    shadowColor: "#5C2818",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -673,10 +640,10 @@ const styles = StyleSheet.create({
     height: 140,
     borderRadius: 70,
     borderWidth: 4,
-    borderColor: "rgba(232, 83, 30, 0.35)",
+    borderColor: "rgba(232, 83, 30, 0.28)",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(14, 14, 14, 0.78)",
+    backgroundColor: "#FFFFFF",
   },
   pctValue: {
     fontFamily: "sans-serif",

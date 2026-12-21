@@ -44,7 +44,15 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
   const { apiUrl } = useAuth();
   const { isDark, colors } = useTheme();
   const darkGlassPill = isDark
-    ? { backgroundColor: "rgba(16, 14, 13, 0.78)", borderColor: "rgba(255, 255, 255, 0.16)", borderWidth: 1 }
+    ? {
+        backgroundColor: "rgba(16, 14, 13, 0.78)",
+        borderColor: "rgba(255, 255, 255, 0.16)",
+        borderTopColor: "rgba(255, 255, 255, 0.16)",
+        borderLeftColor: "rgba(255, 255, 255, 0.16)",
+        borderRightColor: "rgba(255, 255, 255, 0.16)",
+        borderBottomColor: "rgba(255, 255, 255, 0.16)",
+        borderWidth: 1,
+      }
     : undefined;
   const darkHeading = isDark ? { color: "#FF9E57" } : undefined;
   const darkText = isDark ? { color: "#FFFFFF" } : undefined;
@@ -134,11 +142,11 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityRole="button"
           accessibilityLabel="Back to Supervisor Dashboard"
         >
-          <Text style={[styles.navArrowText, darkText]}>‹</Text>
+          <Text style={[styles.navArrowText, { color: isDark ? "#FF9E57" : "#D94514" }]}>‹</Text>
         </TouchableOpacity>
 
         <View style={styles.navTitleRow}>
-          <Text style={[styles.navTitleText, darkText]} accessibilityRole="header">No-Show List</Text>
+          <Text style={[styles.navTitleText, darkHeading]} accessibilityRole="header">No-Show List</Text>
         </View>
 
         <TouchableOpacity
@@ -148,22 +156,12 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
           accessibilityRole="button"
           accessibilityLabel="Refresh no-show list"
         >
-          <Text style={[styles.navDotsText, darkText]}>↻</Text>
+          <Text style={[styles.navDotsText, { color: isDark ? "#FF9E57" : "#D94514" }]}>↻</Text>
         </TouchableOpacity>
       </View>
 
       {/* 1. Floating Hero Audit Card */}
       <GlassCard strong style={styles.heroCard}>
-        <View style={styles.headerTagRow}>
-          <View style={styles.badgePill}>
-            <View style={styles.greenDutyDot} />
-            <Text style={styles.badgeText}>ATTENDANCE AUDIT</Text>
-          </View>
-          <View style={[styles.gatePill, darkGlassPill]}>
-            <Text style={styles.gateText}>Today • Gate #1</Text>
-          </View>
-        </View>
-
         <Text style={[styles.mainTitleWhite, darkHeading]}>No-Show Tracking (Missed Meals)</Text>
         <Text style={[styles.mainSubTitle, darkSubtext]}>
           List of students who reserved a meal but did not scan entering the mess.
@@ -175,10 +173,7 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.filterHeaderRow}>
           <View style={styles.filterHeaderLeft}>
             <Text style={styles.clockIcon}>🕐</Text>
-            <Text style={styles.filterLabel}>SELECT MEAL PERIOD</Text>
-          </View>
-          <View style={styles.currentShiftBadge}>
-            <Text style={styles.currentShiftText}>Current Shift</Text>
+            <Text style={[styles.filterLabel, darkHeading]}>SELECT MEAL PERIOD</Text>
           </View>
         </View>
 
@@ -195,16 +190,6 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
           style={styles.mealSelector}
           accessibilityLabel="Select meal period"
         />
-
-        {/* Gate Hours Row */}
-        <View style={styles.gateHoursRow}>
-          <Text style={styles.gateHoursLabel}>
-            {mealType.charAt(0).toUpperCase() + mealType.slice(1)} Gate Hours: {gateHours}
-          </Text>
-          <View style={styles.gateStatusBadge}>
-            <Text style={styles.gateStatusClosed}>Closed</Text>
-          </View>
-        </View>
       </GlassCard>
 
       {/* Search Bar (SDF LiquidSearchBar) */}
@@ -220,30 +205,23 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
           {loading ? (
             <View style={styles.loadingBox}>
               <ActivityIndicator size="large" color="#E8531E" />
-              <Text style={styles.loadingText}>Fetching attendance scan log...</Text>
+              <Text style={[styles.loadingText, darkSubtext]}>Fetching attendance scan log...</Text>
             </View>
           ) : (
             <GlassCard style={styles.absenteesCard}>
               <View style={styles.cardHeader}>
                 <Text style={[styles.cardTitle, darkHeading]}>Absentees with Reservations</Text>
                 <View style={styles.countBadge}>
-                  <Text style={styles.countBadgeText}>{filteredStudents.length} Students</Text>
+                  <Text style={[styles.countBadgeText, darkHeading]}>{filteredStudents.length} Students</Text>
                 </View>
               </View>
 
               {filteredStudents.length === 0 && (
                 <View style={styles.emptyContainer}>
-                  <EmptyRadarGraphic />
-
                   <Text style={[styles.emptyTitle, darkSubtext]}>
                     {searchQuery.trim()
                       ? "No matching students found."
                       : "Awesome! No no-shows detected for this meal."}
-                  </Text>
-                  <Text style={styles.emptySubText}>
-                    {searchQuery.trim()
-                      ? "Try clearing or refining your search query."
-                      : `All students who reserved ${mealType} verified their presence through NFC terminals at the dining hall gate.`}
                   </Text>
                 </View>
               )}
@@ -258,7 +236,7 @@ const NonAttendingStudentsScreen: React.FC<Props> = ({ navigation }) => {
           </View>
           <View style={styles.studentInfo}>
             <Text style={[styles.studentName, darkText]}>{student.student_name}</Text>
-            <Text style={styles.studentMeta}>
+            <Text style={[styles.studentMeta, darkSubtext]}>
               Roll: {student.roll_number} • Dept: {student.department}
             </Text>
           </View>
@@ -313,12 +291,15 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(14, 14, 14, 0.78)",
+    backgroundColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderTopColor: "#FFFFFF",
+    borderLeftColor: "rgba(255, 255, 255, 0.85)",
+    borderRightColor: "rgba(255, 255, 255, 0.85)",
+    borderBottomColor: "rgba(255, 255, 255, 0.85)",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#FFFFFF",
+    shadowColor: "#5C2818",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -471,7 +452,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   mealSelector: {
-    marginBottom: 14,
+    marginBottom: 0,
   },
   searchBarWrap: {
     marginBottom: 16,
@@ -517,7 +498,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 8,
   },
   cardTitle: {
     fontFamily: "sans-serif",
@@ -557,7 +538,7 @@ const styles = StyleSheet.create({
   // Radar Empty State
   emptyContainer: {
     alignItems: "center",
-    paddingVertical: 16,
+    paddingVertical: 4,
   },
   radarEmptyOuter: {
     width: 124,
@@ -601,7 +582,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: "#1A1918",
     textAlign: "center",
-    marginBottom: 10,
+    marginBottom: 0,
     paddingHorizontal: 8,
   },
   emptySubText: {

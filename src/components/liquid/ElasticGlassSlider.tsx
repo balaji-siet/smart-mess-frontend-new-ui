@@ -17,6 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { safeHaptics } from '../../utils/haptics';
+import { useTheme } from '../../context/ThemeContext';
 import {
   clampValue,
   OpticalGlassSurface,
@@ -49,6 +50,7 @@ export const ElasticGlassSlider: React.FC<ElasticGlassSliderProps> = ({
   disabled = false,
   style,
 }) => {
+  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const [measuredWidth, setMeasuredWidth] = useState(BASE_W);
   const clampedValue = clampValue(value, 0, 1);
@@ -127,8 +129,8 @@ export const ElasticGlassSlider: React.FC<ElasticGlassSliderProps> = ({
           </Animated.View>
 
           <View style={styles.labelsRow} pointerEvents="none">
-            <Text style={styles.label}>{label}</Text>
-            <Text style={styles.valueText}>{formatValue(clampedValue)}</Text>
+            <Text style={[styles.label, isDark && { color: '#FFFFFF' }]}>{label}</Text>
+            <Text style={[styles.valueText, isDark && { color: '#FF9E57' }]}>{formatValue(clampedValue)}</Text>
           </View>
         </View>
       </OpticalGlassSurface>
