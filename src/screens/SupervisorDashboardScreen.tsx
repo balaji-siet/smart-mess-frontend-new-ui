@@ -888,10 +888,6 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={[styles.profileName, isDark && { color: "#FFFFFF" }]} numberOfLines={1}>{supervisorName}</Text>
                 <Text style={[styles.profileRole, isDark && { color: "#E7E5E4" }]} numberOfLines={1}>{supervisorRole}</Text>
               </View>
-              <View style={styles.onDutyPill}>
-                <View style={styles.greenDutyDot} />
-                <Text style={styles.onDutyText}>On Duty</Text>
-              </View>
             </View>
 
             <View style={styles.gaugeTitleRow}>
@@ -1016,7 +1012,19 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       )}
 
       {/* Supervisor Management Tools Grid */}
-      <View style={styles.toolsSectionHeader}>
+      <View
+        style={[
+          styles.toolsSectionHeader,
+          isDark && {
+            backgroundColor: 'rgba(16, 14, 13, 0.64)',
+            borderWidth: 1.25,
+            borderTopColor: 'rgba(255, 255, 255, 0.34)',
+            borderLeftColor: 'rgba(255, 255, 255, 0.34)',
+            borderBottomColor: 'rgba(255, 158, 87, 0.22)',
+            borderRightColor: 'rgba(255, 158, 87, 0.22)',
+          },
+        ]}
+      >
         <Text style={[styles.toolsTitle, isDark && { color: "#FF9E57" }]}>Supervisor Tools</Text>
       </View>
 

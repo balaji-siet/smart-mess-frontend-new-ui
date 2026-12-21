@@ -9,20 +9,18 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { safeHaptics } from '../../utils/haptics';
-import { useTheme } from '../../context/ThemeContext';
 import {
   CompletionOrangeAshes,
   LIQUID_SPRING,
   OpticalGlassSurface,
   SNAPPY_SPRING,
-  WARM_LIQUID_PALETTE,
 } from './liquidTheme';
 
 export interface LiquidReactionItem {
   id: string;
   emoji: string;
   label: string;
-  count: number;
+  count?: number;
 }
 
 export interface LiquidReactionDockProps {
@@ -69,7 +67,7 @@ const ReactionOrb: React.FC<ReactionOrbProps> = ({
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${item.label}, ${item.count}`}
+        accessibilityLabel={item.label}
         accessibilityState={{ selected: isSelected }}
         style={[styles.orb, isSelected && styles.orbSelected]}
       >
@@ -91,7 +89,6 @@ export const LiquidReactionDock: React.FC<LiquidReactionDockProps> = ({
   open: controlledOpen,
   style,
 }) => {
-  const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = controlledOpen ?? internalOpen;
@@ -106,7 +103,6 @@ export const LiquidReactionDock: React.FC<LiquidReactionDockProps> = ({
       : withSpring(target, LIQUID_SPRING);
   }, [isOpen, reducedMotion, dockBud]);
 
-  const totalCount = reactions.reduce((sum, r) => sum + r.count, 0);
   const activeItem = reactions.find((r) => r.id === selectedId) ?? reactions[0];
 
   const dockStyle = useAnimatedStyle(() => ({
@@ -163,12 +159,11 @@ export const LiquidReactionDock: React.FC<LiquidReactionDockProps> = ({
             }
           }}
           accessibilityRole="button"
-          accessibilityLabel={`Reactions: ${totalCount}`}
+          accessibilityLabel={activeItem ? `Reaction: ${activeItem.label}` : 'Reactions'}
           accessibilityState={{ expanded: isOpen }}
           style={styles.counterPill}
         >
           <Text style={styles.counterEmoji}>{activeItem?.emoji ?? '✨'}</Text>
-          <Text style={[styles.counterText, isDark && { color: '#FFFFFF' }]}>{totalCount}</Text>
         </Pressable>
       </OpticalGlassSurface>
     </View>
@@ -206,21 +201,13 @@ const styles = StyleSheet.create({
   },
   counterPill: {
     minHeight: 48,
-    minWidth: 88,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
+    minWidth: 48,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
   },
   counterEmoji: {
-    fontSize: 16,
-  },
-  counterText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: WARM_LIQUID_PALETTE.inkPrimary,
-    fontVariant: ['tabular-nums'],
+    fontSize: 18,
   },
 });
 

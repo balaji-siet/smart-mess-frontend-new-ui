@@ -49,57 +49,6 @@ interface Props {
   navigation: HomeScreenNavigationProp;
 }
 
-interface LeaderboardUser {
-  name: string;
-  roll_number: string;
-  department: string;
-  hostel_block?: string;
-  points: number;
-}
-
-const LeaderboardRow = React.memo<{
-  item: LeaderboardUser;
-  idx: number;
-  isCurrentStudent: boolean;
-  accentInk: string;
-  secondaryInk: string;
-}>(({ item, idx, isCurrentStudent, accentInk, secondaryInk }) => {
-  const isTop3 = idx < 3;
-  const badgeEmoji = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '';
-  return (
-    <View
-      style={[
-        styles.leaderboardRow,
-        isTop3 && styles.topThreeRow,
-        isCurrentStudent && styles.currentUserRow,
-      ]}
-    >
-      <Text style={[styles.leaderboardRankText, { color: secondaryInk }, isTop3 && styles.topThreeRank, { flex: 0.6 }]}>
-        {badgeEmoji || `${idx + 1}`}
-      </Text>
-      <View style={{ flex: 2 }}>
-        <Text style={[styles.leaderboardName, { color: accentInk }, isCurrentStudent && styles.boldText]} numberOfLines={1}>
-          {item.name}
-        </Text>
-        <Text style={[styles.leaderboardRoll, { color: secondaryInk }]} numberOfLines={1}>
-          {item.roll_number}
-        </Text>
-      </View>
-      <View style={{ flex: 1.2 }}>
-        <Text style={[styles.leaderboardSubText, { color: secondaryInk }]} numberOfLines={1}>
-          {item.hostel_block || 'Hostel'}
-        </Text>
-        <Text style={[styles.leaderboardSubText, { color: secondaryInk }]} numberOfLines={1}>
-          {item.department || ''}
-        </Text>
-      </View>
-      <Text style={[styles.leaderboardPoints, { flex: 1, textAlign: 'right' }]}>
-        {item.points ?? 0} XP
-      </Text>
-    </View>
-  );
-});
-
 const MealStatusRow = React.memo<{
   mealKey: 'breakfast' | 'lunch' | 'snacks' | 'dinner';
   emoji: string;
@@ -312,8 +261,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   });
 
   // Leaderboard state
-  const [leaderboard, setLeaderboard] = useState<LeaderboardUser[]>([]);
-  const [isDemoLeaderboard, setIsDemoLeaderboard] = useState<boolean>(false);
 
   // Rate Today's Food state
   const [selectedMood, setSelectedMood] = useState<string | null>(null);
@@ -367,9 +314,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
     if (isOffline) {
       setMealStatuses({ breakfast: 'UNKNOWN', lunch: 'UNKNOWN', snacks: 'UNKNOWN', dinner: 'UNKNOWN' });
-      const lbDisplay = getDisplayData(null, DEMO_LEADERBOARD);
-      setLeaderboard(lbDisplay.data);
-      setIsDemoLeaderboard(lbDisplay.isDemo);
       setLoading(false);
       return;
     }
@@ -381,11 +325,10 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       tomorrow.setDate(tomorrow.getDate() + 1);
       const tomorrowDateStr = tomorrow.toISOString().split('T')[0];
 
-      // Safe Parallel Execution: Fetch all 5 independent data points simultaneously
-      const [profileRes, todayRes, lbRes, ratingsRes, tomorrowRes] = await Promise.allSettled([
+      // Safe Parallel Execution: Fetch all 4 independent data points simultaneously
+      const [profileRes, todayRes, ratingsRes, tomorrowRes] = await Promise.allSettled([
         axios.get(`${apiUrl}/me`, { timeout: 8000 }),
         axios.get(`${apiUrl}/reservations/today`, { params: { date: todayStr }, timeout: 8000 }),
-        axios.get(`${apiUrl}/leaderboard`, { timeout: 8000 }),
         axios.get(`${apiUrl}/ratings/today`, { timeout: 8000 }),
         axios.get(`${apiUrl}/reservations/today`, { params: { date: tomorrowDateStr }, timeout: 8000 })
       ]);
@@ -457,16 +400,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         setMealStatuses({ breakfast: 'UNKNOWN', lunch: 'UNKNOWN', snacks: 'UNKNOWN', dinner: 'UNKNOWN' });
       }
 
-      // 3. Process Leaderboard
-      const lbData = lbRes.status === 'fulfilled' ? lbRes.value.data : null;
-      const lbDisplay = getDisplayData(
-        lbData,
-        DEMO_LEADERBOARD,
-        (l) => Array.isArray(l) && l.length > 0
-      );
-      setLeaderboard(lbDisplay.data);
-      setIsDemoLeaderboard(lbDisplay.isDemo);
-
       // 4. Process Today's Ratings
       if (ratingsRes.status === 'fulfilled' && Array.isArray(ratingsRes.value.data)) {
         const ratingsMap: Record<string, number> = { breakfast: 0, lunch: 0, snacks: 0, dinner: 0 };
@@ -491,9 +424,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     } catch (err) {
       console.error('Error loading Home Screen data, falling back to cache:', err);
       setMealStatuses({ breakfast: 'UNKNOWN', lunch: 'UNKNOWN', snacks: 'UNKNOWN', dinner: 'UNKNOWN' });
-      const lbDisplay = getDisplayData(null, DEMO_LEADERBOARD);
-      setLeaderboard(lbDisplay.data);
-      setIsDemoLeaderboard(lbDisplay.isDemo);
     } finally {
       setLoading(false);
     }
@@ -994,45 +924,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           </AnimatedCard>
         </View>
       </View>
-
-      {/* ======================================================= */}
-      {/* 3. LEADERBOARD SECTION                                  */}
-      {/* ======================================================= */}
-      <SectionErrorBoundary sectionName="Leaderboard">
-        <AnimatedCard style={styles.mainSectionCard} delay={220} strong>
-          <View style={styles.sectionHeaderFlex}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.sectionTitle, { color: accentInk }]}>🏆 Top Hostel Participants</Text>
-              <Text style={[styles.sectionSubtitle, { color: secondaryInk }]}>Leaderboard for regular attendance and reservation compliance.</Text>
-            </View>
-            {isDemoLeaderboard && <DemoBadge />}
-          </View>
-
-          <View style={[styles.leaderboardHeader, !isDark && { borderBottomColor: 'rgba(26, 25, 24, 0.10)' }]}>
-            <Text style={[styles.leaderboardHeaderCell, { color: secondaryInk, flex: 0.6 }]}>Rank</Text>
-            <Text style={[styles.leaderboardHeaderCell, { color: secondaryInk, flex: 2 }]}>Student</Text>
-            <Text style={[styles.leaderboardHeaderCell, { color: secondaryInk, flex: 1.2 }]}>Block / Dept</Text>
-            <Text style={[styles.leaderboardHeaderCell, { color: secondaryInk, flex: 1, textAlign: 'right' }]}>Points</Text>
-          </View>
-
-          {loading ? (
-            <Text style={[styles.emptyLeaderboardText, { color: secondaryInk }]}>Loading leaderboard...</Text>
-          ) : !Array.isArray(leaderboard) || leaderboard.length === 0 ? (
-            <Text style={[styles.emptyLeaderboardText, { color: secondaryInk }]}>No points recorded yet. Be first on NFC check-in!</Text>
-          ) : (
-            leaderboard.slice(0, 10).map((item, idx) => (
-              <LeaderboardRow
-                key={item.roll_number || idx}
-                item={item}
-                idx={idx}
-                isCurrentStudent={Boolean(user?.roll_number && item.roll_number === user.roll_number)}
-                accentInk={accentInk}
-                secondaryInk={secondaryInk}
-              />
-            ))
-          )}
-        </AnimatedCard>
-      </SectionErrorBoundary>
 
       {/* ======================================================= */}
       {/* 4. FEEDBACK / RATE TODAY'S FOOD SECTION                 */}
@@ -1571,74 +1462,6 @@ const styles = StyleSheet.create({
     color: '#A8A29E',
     marginBottom: 12,
     lineHeight: 16,
-  },
-
-  // Leaderboard styles
-  leaderboardHeader: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.10)',
-    paddingBottom: 8,
-    marginBottom: 6,
-  },
-  leaderboardHeaderCell: {
-    color: '#A8A29E',
-    fontSize: 11,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-  },
-  leaderboardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(26, 25, 24, 0.08)',
-  },
-  topThreeRow: {},
-  currentUserRow: {
-    backgroundColor: 'rgba(232, 83, 30, 0.08)',
-    borderRadius: 10,
-    paddingHorizontal: 6,
-  },
-  leaderboardRankText: {
-    color: '#A8A29E',
-    fontSize: 13,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
-  },
-  topThreeRank: {
-    fontSize: 18,
-  },
-  leaderboardName: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  boldText: {
-    fontWeight: '800',
-    color: '#E8531E',
-  },
-  leaderboardRoll: {
-    color: '#A8A29E',
-    fontSize: 11,
-    marginTop: 1,
-    fontVariant: ['tabular-nums'],
-  },
-  leaderboardSubText: {
-    color: '#A8A29E',
-    fontSize: 11,
-  },
-  leaderboardPoints: {
-    color: '#22C55E',
-    fontSize: 12.5,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
-  },
-  emptyLeaderboardText: {
-    color: '#A8A29E',
-    fontSize: 12.5,
-    textAlign: 'center',
-    paddingVertical: 20,
   },
 
   // Feedback styles
