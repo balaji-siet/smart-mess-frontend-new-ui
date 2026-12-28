@@ -463,25 +463,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <EclipseModeSwitch value={isDark} onValueChange={toggleTheme} />
-              <TouchableOpacity
-                style={[
-                  styles.gearButton,
-                  isDark && {
-                    backgroundColor: "rgba(16, 14, 13, 0.56)",
-                    borderTopColor: "rgba(255, 255, 255, 0.34)",
-                    borderLeftColor: "rgba(255, 255, 255, 0.34)",
-                    borderRightColor: "rgba(255, 158, 87, 0.22)",
-                    borderBottomColor: "rgba(255, 158, 87, 0.22)",
-                  },
-                ]}
-                onPress={toggleSettings}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel="Open server configuration settings"
-              >
-                <Text style={[styles.gearIcon, { color: colors.textPrimary }]}>⚙️</Text>
-              </TouchableOpacity>
             </View>
+          </View>
 
           {/* Banner Card: "Smart Planning, Zero Wastage" */}
           <GlassCard style={styles.bannerCard}>
@@ -972,7 +955,6 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           )}
 
         </View>
-      </View>
     </ScrollView>
   );
 
