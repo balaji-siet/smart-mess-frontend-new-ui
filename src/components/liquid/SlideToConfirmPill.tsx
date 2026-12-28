@@ -1,14 +1,15 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
-  PanResponder,
   StyleProp,
   StyleSheet,
   Text,
   View,
   ViewStyle,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -41,11 +42,13 @@ export interface SlideToConfirmPillProps {
 const PUCK_SIZE = 48;
 const TRACK_PADDING = 4;
 const BORDER_WIDTH = 1;
+const DEFAULT_TRACK_WIDTH = 280;
+const CONFIRM_THRESHOLD = 0.75;
 
 /**
  * 5. SlideToConfirmPill (slide.js)
- * Draggable crystal lens puck with warm orange caustic wake (smin(track, puck))
- * and haptic threshold tick.
+ * Native RNGH Gesture.Pan() + Reanimated UI-thread crystal lens puck
+ * with warm orange caustic wake (smin(track, puck)) and haptic threshold tick.
  */
 export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
   label = 'Slide to confirm',
@@ -58,154 +61,230 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
 }) => {
   const { isDark } = useTheme();
   const reducedMotion = useReducedMotion();
-  const [trackWidth, setTrackWidth] = useState(280);
   const [confirmed, setConfirmed] = useState(false);
   const [ashTrigger, setAshTrigger] = useState(0);
 
-  const dragX = useSharedValue(0);
-  const thresholdCrossedRef = useRef(false);
-  const safeTrackWidth = trackWidth > 0 ? trackWidth : 280;
-  const maxTravel = Math.max(safeTrackWidth - PUCK_SIZE - TRACK_PADDING * 2 - BORDER_WIDTH * 2, 1);
+  const translateX = useSharedValue(0);
+  const startX = useSharedValue(0);
+  const trackWidthShared = useSharedValue(DEFAULT_TRACK_WIDTH);
+  const disabledShared = useSharedValue(disabled);
+  const lockedShared = useSharedValue(false);
+  const reducedMotionShared = useSharedValue(Boolean(reducedMotion));
+  const crossedThresholdShared = useSharedValue(false);
+  const isDraggingShared = useSharedValue(false);
 
-  const panResponder = useMemo(
+  // Keep latest callbacks in refs so panGesture is created ONCE and NEVER recreated mid-drag.
+  const onConfirmRef = useRef(onConfirm);
+  onConfirmRef.current = onConfirm;
+  const onDragChangeRef = useRef(onDragChange);
+  onDragChangeRef.current = onDragChange;
+  const resetOnConfirmRef = useRef(resetOnConfirm);
+  resetOnConfirmRef.current = resetOnConfirm;
+
+  useEffect(() => {
+    disabledShared.value = disabled;
+  }, [disabled, disabledShared]);
+
+  useEffect(() => {
+    lockedShared.value = confirmed;
+  }, [confirmed, lockedShared]);
+
+  useEffect(() => {
+    reducedMotionShared.value = Boolean(reducedMotion);
+  }, [reducedMotion, reducedMotionShared]);
+
+  const notifyDragChange = useCallback((dragging: boolean) => {
+    onDragChangeRef.current?.(dragging);
+  }, []);
+
+  const triggerSelectionHaptic = useCallback(() => {
+    safeHaptics.selection();
+  }, []);
+
+  const triggerStartHaptic = useCallback(() => {
+    safeHaptics.impactLight();
+  }, []);
+
+  const handleConfirm = useCallback(() => {
+    setConfirmed(true);
+    setAshTrigger((c) => c + 1);
+    safeHaptics.notificationSuccess();
+    onConfirmRef.current();
+    if (resetOnConfirmRef.current) {
+      setTimeout(() => {
+        setConfirmed(false);
+        lockedShared.value = false;
+        crossedThresholdShared.value = false;
+        translateX.value = reducedMotionShared.value
+          ? withTiming(0, { duration: 0 })
+          : withSpring(0, LIQUID_SPRING);
+      }, 1100);
+    }
+  }, [translateX, lockedShared, crossedThresholdShared, reducedMotionShared]);
+
+  const panGesture = useMemo(
     () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => !disabled && !confirmed,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          !disabled &&
-          !confirmed &&
-          Math.abs(gesture.dx) > 6 &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy),
-        onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          !disabled &&
-          !confirmed &&
-          Math.abs(gesture.dx) > 8 &&
-          Math.abs(gesture.dx) > Math.abs(gesture.dy),
-        onPanResponderTerminationRequest: () => false,
-        onShouldBlockNativeResponder: () => true,
-        onPanResponderGrant: () => {
-          thresholdCrossedRef.current = false;
-          onDragChange?.(true);
-          safeHaptics.impactLight();
-        },
-        onPanResponderMove: (_, gesture) => {
-          const next = clampValue(gesture.dx, 0, maxTravel);
-          dragX.value = next;
-          const progress = next / maxTravel;
-          if (progress >= 0.85 && !thresholdCrossedRef.current) {
-            thresholdCrossedRef.current = true;
-            safeHaptics.selection();
-          } else if (progress < 0.8 && thresholdCrossedRef.current) {
-            thresholdCrossedRef.current = false;
+      Gesture.Pan()
+        .activeOffsetX([-4, 4])
+        .failOffsetY([-30, 30])
+        .shouldCancelWhenOutside(false)
+        .hitSlop(12)
+        .onStart(() => {
+          'worklet';
+          if (disabledShared.value || lockedShared.value) return;
+          isDraggingShared.value = true;
+          startX.value = translateX.value;
+          crossedThresholdShared.value = false;
+          runOnJS(notifyDragChange)(true);
+          runOnJS(triggerStartHaptic)();
+        })
+        .onUpdate((event) => {
+          'worklet';
+          if (!isDraggingShared.value || disabledShared.value || lockedShared.value) return;
+          const safeTrack = trackWidthShared.value > 0 ? trackWidthShared.value : DEFAULT_TRACK_WIDTH;
+          const maxTranslate = Math.max(
+            safeTrack - PUCK_SIZE - TRACK_PADDING * 2 - BORDER_WIDTH * 2,
+            1,
+          );
+          const next = clampValue(startX.value + event.translationX, 0, maxTranslate);
+          translateX.value = next;
+          const progress = next / maxTranslate;
+          if (progress >= CONFIRM_THRESHOLD && !crossedThresholdShared.value) {
+            crossedThresholdShared.value = true;
+            runOnJS(triggerSelectionHaptic)();
+          } else if (progress < CONFIRM_THRESHOLD - 0.05 && crossedThresholdShared.value) {
+            crossedThresholdShared.value = false;
           }
-        },
-        onPanResponderRelease: (_, gesture) => {
-          onDragChange?.(false);
-          const next = clampValue(gesture.dx, 0, maxTravel);
-          if (next / maxTravel >= 0.85) {
-            dragX.value = reducedMotion
-              ? withTiming(maxTravel, { duration: 0 })
-              : withSpring(maxTravel, LIQUID_SPRING);
-            setConfirmed(true);
-            setAshTrigger((c) => c + 1);
-            safeHaptics.notificationSuccess();
-            onConfirm();
-            if (resetOnConfirm) {
-              setTimeout(() => {
-                setConfirmed(false);
-                dragX.value = reducedMotion
-                  ? withTiming(0, { duration: 0 })
-                  : withSpring(0, LIQUID_SPRING);
-              }, 1100);
-            }
+        })
+        .onEnd(() => {
+          'worklet';
+          if (!isDraggingShared.value) return;
+          isDraggingShared.value = false;
+          runOnJS(notifyDragChange)(false);
+          if (disabledShared.value || lockedShared.value) return;
+          const safeTrack = trackWidthShared.value > 0 ? trackWidthShared.value : DEFAULT_TRACK_WIDTH;
+          const maxTranslate = Math.max(
+            safeTrack - PUCK_SIZE - TRACK_PADDING * 2 - BORDER_WIDTH * 2,
+            1,
+          );
+          if (translateX.value / maxTranslate >= CONFIRM_THRESHOLD) {
+            lockedShared.value = true;
+            translateX.value = reducedMotionShared.value
+              ? withTiming(maxTranslate, { duration: 0 })
+              : withSpring(maxTranslate, LIQUID_SPRING);
+            runOnJS(handleConfirm)();
           } else {
-            dragX.value = reducedMotion
+            translateX.value = reducedMotionShared.value
               ? withTiming(0, { duration: 0 })
               : withSpring(0, LIQUID_SPRING);
           }
-        },
-        onPanResponderTerminate: () => {
-          onDragChange?.(false);
-          dragX.value = reducedMotion
-            ? withTiming(0, { duration: 0 })
-            : withSpring(0, LIQUID_SPRING);
-        },
-      }),
-    [disabled, confirmed, maxTravel, reducedMotion, dragX, onConfirm, resetOnConfirm, onDragChange],
+        })
+        .onFinalize(() => {
+          'worklet';
+          if (isDraggingShared.value) {
+            isDraggingShared.value = false;
+            runOnJS(notifyDragChange)(false);
+          }
+          if (!lockedShared.value && translateX.value > 0) {
+            const safeTrack = trackWidthShared.value > 0 ? trackWidthShared.value : DEFAULT_TRACK_WIDTH;
+            const maxTranslate = Math.max(
+              safeTrack - PUCK_SIZE - TRACK_PADDING * 2 - BORDER_WIDTH * 2,
+              1,
+            );
+            if (translateX.value / maxTranslate < CONFIRM_THRESHOLD) {
+              translateX.value = reducedMotionShared.value
+                ? withTiming(0, { duration: 0 })
+                : withSpring(0, LIQUID_SPRING);
+            }
+          }
+        }),
+    [],
   );
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
-    if (w > 0 && Math.abs(w - trackWidth) > 0.5) setTrackWidth(w);
+    if (w > 0) {
+      trackWidthShared.value = w;
+    }
   };
 
-  const puckStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: clampValue(dragX.value, 0, maxTravel) }],
-  }));
-
-  const wakeStyle = useAnimatedStyle(() => {
-    const innerTrackWidth = Math.max(0, trackWidth - BORDER_WIDTH * 2);
-    const blendedWidth = smin(
-      clampValue(dragX.value, 0, maxTravel) + PUCK_SIZE + 8,
-      innerTrackWidth,
-      12,
+  const puckStyle = useAnimatedStyle(() => {
+    const safeTrack = trackWidthShared.value > 0 ? trackWidthShared.value : DEFAULT_TRACK_WIDTH;
+    const maxTranslate = Math.max(
+      safeTrack - PUCK_SIZE - TRACK_PADDING * 2 - BORDER_WIDTH * 2,
+      1,
     );
     return {
+      transform: [{ translateX: clampValue(translateX.value, 0, maxTranslate) }],
+    };
+  });
+
+  const wakeStyle = useAnimatedStyle(() => {
+    const safeTrack = trackWidthShared.value > 0 ? trackWidthShared.value : DEFAULT_TRACK_WIDTH;
+    const maxTranslate = Math.max(
+      safeTrack - PUCK_SIZE - TRACK_PADDING * 2 - BORDER_WIDTH * 2,
+      1,
+    );
+    const innerTrackWidth = Math.max(0, safeTrack - BORDER_WIDTH * 2);
+    const clampedX = clampValue(translateX.value, 0, maxTranslate);
+    const blendedWidth = smin(clampedX + PUCK_SIZE + 8, innerTrackWidth, 12);
+    return {
       width: Math.max(PUCK_SIZE, blendedWidth),
-      opacity: dragX.value > 2 ? 1 : 0,
+      opacity: translateX.value > 2 ? 1 : 0,
     };
   });
 
   return (
-    <View style={style}>
+    <View style={style} pointerEvents="box-none">
       <CompletionOrangeAshes trigger={ashTrigger} />
       <OpticalGlassSurface borderRadius={28} style={styles.surface}>
-      <RisingOrangeEmbers active={!disabled} count={4} />
-      <View
-        style={styles.track}
-        onLayout={handleLayout}
-        accessibilityRole="adjustable"
-        accessibilityLabel={confirmed ? confirmedLabel : label}
-        accessibilityState={{ disabled }}
-      >
-        <Animated.View style={[styles.wake, wakeStyle]} pointerEvents="none">
-          <LinearGradient
-            colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
-
-        <Text
-          style={[
-            styles.label,
-            isDark && { color: '#E7E5E4' },
-            confirmed && styles.labelConfirmed,
-          ]}
-          pointerEvents="none"
-        >
-          {confirmed ? confirmedLabel : label}
-        </Text>
-
-        <Animated.View
-          {...panResponder.panHandlers}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          style={[styles.puck, puckStyle]}
-          accessibilityRole="button"
-          accessibilityLabel="Slide handle"
-        >
-          <LinearGradient
-            colors={['#FFFFFF', '#FDE8D8']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.puckGradient}
+        <RisingOrangeEmbers active={!disabled} count={4} />
+        <GestureDetector gesture={panGesture}>
+          <View
+            style={styles.track}
+            onLayout={handleLayout}
+            accessibilityRole="adjustable"
+            accessibilityLabel={confirmed ? confirmedLabel : label}
+            accessibilityState={{ disabled }}
           >
-            <Text style={styles.puckArrow}>{confirmed ? '✓' : '→'}</Text>
-          </LinearGradient>
-        </Animated.View>
-      </View>
-    </OpticalGlassSurface>
+            <Animated.View style={[styles.wake, wakeStyle]} pointerEvents="none">
+              <LinearGradient
+                colors={WARM_LIQUID_PALETTE.ambientOrangeGradient}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+              />
+            </Animated.View>
+
+            <Text
+              style={[
+                styles.label,
+                isDark && { color: '#E7E5E4' },
+                confirmed && styles.labelConfirmed,
+              ]}
+              pointerEvents="none"
+            >
+              {confirmed ? confirmedLabel : label}
+            </Text>
+
+            <Animated.View
+              style={[styles.puck, puckStyle]}
+              pointerEvents="none"
+              accessibilityRole="button"
+              accessibilityLabel="Slide handle"
+            >
+              <LinearGradient
+                colors={['#FFFFFF', '#FDE8D8']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.puckGradient}
+              >
+                <Text style={styles.puckArrow}>{confirmed ? '✓' : '→'}</Text>
+              </LinearGradient>
+            </Animated.View>
+          </View>
+        </GestureDetector>
+      </OpticalGlassSurface>
     </View>
   );
 };

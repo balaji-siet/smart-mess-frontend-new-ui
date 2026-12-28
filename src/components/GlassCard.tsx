@@ -151,6 +151,7 @@ export const GlassCard: React.FC<GlassCardProps> = ({
           inner,
           isCompact && { flex: 1 },
         ]}
+        pointerEvents="box-none"
       >
         {children}
       </View>

@@ -335,16 +335,16 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                       }}
                       onComplete={async (code) => {
                         if (verifyingPasscode) return;
+                        const cleaned = code.trim();
                         setVerifyingPasscode(true);
                         setPasscodeError(null);
-                        const ok = await verifySupervisorCode(code);
+                        const ok = await verifySupervisorCode(cleaned);
                         setVerifyingPasscode(false);
                         if (ok) {
-                          setAuthorizationCode(code.trim());
+                          setAuthorizationCode(cleaned);
                           setSupervisorPasscodeVerified(true);
                           safeHaptics.notificationSuccess();
                         } else {
-                          setPasscodeError("Invalid supervisor registration passcode.");
                           safeHaptics.notificationError();
                         }
                       }}
@@ -363,16 +363,16 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                         safeHaptics.notificationError();
                         return;
                       }
+                      const cleaned = supervisorPasscode.trim();
                       setVerifyingPasscode(true);
                       setPasscodeError(null);
-                      const ok = await verifySupervisorCode(supervisorPasscode);
+                      const ok = await verifySupervisorCode(cleaned);
                       setVerifyingPasscode(false);
                       if (ok) {
-                        setAuthorizationCode(supervisorPasscode.trim());
+                        setAuthorizationCode(cleaned);
                         setSupervisorPasscodeVerified(true);
                         safeHaptics.notificationSuccess();
                       } else {
-                        setPasscodeError("Invalid supervisor registration passcode.");
                         safeHaptics.notificationError();
                       }
                     }}

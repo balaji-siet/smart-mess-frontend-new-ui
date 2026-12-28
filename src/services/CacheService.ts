@@ -55,6 +55,26 @@ const CacheService = {
   },
 
   /**
+   * Store data only if its monotonic version/updatedAt is >= what is currently cached.
+   */
+  async setIfNewer<T extends { version?: number; settingsVersion?: number; updatedAt?: string }>(
+    key: string,
+    data: T,
+    ttlMs: number = DEFAULT_TTL_MS,
+  ): Promise<boolean> {
+    try {
+      const existing = await this.get<T>(key);
+      if (existing && !isPayloadNewer(data, existing)) {
+        return false;
+      }
+      await this.set(key, data, ttlMs);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  /**
    * Remove a specific cache entry.
    */
   async remove(key: string): Promise<void> {
@@ -82,6 +102,29 @@ const CacheService = {
   },
 };
 
+/**
+ * Monotonic version / updatedAt comparison guard.
+ * Returns true if `incoming` is equal to or newer than `current`.
+ */
+export function isPayloadNewer(
+  incoming: { version?: number; settingsVersion?: number; updatedAt?: string } | null | undefined,
+  current: { version?: number; settingsVersion?: number; updatedAt?: string } | null | undefined,
+): boolean {
+  if (!incoming) return false;
+  if (!current) return true;
+  const inVer = typeof incoming.settingsVersion === 'number' ? incoming.settingsVersion : incoming.version;
+  const curVer = typeof current.settingsVersion === 'number' ? current.settingsVersion : current.version;
+  if (typeof inVer === 'number' && typeof curVer === 'number') {
+    if (inVer !== curVer) return inVer > curVer;
+  }
+  const inTs = incoming.updatedAt ? Date.parse(incoming.updatedAt) : NaN;
+  const curTs = current.updatedAt ? Date.parse(current.updatedAt) : NaN;
+  if (!Number.isNaN(inTs) && !Number.isNaN(curTs)) {
+    return inTs >= curTs;
+  }
+  return true;
+}
+
 // Well-known cache keys
 export const CACHE_KEYS = {
   DASHBOARD: 'dashboard',
@@ -89,6 +132,7 @@ export const CACHE_KEYS = {
   HISTORY: 'history',
   MENU: 'menu',
   FORECAST: 'forecast',
+  MEAL_SETTINGS: 'meal_settings',
 } as const;
 
 export default CacheService;

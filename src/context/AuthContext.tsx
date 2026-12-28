@@ -410,19 +410,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const verifySupervisorCode = async (code: string): Promise<boolean> => {
     setError(null);
-    const trimmed = code.trim();
+    const trimmed = String(code || '').trim();
     if (!trimmed) {
+      setError('Enter the 4-digit supervisor registration passcode.');
       return false;
     }
     try {
       const response = await axios.post(
-        `${apiUrl}/verify-supervisor-code`,
-        { authorization_code: trimmed, code: trimmed },
+        `${apiUrl}/auth/verify-supervisor-code`,
+        { passcode: trimmed, code: trimmed, authorization_code: trimmed },
         { timeout: 15000 }
       );
       return Boolean(response.data?.valid ?? response.status === 200);
     } catch (err: any) {
-      const errMsg = err?.response?.data?.error || 'Invalid supervisor registration passcode.';
+      const status = err?.response?.status;
+      let errMsg: string;
+      if (status === 404) {
+        errMsg = 'Server update pending. Please try again after backend deployment finishes.';
+      } else if (status === 503) {
+        errMsg =
+          err?.response?.data?.error ||
+          'Supervisor registration passcode is not configured on the server.';
+      } else if (status === 429) {
+        errMsg =
+          err?.response?.data?.error ||
+          'Too many failed passcode attempts. Please try again later.';
+      } else if (status === 403) {
+        errMsg = err?.response?.data?.error || 'Invalid supervisor registration passcode.';
+      } else if (!err?.response && err?.request) {
+        errMsg = 'Network error: Unable to reach the server. Please check your internet connection.';
+      } else {
+        errMsg = err?.response?.data?.error || 'Unable to verify supervisor passcode right now.';
+      }
       setError(errMsg);
       return false;
     }

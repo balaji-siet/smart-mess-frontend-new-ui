@@ -347,6 +347,10 @@ export const requestSecurityInterceptor = async (config: any) => {
   if (config.headers) {
     config.headers['Accept-Encoding'] = 'gzip, deflate';
     config.headers['Bypass-Tunnel-Reminder'] = 'true';
+    if (method === 'GET') {
+      config.headers['Cache-Control'] = 'no-cache, no-store';
+      config.headers['Pragma'] = 'no-cache';
+    }
   }
 
   // Client burst jitter (0–600 ms) on initial reservation submission to smooth peak cutoff spikes
@@ -482,6 +486,26 @@ export const checkBackendHealth = async (overrideUrl?: string): Promise<boolean>
 
   console.error('[HEALTH CHECK] Backend health check failed after max retries.');
   return false;
+};
+
+const inFlightGetRequests = new Map<string, Promise<any>>();
+
+/**
+ * Deduplicates simultaneous identical GET requests so rapid mount + focus + AppState
+ * events share one in-flight promise instead of firing duplicate requests to Render.
+ */
+export const dedupedGet = (url: string, config?: any): Promise<any> => {
+  const paramsKey = config?.params ? JSON.stringify(config.params) : '';
+  const key = `${url}?${paramsKey}`;
+  const existing = inFlightGetRequests.get(key);
+  if (existing) {
+    return existing;
+  }
+  const promise = axios.get(url, config).finally(() => {
+    inFlightGetRequests.delete(key);
+  });
+  inFlightGetRequests.set(key, promise);
+  return promise;
 };
 
 export default axios;

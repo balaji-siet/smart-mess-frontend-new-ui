@@ -16,13 +16,13 @@ import { SkeletonCard } from "../components/SkeletonCard";
 import { notificationService } from "../services/notificationService";
 import { formatDisplayDate, dateStringToDate, parseDateToCanonical } from "../utils/dateUtils";
 import React, { useState, useEffect, useLayoutEffect } from "react";
+import { ScrollView } from "react-native-gesture-handler";
 import {
   StyleSheet,
   Text,
   View,
   ActivityIndicator,
   AppState,
-  ScrollView,
   RefreshControl,
   Alert,
   Platform,
@@ -42,7 +42,8 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { formatWindowSchedule, MealWindowInfo } from "../utils/scheduleUtils";
 import { saveReservationCache, getReservationCache } from "../repositories/reservationCacheRepository";
 import { formatSyncTimestamp } from "../utils/dateUtils";
-import { isQaBuild } from "../services/ApiService";
+import { isQaBuild, dedupedGet } from "../services/ApiService";
+import { isPayloadNewer } from "../services/CacheService";
 
 export interface ReservationCountData {
   date: string;
@@ -254,6 +255,9 @@ const ReservationScreen: React.FC = () => {
 
   // Live reservation counts panel removed per owner spec; parseMealCount() preserved.
   const activeTargetDateRef = React.useRef<string>(targetDate);
+  const requestSeqRef = React.useRef<number>(0);
+  const fetchAbortRef = React.useRef<AbortController | null>(null);
+  const appliedVersionMetaRef = React.useRef<Record<string, { version?: number; settingsVersion?: number; updatedAt?: string }>>({});
 
   useEffect(() => {
     activeTargetDateRef.current = targetDate;
@@ -265,9 +269,19 @@ const ReservationScreen: React.FC = () => {
     });
   }, [navigation]);
 
-  // Fetch reservations for the selected date
+  // Fetch reservations for the selected date with monotonic request ID + AbortController + version guard
   const fetchReservations = async (silent = false) => {
-    if (isFetchingRef.current) return;
+    const reqDate = targetDate;
+    const reqSeq = ++requestSeqRef.current;
+
+    if (fetchAbortRef.current) {
+      try {
+        fetchAbortRef.current.abort();
+      } catch {}
+    }
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    fetchAbortRef.current = controller;
+
     isFetchingRef.current = true;
     if (!silent && !reservations) setLoading(true);
     const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
@@ -275,18 +289,36 @@ const ReservationScreen: React.FC = () => {
     if (isOffline) {
       setIsOfflineMode(true);
       await loadCachedReservations();
-      if (!silent) setLoading(false);
-      isFetchingRef.current = false;
+      if (reqSeq === requestSeqRef.current) {
+        if (!silent) setLoading(false);
+        isFetchingRef.current = false;
+      }
       return;
     }
 
     try {
-      const response = await axios.get(`${apiUrl}/reservations/today`, {
+      const response = await dedupedGet(`${apiUrl}/reservations/today`, {
         params: {
-          date: targetDate,
+          date: reqDate,
           bypass: devBypass ? "true" : "false"
-        }
+        },
+        signal: controller?.signal,
       });
+
+      // Drop out-of-order responses or responses for a date the user already left
+      if (reqSeq !== requestSeqRef.current || reqDate !== activeTargetDateRef.current) {
+        return;
+      }
+
+      const incomingMeta = {
+        settingsVersion: typeof response.data.settingsVersion === "number" ? response.data.settingsVersion : undefined,
+        updatedAt: typeof response.data.updatedAt === "string" ? response.data.updatedAt : response.data.settings?.updatedAt,
+      };
+      const currentMeta = appliedVersionMetaRef.current[reqDate];
+      if (currentMeta && !isPayloadNewer(incomingMeta, currentMeta)) {
+        return;
+      }
+      appliedVersionMetaRef.current[reqDate] = incomingMeta;
 
       const res = response.data.reservations;
       setReservations(res);
@@ -308,38 +340,59 @@ const ReservationScreen: React.FC = () => {
         dinner: res.dinner ? "CONFIRMED" : "NOT_RESERVED",
       });
 
-      // Save to SQLite Cache with full window & settings metadata
+      // Save to SQLite Cache with full window, settings & monotonic version metadata
       if (user?.roll_number) {
         saveReservationCache({
-          id: `res_${user.roll_number}_${targetDate}`,
+          id: `res_${user.roll_number}_${reqDate}`,
           roll_number: user.roll_number,
-          reservation_date: targetDate,
+          reservation_date: reqDate,
           meal_type: "all",
           status: "CONFIRMED",
           payload: {
             reservations: res,
             windows: response.data.windows,
             windowDetails: response.data.windowDetails,
-            settings: response.data.settings
+            settings: response.data.settings,
+            settingsVersion: incomingMeta.settingsVersion,
+            updatedAt: incomingMeta.updatedAt,
           },
         }).catch(() => {});
       }
     } catch (err: any) {
+      if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") {
+        return;
+      }
+      if (reqSeq !== requestSeqRef.current) {
+        return;
+      }
       console.warn("Network fetch reservations failed, reading SQLite cache:", err?.message || err);
       setIsOfflineMode(true);
       await loadCachedReservations();
     } finally {
-      isFetchingRef.current = false;
-      if (!silent) setLoading(false);
+      if (reqSeq === requestSeqRef.current) {
+        isFetchingRef.current = false;
+        if (!silent) setLoading(false);
+      }
     }
   };
 
   const loadCachedReservations = async () => {
     if (!user?.roll_number) return;
+    const reqDate = targetDate;
     try {
-      const cached = await getReservationCache(user.roll_number, targetDate);
+      const cached = await getReservationCache(user.roll_number, reqDate);
       if (cached && cached.payload_json) {
         const payload = cached.payload_json;
+        const incomingMeta = {
+          settingsVersion: typeof payload.settingsVersion === "number" ? payload.settingsVersion : undefined,
+          updatedAt: typeof payload.updatedAt === "string" ? payload.updatedAt : payload.settings?.updatedAt,
+        };
+        const currentMeta = appliedVersionMetaRef.current[reqDate];
+        // Never let stale cache overwrite newer live data already in memory
+        if (currentMeta && !isPayloadNewer(incomingMeta, currentMeta)) {
+          return;
+        }
+        appliedVersionMetaRef.current[reqDate] = incomingMeta;
         if (payload.reservations) {
           setReservations(payload.reservations);
           setMealStatuses({

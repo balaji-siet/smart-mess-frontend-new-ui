@@ -158,7 +158,7 @@ export const OpticalGlassSurface: React.FC<OpticalGlassSurfaceProps> = ({
         style={StyleSheet.absoluteFillObject}
         pointerEvents="none"
       />
-      <View style={[styles.content, { backgroundColor: 'transparent', borderWidth: 0 }]}>
+      <View style={[styles.content, { backgroundColor: 'transparent', borderWidth: 0 }]} pointerEvents="box-none">
         {children}
       </View>
     </View>
