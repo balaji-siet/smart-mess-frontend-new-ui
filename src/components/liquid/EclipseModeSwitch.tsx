@@ -58,7 +58,7 @@ export const EclipseModeSwitch: React.FC<EclipseModeSwitchProps> = ({
     backgroundColor: interpolateColor(
       progress.value,
       [0, 1],
-      [WARM_LIQUID_PALETTE.smokedGlass, WARM_LIQUID_PALETTE.obsidian],
+      ['rgba(255, 255, 255, 0.14)', 'rgba(232, 83, 30, 0.22)'],
     ),
   }));
 

@@ -14,6 +14,7 @@ import { offlineSyncService } from './src/services/offlineSyncService';
 import { notificationService } from './src/services/notificationService';
 import { CANONICAL_RENDER_API_URL } from './src/services/ApiService';
 import { UpdateAvailableModal } from './src/components/UpdateAvailableModal';
+import { AppErrorBoundary } from './src/components/ErrorBoundary';
 
 // Enforce standard clean sans-serif typography across Android to prevent system cursive fonts
 if (Platform.OS === 'android') {
@@ -174,11 +175,13 @@ export default function App() {
   }
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider>
-        <AppInner />
-      </ThemeProvider>
-    </GestureHandlerRootView>
+    <AppErrorBoundary>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <ThemeProvider>
+          <AppInner />
+        </ThemeProvider>
+      </GestureHandlerRootView>
+    </AppErrorBoundary>
   );
 }
 

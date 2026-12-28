@@ -11,7 +11,7 @@ interface SocketContextType {
 const SocketContext = createContext<SocketContextType>({ socket: null, isConnected: false });
 
 export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { apiUrl } = useAuth();
+  const { apiUrl, token } = useAuth();
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
 
@@ -34,6 +34,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       autoConnect: true,
       reconnectionAttempts: 5,
       timeout: 20000,
+      auth: token ? { token } : undefined,
     });
 
     newSocket.on('connect', () => {
@@ -56,7 +57,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => {
       newSocket.close();
     };
-  }, [apiUrl]);
+  }, [apiUrl, token]);
 
   return (
     <SocketContext.Provider value={{ socket, isConnected }}>

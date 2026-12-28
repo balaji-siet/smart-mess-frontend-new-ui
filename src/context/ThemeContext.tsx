@@ -57,16 +57,16 @@ const LIGHT_COLORS: ThemeColors = {
 };
 
 const ThemeContext = createContext<ThemeContextValue>({
-  themeMode: 'dark',
-  isDark: true,
+  themeMode: 'light',
+  isDark: false,
   toggleTheme: () => {},
   setThemeMode: () => {},
-  colors: DARK_COLORS,
-  statusBarStyle: 'light-content',
+  colors: LIGHT_COLORS,
+  statusBarStyle: 'dark-content',
 });
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [themeMode, setThemeModeState] = useState<ThemeMode>('dark');
+  const [themeMode, setThemeModeState] = useState<ThemeMode>('light');
 
   useEffect(() => {
     let mounted = true;

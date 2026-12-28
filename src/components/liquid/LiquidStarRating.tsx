@@ -149,8 +149,10 @@ export const LiquidStarRating: React.FC<LiquidStarRatingProps> = ({
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => !disabled,
-        onMoveShouldSetPanResponder: () => !disabled,
+        // Let direct taps reach child StarNode onPress so tapping star 5 fills 1..5 immediately.
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          !disabled && Math.abs(gesture.dx) > 6 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onPanResponderGrant: (evt) => {
           const x = evt.nativeEvent.locationX;
           fingerX.value = x;
@@ -179,7 +181,7 @@ export const LiquidStarRating: React.FC<LiquidStarRatingProps> = ({
 
   const floatingReadoutStyle = useAnimatedStyle(() => {
     const lift = Math.max(isDragging.value, activeFlag.value * 0.35);
-    const visible = activeFlag.value > 0 || isDragging.value > 0.05;
+    const visible = isDragging.value > 0.05;
     return {
       opacity: visible ? 1 : 0,
       transform: [
@@ -243,7 +245,7 @@ export const LiquidStarRating: React.FC<LiquidStarRatingProps> = ({
 const styles = StyleSheet.create({
   outerWrap: {
     alignSelf: 'stretch',
-    paddingTop: 40,
+    paddingTop: 12,
     overflow: 'visible',
     position: 'relative',
   },

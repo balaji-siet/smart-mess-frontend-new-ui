@@ -125,9 +125,6 @@ const MealRatingCardContent = React.memo<{
           </View>
         )}
       </View>
-      <Text style={[styles.ratingCountLabel, { color: secondaryInk }, rating > 0 && { color: accentInk }]}>
-        {rating > 0 ? `${rating} / 5 Stars` : 'Unrated'}
-      </Text>
     </View>
 
     <LiquidStarRating
@@ -533,8 +530,66 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  // Photo picker for food feedback with instant preview and background optimization
-  const pickImage = async (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner') => {
+  // Photo picker for food feedback with Camera + Gallery choice and background optimization
+  const handleImageAsset = async (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner', asset: ImagePicker.ImagePickerAsset) => {
+    setRatingPhotos(prev => ({
+      ...prev,
+      [meal]: { uri: asset.uri, base64: '' }
+    }));
+    setPhotoStates(prev => ({ ...prev, [meal]: 'PROCESSING' }));
+
+    try {
+      const manipulated = await manipulateAsync(
+        asset.uri,
+        [{ resize: { width: 800 } }],
+        { compress: 0.65, format: SaveFormat.JPEG }
+      );
+      const optimized = await optimizeFeedbackPhoto({
+        uri: manipulated.uri,
+        width: manipulated.width,
+        height: manipulated.height,
+        fileSize: asset.fileSize,
+      });
+      setRatingPhotos(prev => ({
+        ...prev,
+        [meal]: { uri: optimized.uri, base64: optimized.base64 }
+      }));
+      setPhotoStates(prev => ({ ...prev, [meal]: 'READY' }));
+    } catch (optErr) {
+      console.warn('Photo optimization failed, using original URI:', optErr);
+      setPhotoStates(prev => ({ ...prev, [meal]: 'READY' }));
+    }
+  };
+
+  const launchCameraForMeal = async (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner') => {
+    try {
+      if (Platform.OS !== 'web') {
+        const { status } = await ImagePicker.requestCameraPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert('Permission Needed', 'Camera access is needed to take a photo.');
+          return;
+        }
+      }
+      setPhotoStates(prev => ({ ...prev, [meal]: 'PICKING' }));
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.8,
+        base64: false,
+      });
+      if (!result.canceled && result.assets && result.assets[0]) {
+        await handleImageAsset(meal, result.assets[0]);
+      } else {
+        setPhotoStates(prev => ({ ...prev, [meal]: 'IDLE' }));
+      }
+    } catch (e) {
+      console.warn('Camera launch failed:', e);
+      setPhotoStates(prev => ({ ...prev, [meal]: 'IDLE' }));
+      Alert.alert('Camera Error', 'Could not open the camera on this device.');
+    }
+  };
+
+  const launchGalleryForMeal = async (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner') => {
     try {
       if (Platform.OS !== 'web') {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -555,47 +610,26 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       perfLogger.record('PERF_PHOTO_PICK', Date.now() - pickStart);
 
       if (!result.canceled && result.assets && result.assets[0]) {
-        const asset = result.assets[0];
-
-        // 1. Instant Preview: Render selected image immediately using local file URI
-        setRatingPhotos(prev => ({
-          ...prev,
-          [meal]: { uri: asset.uri, base64: '' }
-        }));
-        setPhotoStates(prev => ({ ...prev, [meal]: 'PROCESSING' }));
-
-        // 2. Background Photo Preparation: On-device resize (800px) & JPEG compress (0.65) before upload
-        try {
-          const manipulated = await manipulateAsync(
-            asset.uri,
-            [{ resize: { width: 800 } }],
-            { compress: 0.65, format: SaveFormat.JPEG }
-          );
-          const optimized = await optimizeFeedbackPhoto({
-            uri: manipulated.uri,
-            width: manipulated.width,
-            height: manipulated.height,
-            fileSize: asset.fileSize,
-          });
-
-          setRatingPhotos(prev => ({
-            ...prev,
-            [meal]: { uri: optimized.uri, base64: optimized.base64 }
-          }));
-          setPhotoStates(prev => ({ ...prev, [meal]: 'READY' }));
-        } catch (optErr) {
-          console.warn('Photo background optimization fallback:', optErr);
-          setPhotoStates(prev => ({ ...prev, [meal]: 'ERROR' }));
-          Alert.alert('Image Optimization', 'Could not process photo. Please try a different photo.');
-        }
+        await handleImageAsset(meal, result.assets[0]);
       } else {
-        setPhotoStates(prev => ({ ...prev, [meal]: ratingPhotos[meal]?.base64 ? 'READY' : 'IDLE' }));
+        setPhotoStates(prev => ({ ...prev, [meal]: 'IDLE' }));
       }
-    } catch (e: any) {
-      console.error('Image picker error:', e);
-      setPhotoStates(prev => ({ ...prev, [meal]: 'ERROR' }));
-      Alert.alert('Image Error', 'Failed to select image.');
+    } catch (e) {
+      console.warn('Gallery launch failed:', e);
+      setPhotoStates(prev => ({ ...prev, [meal]: 'IDLE' }));
     }
+  };
+
+  const pickImage = async (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner') => {
+    if (Platform.OS === 'web') {
+      await launchGalleryForMeal(meal);
+      return;
+    }
+    Alert.alert('Add Photo', 'Choose how you want to add a photo:', [
+      { text: 'Take Photo (Camera)', onPress: () => launchCameraForMeal(meal) },
+      { text: 'Choose from Gallery', onPress: () => launchGalleryForMeal(meal) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const removeImage = (meal: 'breakfast' | 'lunch' | 'snacks' | 'dinner') => {
@@ -766,14 +800,21 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               }}
               style={[
                 styles.settingsIconBtn,
-                {
-                  backgroundColor: isDark
-                    ? 'rgba(16, 14, 13, 0.78)'
-                    : 'rgba(255, 255, 255, 0.72)',
-                  borderColor: isDark
-                    ? 'rgba(242, 106, 33, 0.35)'
-                    : 'rgba(28, 26, 24, 0.14)',
-                },
+                isDark
+                  ? {
+                      backgroundColor: 'rgba(16, 14, 13, 0.56)',
+                      borderTopColor: 'rgba(255, 255, 255, 0.34)',
+                      borderLeftColor: 'rgba(255, 255, 255, 0.34)',
+                      borderRightColor: 'rgba(255, 158, 87, 0.22)',
+                      borderBottomColor: 'rgba(255, 158, 87, 0.22)',
+                    }
+                  : {
+                      backgroundColor: 'rgba(255, 255, 255, 0.44)',
+                      borderTopColor: 'rgba(255, 255, 255, 0.96)',
+                      borderLeftColor: 'rgba(255, 255, 255, 0.96)',
+                      borderRightColor: 'rgba(255, 255, 255, 0.42)',
+                      borderBottomColor: 'rgba(255, 255, 255, 0.42)',
+                    },
               ]}
               accessibilityRole="button"
               accessibilityLabel="Account Settings"
@@ -1087,9 +1128,10 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    borderWidth: 1,
+    borderWidth: 1.25,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   settingsIconText: {
     fontSize: 18,

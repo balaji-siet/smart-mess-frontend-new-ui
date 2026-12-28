@@ -39,11 +39,11 @@ export interface SlideToConfirmPillProps {
   style?: StyleProp<ViewStyle>;
 }
 
-const PUCK_SIZE = 48;
-const TRACK_PADDING = 4;
+const PUCK_SIZE = 50;
+const TRACK_PADDING = 5;
 const BORDER_WIDTH = 1;
 const DEFAULT_TRACK_WIDTH = 280;
-const CONFIRM_THRESHOLD = 0.75;
+const CONFIRM_THRESHOLD = 0.65;
 
 /**
  * 5. SlideToConfirmPill (slide.js)
@@ -125,10 +125,10 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
   const panGesture = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetX([-4, 4])
-        .failOffsetY([-30, 30])
+        .activeOffsetX([-3, 3])
+        .failOffsetY([-60, 60])
         .shouldCancelWhenOutside(false)
-        .hitSlop(12)
+        .hitSlop({ top: 24, bottom: 24, left: 20, right: 20 })
         .onStart(() => {
           'worklet';
           if (disabledShared.value || lockedShared.value) return;
@@ -241,6 +241,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
         <RisingOrangeEmbers active={!disabled} count={4} />
         <GestureDetector gesture={panGesture}>
           <View
+            collapsable={false}
             style={styles.track}
             onLayout={handleLayout}
             accessibilityRole="adjustable"
@@ -292,10 +293,10 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
 const styles = StyleSheet.create({
   surface: {
     width: '100%',
-    minHeight: 56,
+    minHeight: 60,
   },
   track: {
-    height: 56,
+    height: 60,
     padding: TRACK_PADDING,
     justifyContent: 'center',
     position: 'relative',

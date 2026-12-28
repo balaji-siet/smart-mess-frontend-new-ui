@@ -43,7 +43,7 @@ import { formatWindowSchedule, MealWindowInfo } from "../utils/scheduleUtils";
 import { saveReservationCache, getReservationCache } from "../repositories/reservationCacheRepository";
 import { formatSyncTimestamp } from "../utils/dateUtils";
 import { isQaBuild, dedupedGet } from "../services/ApiService";
-import { isPayloadNewer } from "../services/CacheService";
+import CacheService, { CACHE_KEYS, isPayloadNewer } from "../services/CacheService";
 
 export interface ReservationCountData {
   date: string;
@@ -340,7 +340,16 @@ const ReservationScreen: React.FC = () => {
         dinner: res.dinner ? "CONFIRMED" : "NOT_RESERVED",
       });
 
-      // Save to SQLite Cache with full window, settings & monotonic version metadata
+      // Save to CacheService & SQLite Cache with full window, settings & monotonic version metadata
+      const cachePayload = {
+        reservations: res,
+        windows: response.data.windows,
+        windowDetails: response.data.windowDetails,
+        settings: response.data.settings,
+        settingsVersion: incomingMeta.settingsVersion,
+        updatedAt: incomingMeta.updatedAt,
+      };
+      CacheService.setIfNewer(`${CACHE_KEYS.MEAL_SETTINGS}_${reqDate}`, cachePayload).catch(() => {});
       if (user?.roll_number) {
         saveReservationCache({
           id: `res_${user.roll_number}_${reqDate}`,
@@ -348,14 +357,7 @@ const ReservationScreen: React.FC = () => {
           reservation_date: reqDate,
           meal_type: "all",
           status: "CONFIRMED",
-          payload: {
-            reservations: res,
-            windows: response.data.windows,
-            windowDetails: response.data.windowDetails,
-            settings: response.data.settings,
-            settingsVersion: incomingMeta.settingsVersion,
-            updatedAt: incomingMeta.updatedAt,
-          },
+          payload: cachePayload,
         }).catch(() => {});
       }
     } catch (err: any) {
@@ -380,9 +382,11 @@ const ReservationScreen: React.FC = () => {
     if (!user?.roll_number) return;
     const reqDate = targetDate;
     try {
+      // Check fast AsyncStorage CacheService first, then SQLite cache
+      const fastCached = await CacheService.get<any>(`${CACHE_KEYS.MEAL_SETTINGS}_${reqDate}`);
       const cached = await getReservationCache(user.roll_number, reqDate);
-      if (cached && cached.payload_json) {
-        const payload = cached.payload_json;
+      const payload = fastCached || cached?.payload_json;
+      if (payload) {
         const incomingMeta = {
           settingsVersion: typeof payload.settingsVersion === "number" ? payload.settingsVersion : undefined,
           updatedAt: typeof payload.updatedAt === "string" ? payload.updatedAt : payload.settings?.updatedAt,
@@ -508,6 +512,11 @@ const ReservationScreen: React.FC = () => {
       [meal]: !reservations[meal],
     };
     setReservations(nextReservations);
+    // Optimistically update status badge immediately on slide lock-in
+    setMealStatuses(prev => ({
+      ...prev,
+      [meal]: nextReservations[meal] ? "CONFIRMED" : "NOT_RESERVED",
+    }));
     setSaving(true);
     setSubmitStatus("submitting");
 
@@ -1046,7 +1055,7 @@ const ReservationMealCard = React.memo<ReservationMealCardProps>(({
           </View>
         </View>
 
-        <View style={{ marginTop: 10, gap: 6, marginBottom: 0 }}>
+        <View style={styles.mealActionWrap}>
           {isReserved && (isOpen || isOfflineMode) ? (
             <SplitConfirmPill
               label={`Cancel ${title}`}
@@ -1059,7 +1068,7 @@ const ReservationMealCard = React.memo<ReservationMealCardProps>(({
           ) : (
             <SlideToConfirmPill
               label={`Slide to Lock In ${title}`}
-              confirmedLabel="Locked In ✓"
+              confirmedLabel="Reservation submitted successfully"
               onConfirm={() => onToggle(meal)}
               disabled={saving || (!isOpen && !isOfflineMode)}
               resetOnConfirm
@@ -1123,14 +1132,15 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 9999,
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    backgroundColor: "rgba(255, 255, 255, 0.44)",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1.5,
-    borderTopColor: "#FFFFFF",
-    borderLeftColor: "rgba(255, 255, 255, 0.85)",
-    borderRightColor: "rgba(255, 255, 255, 0.85)",
-    borderBottomColor: "rgba(255, 255, 255, 0.85)",
+    borderWidth: 1.25,
+    borderTopColor: "rgba(255, 255, 255, 0.96)",
+    borderLeftColor: "rgba(255, 255, 255, 0.96)",
+    borderRightColor: "rgba(255, 255, 255, 0.42)",
+    borderBottomColor: "rgba(255, 255, 255, 0.42)",
+    overflow: "hidden",
   },
   backIcon: {
     fontFamily: "sans-serif",
@@ -1269,7 +1279,13 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     paddingTop: 18,
     paddingHorizontal: 18,
-    paddingBottom: 0,
+    paddingBottom: 16,
+  },
+  mealActionWrap: {
+    marginTop: 16,
+    marginBottom: 14,
+    justifyContent: "center",
+    alignItems: "stretch",
   },
   mealHeader: {
     flexDirection: "row",

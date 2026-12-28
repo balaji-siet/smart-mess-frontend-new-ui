@@ -14,7 +14,9 @@ import {
   setCachedAuthToken,
   isApprovedRenderDestination,
   resolveEffectiveAxiosUrl,
+  dedupedGet,
 } from '../services/ApiService';
+import CacheService, { CACHE_KEYS } from '../services/CacheService';
 
 // Re-export getApiUrl for screens that import it from AuthContext
 export { getApiUrl } from '../services/ApiService';
@@ -329,6 +331,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCachedAuthToken(receivedToken);
       delete axios.defaults.headers.common['Authorization'];
 
+      // Non-blocking prefetch of today's reservation & pickup schedule for instant cold launch
+      if (isStudent(canonicalRole)) {
+        const todayIso = new Date().toISOString().split('T')[0];
+        dedupedGet(`${apiUrl}/reservations/today`, {
+          params: { date: todayIso, bypass: 'false' },
+          headers: { Authorization: `Bearer ${receivedToken}` },
+        })
+          .then((resp: any) => {
+            if (resp?.data) {
+              CacheService.setIfNewer(`${CACHE_KEYS.MEAL_SETTINGS}_${todayIso}`, {
+                reservations: resp.data.reservations,
+                windows: resp.data.windows,
+                windowDetails: resp.data.windowDetails,
+                settings: resp.data.settings,
+                settingsVersion: resp.data.settingsVersion,
+                updatedAt: resp.data.updatedAt || resp.data.settings?.updatedAt,
+              }).catch(() => {});
+            }
+          })
+          .catch(() => {});
+      }
+
       // Persist single authoritative session record, eliminating redundant token keys
       const keys = getSessionStorageKeys();
       const sessionData = {
@@ -482,7 +506,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async () => {
     setError(null);
+    const activeToken = token;
     try {
+      // Best-effort server-side JWT revocation; never block local logout when offline
+      if (activeToken && apiUrl) {
+        axios
+          .post(
+            `${apiUrl}/auth/logout`,
+            {},
+            { headers: { Authorization: `Bearer ${activeToken}` }, timeout: 5000 }
+          )
+          .catch(() => {});
+      }
       setToken(null);
       setUser(null);
       setLastSupervisorRoute(null);

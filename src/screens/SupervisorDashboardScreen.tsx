@@ -818,14 +818,21 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <TouchableOpacity
             style={[
               styles.settingsIconBtn,
-              {
-                backgroundColor: isDark
-                  ? "rgba(16, 14, 13, 0.78)"
-                  : "rgba(255, 255, 255, 0.72)",
-                borderColor: isDark
-                  ? "rgba(255, 255, 255, 0.18)"
-                  : "rgba(255, 255, 255, 0.85)",
-              },
+              isDark
+                ? {
+                    backgroundColor: "rgba(16, 14, 13, 0.56)",
+                    borderTopColor: "rgba(255, 255, 255, 0.34)",
+                    borderLeftColor: "rgba(255, 255, 255, 0.34)",
+                    borderRightColor: "rgba(255, 158, 87, 0.22)",
+                    borderBottomColor: "rgba(255, 158, 87, 0.22)",
+                  }
+                : {
+                    backgroundColor: "rgba(255, 255, 255, 0.44)",
+                    borderTopColor: "rgba(255, 255, 255, 0.96)",
+                    borderLeftColor: "rgba(255, 255, 255, 0.96)",
+                    borderRightColor: "rgba(255, 255, 255, 0.42)",
+                    borderBottomColor: "rgba(255, 255, 255, 0.42)",
+                  },
             ]}
             onPress={() => setShowAccountSettings(true)}
             activeOpacity={0.7}
@@ -1430,9 +1437,10 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    borderWidth: 1,
+    borderWidth: 1.25,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   settingsIconText: {
     fontSize: 18,

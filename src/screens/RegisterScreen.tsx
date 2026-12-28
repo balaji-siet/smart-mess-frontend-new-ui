@@ -51,8 +51,6 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
   const [email, setEmail] = useState("");
   const [authorizationCode, setAuthorizationCode] = useState("");
   const [password, setPassword] = useState("");
-  const [institutionalCode, setInstitutionalCode] = useState("");
-  const [institutionalCodeVerified, setInstitutionalCodeVerified] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -715,28 +713,6 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                 {fieldErrors.password && (
                   <Text style={styles.inlineErrorText}>{fieldErrors.password}</Text>
                 )}
-              </View>
-
-              {/* Optional Institutional Verification Code */}
-              <View style={styles.inputGroup}>
-                <Text style={[styles.label, { color: colors.textMuted }]}>INSTITUTIONAL CODE (OPTIONAL)</Text>
-                <OtpFusionInput
-                  length={4}
-                  value={institutionalCode}
-                  onChange={(code) => {
-                    setInstitutionalCode(code);
-                    if (code.length < 4) {
-                      setInstitutionalCodeVerified(false);
-                    }
-                  }}
-                  onComplete={() => {
-                    setInstitutionalCodeVerified(true);
-                    safeHaptics.notificationSuccess();
-                  }}
-                  verified={institutionalCodeVerified}
-                  verifiedLabel="Code Ready"
-                  accessibilityLabel="Optional institutional verification code"
-                />
               </View>
 
               {/* Register CTA */}

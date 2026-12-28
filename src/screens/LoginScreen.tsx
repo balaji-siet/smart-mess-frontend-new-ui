@@ -258,15 +258,6 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const submitLogin = async (loginRollNumber: string, loginPassword: string, loginType: "Student" | "Supervisor" = activeTab) => {
-    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
-    if (isOffline) {
-      Alert.alert(
-        "Sign In Unavailable",
-        "Connection to SMART MESS server is required to sign in."
-      );
-      return;
-    }
-
     clearError();
     setLoading(true);
     try {
@@ -306,15 +297,6 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const handleSavedLogin = async (): Promise<boolean> => {
-    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
-    if (isOffline) {
-      Alert.alert(
-        "Sign In Unavailable",
-        "Connection to SMART MESS server is required to sign in."
-      );
-      return false;
-    }
-
     const account = selectedSavedAccount;
     if (!account || !account.identifier || !account.securePassword) {
       Alert.alert("Login Error", "Saved credentials are unavailable.");
@@ -445,12 +427,11 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 style={[
                   styles.gearButton,
                   isDark && {
-                    backgroundColor: "rgba(16, 14, 13, 0.72)",
-                    borderColor: "rgba(255, 255, 255, 0.14)",
-                    borderTopColor: "rgba(255, 255, 255, 0.14)",
-                    borderLeftColor: "rgba(255, 255, 255, 0.14)",
-                    borderRightColor: "rgba(255, 255, 255, 0.14)",
-                    borderBottomColor: "rgba(255, 255, 255, 0.14)",
+                    backgroundColor: "rgba(16, 14, 13, 0.56)",
+                    borderTopColor: "rgba(255, 255, 255, 0.34)",
+                    borderLeftColor: "rgba(255, 255, 255, 0.34)",
+                    borderRightColor: "rgba(255, 158, 87, 0.22)",
+                    borderBottomColor: "rgba(255, 158, 87, 0.22)",
                   },
                 ]}
                 onPress={toggleSettings}
@@ -985,7 +966,14 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   ]}
                   onPress={() => {
                     safeHaptics.selection();
-                    setEnableFingerprint(!enableFingerprint);
+                    const next = !enableFingerprint;
+                    setEnableFingerprint(next);
+                    if (selectedRole === "student") {
+                      setStudentFingerprintEnabled(next);
+                    } else {
+                      setSupervisorFingerprintEnabled(next);
+                    }
+                    setFingerprintEnabled(selectedRole, next).catch(() => {});
                   }}
                   activeOpacity={0.8}
                   accessibilityRole="switch"
@@ -1125,14 +1113,15 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     borderRadius: 24,
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    backgroundColor: "rgba(255, 255, 255, 0.44)",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1.5,
-    borderTopColor: "#FFFFFF",
-    borderLeftColor: "rgba(255, 255, 255, 0.85)",
-    borderRightColor: "rgba(255, 255, 255, 0.85)",
-    borderBottomColor: "rgba(255, 255, 255, 0.85)",
+    borderWidth: 1.25,
+    borderTopColor: "rgba(255, 255, 255, 0.96)",
+    borderLeftColor: "rgba(255, 255, 255, 0.96)",
+    borderRightColor: "rgba(255, 255, 255, 0.42)",
+    borderBottomColor: "rgba(255, 255, 255, 0.42)",
+    overflow: "hidden",
   },
   gearIcon: {
     fontFamily: "sans-serif",
