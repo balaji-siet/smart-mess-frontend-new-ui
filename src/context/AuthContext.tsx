@@ -5,6 +5,11 @@ import axios from 'axios';
 import './mockApi';
 import { normalizeRole, isSupervisor, isStudent, UserRole } from '../utils/roleUtils';
 import {
+  setAuthJwt,
+  getAuthJwt,
+  clearAuthJwt,
+} from '../services/secureCredentialStorage';
+import {
   getApiUrl,
   auditAndSanitizeSavedApiUrl,
   CANONICAL_RENDER_API_URL,
@@ -226,6 +231,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Always require explicit Sign In on cold start / app launch; never auto-restore active session.
+  // Also perform one-time seamless migration of any legacy plaintext AsyncStorage JWT into SecureStore.
   // Saved quick-login credentials in secureCredentialStorage remain untouched for LoginScreen.
   useEffect(() => {
     const resetSessionOnLaunch = async () => {
@@ -234,6 +240,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setToken(null);
         setUser(null);
         setCachedAuthToken(null);
+
+        // One-time upgrade migration: move any legacy AsyncStorage token into SecureStore & strip from AsyncStorage
+        const keys = getSessionStorageKeys();
+        const [existingJwt, rawSession, legacyToken] = await Promise.all([
+          getAuthJwt().catch(() => null),
+          AsyncStorage.getItem(keys.SESSION).catch(() => null),
+          AsyncStorage.getItem(keys.TOKEN).catch(() => null),
+        ]);
+
+        let parsedSession: Record<string, any> | null = null;
+        if (rawSession) {
+          try {
+            parsedSession = JSON.parse(rawSession);
+          } catch {
+            parsedSession = null;
+          }
+        }
+
+        const sessionLegacyJwt =
+          parsedSession && typeof parsedSession.token === 'string' && parsedSession.token.trim()
+            ? parsedSession.token.trim()
+            : null;
+        const foundLegacyJwt =
+          sessionLegacyJwt ||
+          (legacyToken && typeof legacyToken === 'string' && legacyToken.trim()
+            ? legacyToken.trim()
+            : null);
+
+        if (!existingJwt && foundLegacyJwt) {
+          await setAuthJwt(foundLegacyJwt);
+        }
+
+        if (sessionLegacyJwt && parsedSession) {
+          // Strip token property from AsyncStorage session metadata going forward
+          const sanitizedSession = { ...parsedSession };
+          delete sanitizedSession.token;
+          await AsyncStorage.setItem(keys.SESSION, JSON.stringify(sanitizedSession)).catch(() => {});
+        }
+        if (legacyToken) {
+          await AsyncStorage.removeItem(keys.TOKEN).catch(() => {});
+        }
       } catch (err) {
         console.error('Error initializing auth state on launch:', err);
       } finally {
@@ -353,14 +400,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .catch(() => {});
       }
 
-      // Persist single authoritative session record, eliminating redundant token keys
+      // Store JWT exclusively in hardware-backed SecureStore; never write JWT to plaintext AsyncStorage
+      await setAuthJwt(receivedToken);
       const keys = getSessionStorageKeys();
-      const sessionData = {
-        token: receivedToken,
+      const sessionMeta = {
         user: userObject
       };
 
-      await AsyncStorage.setItem(keys.SESSION, JSON.stringify(sessionData));
+      await AsyncStorage.setItem(keys.SESSION, JSON.stringify(sessionMeta));
       if (process.env.EXPO_PUBLIC_LOCAL_PREVIEW === 'true') {
         await AsyncStorage.setItem('auth_user', JSON.stringify(userObject));
       }
@@ -524,7 +571,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCachedAuthToken(null);
       delete axios.defaults.headers.common['Authorization'];
       const keys = getSessionStorageKeys();
-      await AsyncStorage.multiRemove([keys.SESSION, keys.TOKEN, keys.USER, SUPERVISOR_LAST_ROUTE_KEY]);
+      await Promise.all([
+        clearAuthJwt(),
+        AsyncStorage.multiRemove([keys.SESSION, keys.TOKEN, keys.USER, SUPERVISOR_LAST_ROUTE_KEY]),
+      ]);
       if (process.env.EXPO_PUBLIC_LOCAL_PREVIEW === 'true') {
         await AsyncStorage.removeItem('auth_user');
       }

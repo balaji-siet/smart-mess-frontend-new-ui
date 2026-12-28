@@ -40,6 +40,7 @@ import {
 import { normalizeRole } from "../utils/roleUtils";
 import { networkService, NetworkState } from "../services/networkService";
 import { authenticateWithBiometric, checkBiometricAvailability, BiometricStatus } from "../services/biometricAuth";
+import { useSafeScreenCaptureGuard } from "../utils/useSafeScreenCaptureGuard";
 
 type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "Login">;
 
@@ -48,6 +49,7 @@ interface Props {
 }
 
 const LoginScreen: React.FC<Props> = ({ navigation }) => {
+  useSafeScreenCaptureGuard("login-screen");
   const insets = useSafeAreaInsets();
   const { login, logout, error, clearError, apiUrl, setCustomApiUrl } = useAuth();
   const { isDark, colors, toggleTheme } = useTheme();

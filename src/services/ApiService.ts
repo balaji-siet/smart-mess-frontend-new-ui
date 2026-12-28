@@ -265,6 +265,8 @@ const getRetryDelayWithJitter = (attemptIndex: number): number => {
 axios.defaults.timeout = 20000;
 
 // In-memory token cache to avoid disk reads on every request
+import { getAuthJwt, setAuthJwt } from './secureCredentialStorage';
+
 let memoryToken: string | null = null;
 
 export const setCachedAuthToken = (token: string | null) => {
@@ -274,27 +276,40 @@ export const setCachedAuthToken = (token: string | null) => {
 export const getActiveAuthToken = async (): Promise<string | null> => {
   if (memoryToken) return memoryToken;
   try {
+    // 1. Primary authoritative store: hardware-backed SecureStore
+    const secureToken = await getAuthJwt();
+    if (secureToken && typeof secureToken === 'string' && secureToken.trim()) {
+      memoryToken = secureToken.trim();
+      return memoryToken;
+    }
+
+    // 2. One-time seamless migration from legacy plaintext AsyncStorage
     const isQa = isQaBuild();
     const prefix = isQa ? 'qa_render' : 'prod_render';
-    
-    // Check primary authoritative session object first
     const sessionKey = `${prefix}_auth_session`;
     const storedSession = await AsyncStorage.getItem(sessionKey);
     if (storedSession) {
       try {
         const parsed = JSON.parse(storedSession);
         if (parsed && typeof parsed.token === 'string' && parsed.token.trim()) {
-          memoryToken = parsed.token.trim();
+          const migrated = parsed.token.trim();
+          await setAuthJwt(migrated);
+          const sanitized = { ...parsed };
+          delete sanitized.token;
+          await AsyncStorage.setItem(sessionKey, JSON.stringify(sanitized)).catch(() => {});
+          memoryToken = migrated;
           return memoryToken;
         }
       } catch (pe) {}
     }
 
-    // Secondary fallback for legacy unmigrated storage
     const tokenKey = `${prefix}_auth_token`;
     const storedToken = await AsyncStorage.getItem(tokenKey);
     if (storedToken && typeof storedToken === 'string' && storedToken.trim()) {
-      memoryToken = storedToken.trim();
+      const migrated = storedToken.trim();
+      await setAuthJwt(migrated);
+      await AsyncStorage.removeItem(tokenKey).catch(() => {});
+      memoryToken = migrated;
       return memoryToken;
     }
   } catch (e) {}

@@ -23,6 +23,7 @@ import axios from "axios";
 import CacheService from "../services/CacheService";
 import { safeHaptics } from "../utils/haptics";
 import { SkeletonCard } from "../components/SkeletonCard";
+import { useSafeScreenCaptureGuard } from "../utils/useSafeScreenCaptureGuard";
 
 interface Props {
   navigation?: any;
@@ -42,6 +43,7 @@ const AwaitingShieldGraphic = () => (
 );
 
 const AttendanceScreen: React.FC<Props> = ({ navigation }) => {
+  useSafeScreenCaptureGuard("attendance-screen");
   const { apiUrl, user, isSupervisor } = useAuth();
   const { isDark, colors } = useTheme();
   const accentInk = isDark ? "#FF9E57" : "#D94514";

@@ -23,6 +23,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RouteProp } from "@react-navigation/native";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import { isValidEmail, isValidPassword, validateIndianMobile } from "../utils/validationUtils";
+import { useSafeScreenCaptureGuard } from "../utils/useSafeScreenCaptureGuard";
 
 type RegisterScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "Register">;
 type RegisterScreenRouteProp = RouteProp<RootStackParamList, "Register">;
@@ -33,6 +34,7 @@ interface Props {
 }
 
 const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
+  useSafeScreenCaptureGuard("register-screen");
   const insets = useSafeAreaInsets();
   const { register, verifySupervisorCode, error, clearError } = useAuth();
   const { isDark, colors } = useTheme();

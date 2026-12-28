@@ -20,6 +20,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { isValidPassword } from "../utils/validationUtils";
 import { GoldButton } from "./GoldButton";
+import { useSafeScreenCaptureGuard } from "../utils/useSafeScreenCaptureGuard";
 
 interface Props {
   visible: boolean;
@@ -38,6 +39,7 @@ const LockGraphic = () => (
 );
 
 const ChangePasswordModal: React.FC<Props> = ({ visible, onClose, defaultIdentifier = "" }) => {
+  useSafeScreenCaptureGuard("change-password-modal", visible);
   const reducedMotion = useReducedMotion();
   const { apiUrl } = useAuth();
   const { isDark, colors } = useTheme();

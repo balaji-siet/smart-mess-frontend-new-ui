@@ -14,6 +14,8 @@ const SUPERVISOR_SECURE_KEY = 'smartmess_saved_supervisor';
 // Fingerprint enabled flags per role
 const STUDENT_FINGERPRINT_KEY = 'smartmess_student_fingerprint_enabled';
 const SUPERVISOR_FINGERPRINT_KEY = 'smartmess_supervisor_fingerprint_enabled';
+// Dedicated SecureStore key for the active session JWT (strictly < 2048 bytes)
+export const AUTH_JWT_KEY = 'smartmess_auth_jwt';
 
 export interface RememberedAccount {
   identifier: string;
@@ -119,6 +121,30 @@ export const setFingerprintEnabled = async (role: RememberedRole, enabled: boole
 
 export const isFingerprintEnabled = async (role: RememberedRole): Promise<boolean> => {
   return (await getSecureItem(getFingerprintKey(role))) === 'true';
+};
+
+/**
+ * Stores only the active session JWT string in hardware-backed SecureStore.
+ * Never writes JWTs to plaintext AsyncStorage.
+ */
+export const setAuthJwt = async (jwtToken: string): Promise<boolean> => {
+  if (!jwtToken || typeof jwtToken !== 'string' || !jwtToken.trim()) {
+    return false;
+  }
+  const trimmed = jwtToken.trim();
+  if (trimmed.length >= 2048) {
+    console.error('[SECURE_STORE] JWT exceeds SecureStore 2048-byte limit; refusing to write.');
+    return false;
+  }
+  return await setSecureItem(AUTH_JWT_KEY, trimmed);
+};
+
+export const getAuthJwt = async (): Promise<string | null> => {
+  return await getSecureItem(AUTH_JWT_KEY, false);
+};
+
+export const clearAuthJwt = async (): Promise<void> => {
+  await deleteSecureItem(AUTH_JWT_KEY);
 };
 
 export const getRememberedAccountForRole = async (role: RememberedRole): Promise<RememberedAccount | null> => {
