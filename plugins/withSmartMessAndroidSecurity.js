@@ -4,9 +4,13 @@ const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins')
 
 const NETWORK_SECURITY_CONFIG_XML = `<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-  <!-- Disallow cleartext HTTP globally in production builds -->
-  <base-config cleartextTrafficPermitted="false" />
-  <!-- Allow cleartext only in debuggable dev builds for local Metro bundler -->
+  <!-- Disallow cleartext HTTP and user-installed proxy CAs in production builds -->
+  <base-config cleartextTrafficPermitted="false">
+    <trust-anchors>
+      <certificates src="system" />
+    </trust-anchors>
+  </base-config>
+  <!-- Allow user CAs only in debuggable dev builds for local debugging -->
   <debug-overrides>
     <trust-anchors>
       <certificates src="system" />
