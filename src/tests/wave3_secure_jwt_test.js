@@ -57,7 +57,7 @@ console.log('  [PASS] 1.3 ApiService reads SecureStore first with one-time legac
   assert.strictEqual(asyncStore.has('prod_render_auth_session'), false);
   console.log('  [PASS] 1.4 Simulated legacy migration strips token and preserves user; logout wipes both');
 
-  // 5. Verify useSafeScreenCaptureGuard is wired on all 6 sensitive screens
+  // 5. Verify screenshot blocking is completely removed across all 6 screens
   const sensitiveFiles = [
     '../screens/LoginScreen.tsx',
     '../screens/RegisterScreen.tsx',
@@ -68,9 +68,9 @@ console.log('  [PASS] 1.3 ApiService reads SecureStore first with one-time legac
   ];
   for (const rel of sensitiveFiles) {
     const src = fs.readFileSync(path.join(__dirname, rel), 'utf8');
-    assert.ok(src.includes('useSafeScreenCaptureGuard('), `${rel} must call useSafeScreenCaptureGuard`);
+    assert.ok(!src.includes('useSafeScreenCaptureGuard('), `${rel} must NOT call useSafeScreenCaptureGuard`);
   }
-  console.log('  [PASS] 1.5 useSafeScreenCaptureGuard wired on all 6 sensitive screens');
+  console.log('  [PASS] 1.5 Screenshot blocking removed across all 6 screens');
 
   console.log('============================================================');
   console.log('ALL 5/5 WAVE 3 SECURE JWT & CAPTURE GUARD TESTS PASSED!');

@@ -21,7 +21,6 @@ import { GoldButton } from "../components/GoldButton";
 import { LiquidSearchBar, LiquidCopyPill } from "../components/liquid";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import { parseMealCount } from "../utils/countUtils";
-import { useSafeScreenCaptureGuard } from "../utils/useSafeScreenCaptureGuard";
 
 const HOSTEL_TABS = [
   { key: "all", label: "All Blocks" },
@@ -120,7 +119,6 @@ interface Props {
 }
 
 export const StudentManagementScreen: React.FC<Props> = ({ navigation }) => {
-  useSafeScreenCaptureGuard("student-management-screen");
   const { apiUrl } = useAuth();
   const { isDark, colors } = useTheme();
   const darkGlassPill = isDark

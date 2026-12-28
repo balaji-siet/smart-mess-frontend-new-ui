@@ -19,7 +19,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { CANONICAL_RENDER_API_URL } from "../services/ApiService";
-import { useSafeScreenCaptureGuard } from "../utils/useSafeScreenCaptureGuard";
 import axios from "axios";
 
 interface Props {
@@ -27,7 +26,6 @@ interface Props {
 }
 
 const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
-  useSafeScreenCaptureGuard("diagnostics-screen");
   const insets = useSafeAreaInsets();
   const { apiUrl } = useAuth();
   const { isDark, colors } = useTheme();
