@@ -483,38 +483,30 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       return;
     }
 
-    // Validate phone number locally first
-    const phoneNorm = normalizeIndianPhoneNumber(triggerPhone);
-    if (!phoneNorm.isValid) {
-      Alert.alert("Invalid Phone Number", phoneNorm.error || "Please enter a valid 10-digit Indian phone number.");
-      return;
-    }
-
     setTriggering(true);
     setNotificationLog("");
     try {
       const res = await axios.post(`${apiUrl}/debug/trigger-notification`, {
         mealType: triggerMeal,
         date: triggerDate,
-        time: triggerTime,
-        phoneNumber: triggerPhone
+        time: triggerTime
       });
 
       const data = res.data;
       if (data.success && data.sms?.accepted) {
-        const text = `Cutoff notification sent to SMS provider!\nProvider: ${data.sms.provider}\nMessage ID: ${data.sms.messageId || "N/A"}\nSent to: ${data.sms.recipient || phoneNorm.e164}\nConfirmed Attendance Count: ${data.count}`;
+        const text = `Cutoff notification sent to SMS provider!\nProvider: ${data.sms.provider}\nMessage ID: ${data.sms.messageId || "N/A"}\nRecipients: ${data.recipientCount ?? "All active supervisors"}\nConfirmed Attendance Count: ${data.count}`;
         setNotificationLog(text);
-        Alert.alert("SMS Request Accepted", "Cutoff notification sent to SMS provider.");
+        Alert.alert("SMS Request Accepted", "Cutoff notification sent to all active registered supervisor numbers.");
       } else {
         const errorReason = data.sms?.error || data.error || "SMS dispatch failed";
-        const text = `SMS dispatch failed: ${errorReason}\nTarget: ${phoneNorm.e164}\nConfirmed Attendance Count: ${data.count ?? "N/A"}`;
+        const text = `SMS dispatch failed: ${errorReason}\nConfirmed Attendance Count: ${data.count ?? "N/A"}`;
         setNotificationLog(text);
         Alert.alert("SMS Dispatch Failed", errorReason);
       }
       fetchData(); // Refresh counts
     } catch (err: any) {
       const errorReason = err.response?.data?.sms?.error || err.response?.data?.error || "Failed to trigger notification.";
-      const text = `SMS dispatch failed: ${errorReason}\nTarget: ${phoneNorm.e164}`;
+      const text = `SMS dispatch failed: ${errorReason}`;
       setNotificationLog(text);
       Alert.alert("SMS Dispatch Failed", errorReason);
     } finally {
@@ -1326,18 +1318,10 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </View>
 
-        <Text style={[styles.phoneLabel, isDark && { color: "#FF9E57" }]}>TARGET PHONE NUMBER</Text>
-        <View
-          style={[
-            styles.phoneInputRow,
-            {
-              backgroundColor: isDark ? "#F26A21" : "#FFFFFF",
-              borderWidth: 1,
-              borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.10)",
-            },
-          ]}
-        >
-          <Text style={[styles.phonePrefix, isDark && { color: "#000000" }]}>+91</Text>
+        <Text style={[styles.simulatorIntro, { marginTop: 12, marginBottom: 4, color: isDark ? "#FF9E57" : "#D94514" }]}>
+          Dispatches to all active registered supervisor numbers
+        </Text>
+        {false && (
           <TextInput
             style={[styles.phoneInputField, isDark && { color: "#000000" }]}
             value={triggerPhone}
@@ -1347,7 +1331,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
             keyboardType="phone-pad"
             accessibilityLabel="Target phone number for cutoff SMS"
           />
-        </View>
+        )}
 
         <GoldButton
           title="⚡  Dispatch Cutoff Notification"
