@@ -21,6 +21,7 @@ import { GoldButton } from "../components/GoldButton";
 import { EclipseModeSwitch, LiquidSegmentedTabs } from "../components/liquid";
 import { AccountSettingsModal } from "../components/AccountSettingsModal";
 import { useTheme } from "../context/ThemeContext";
+import { useSocket } from "../context/SocketContext";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
 import * as Notifications from "expo-notifications";
 import { safeHaptics } from "../utils/haptics";
@@ -158,6 +159,27 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     await fetchData();
     setRefreshing(false);
   };
+
+  const { socket } = useSocket();
+
+  React.useEffect(() => {
+    if (!socket) return;
+    const onCutoffSummary = (payload: any) => {
+      const meal = String(payload?.mealType || "").toUpperCase();
+      const date = String(payload?.targetDate || "");
+      const cutoffTime = String(payload?.cutoffTime || "");
+      const count = parseMealCount(payload?.reservedCount) ?? 0;
+      setNotificationCount(prev => prev + 1);
+      Alert.alert(
+        `SMART MESS · ${meal} Cutoff Closed`,
+        `${date}${cutoffTime ? ` (${cutoffTime} IST)` : ""}\nReserved students: ${count}`
+      );
+    };
+    socket.on("supervisor:cutoff_summary", onCutoffSummary);
+    return () => {
+      socket.off("supervisor:cutoff_summary", onCutoffSummary);
+    };
+  }, [socket]);
 
   React.useEffect(() => {
     if (Platform.OS === "web") return;
@@ -1351,6 +1373,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
         onOpenNotifications={() => setShowNotificationsModal(true)}
         unreadNotificationsCount={notificationCount}
         onOpenChangePassword={() => setShowChangePassword(true)}
+        onOpenServerConfig={() => (navigation as any).navigate("ServerConfig")}
         onSignOut={logout}
       />
 

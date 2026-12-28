@@ -165,6 +165,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [resetConfirmation, setResetConfirmation] = useState<string | null>(null);
   const [showResetOtp, setShowResetOtp] = useState(false);
   const [resetOtp, setResetOtp] = useState("");
+  const [newResetPassword, setNewResetPassword] = useState("");
+  const [resettingPassword, setResettingPassword] = useState(false);
 
   const toggleSettings = () => {
     if (showSettings) {
@@ -374,16 +376,54 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const handleForgotPasswordSubmit = () => {
-    if (!recoveryRoll.trim()) {
-      Alert.alert("Validation Error", "Please enter your Roll Number or ID.");
+  const handleForgotPasswordSubmit = async () => {
+    const cleanId = recoveryRoll.trim();
+    if (!cleanId) {
+      Alert.alert("Validation Error", "Please enter your Roll Number or Email.");
       return;
     }
 
-    // Uniform anti-enumeration response regardless of whether the ID exists
-    const message = "Reset link sent to your registered institutional email.";
-    setResetConfirmation(message);
-    Alert.alert("Instructions Sent", message);
+    try {
+      const res = await axios.post(`${apiUrl}/auth/forgot-password`, { identifier: cleanId });
+      const message =
+        res.data?.message ||
+        "If an account matches this identifier, a 6-digit verification code has been sent to the registered email address.";
+      setResetConfirmation(message);
+      setShowResetOtp(true);
+      Alert.alert("Verification Code Sent", message);
+    } catch (err: any) {
+      const errMsg = err?.response?.data?.error || "Unable to send verification code right now. Please try again.";
+      Alert.alert("Request Failed", errMsg);
+    }
+  };
+
+  const handleResetPasswordSubmit = async () => {
+    const cleanId = recoveryRoll.trim();
+    const cleanOtp = resetOtp.trim();
+    if (!cleanId || cleanOtp.length !== 6 || !newResetPassword) {
+      Alert.alert("Validation Error", "Enter your Roll Number/Email, 6-digit OTP, and new password.");
+      return;
+    }
+    if (resettingPassword) return;
+    setResettingPassword(true);
+    try {
+      const res = await axios.post(`${apiUrl}/auth/reset-password`, {
+        identifier: cleanId,
+        otp: cleanOtp,
+        newPassword: newResetPassword,
+      });
+      Alert.alert("Password Reset", res.data?.message || "Password reset successfully. Please sign in.");
+      setShowResetOtp(false);
+      setResetOtp("");
+      setNewResetPassword("");
+      setResetConfirmation(null);
+      setIsForgotPassword(false);
+    } catch (err: any) {
+      const errMsg = err?.response?.data?.error || "Invalid or expired verification code.";
+      Alert.alert("Reset Failed", errMsg);
+    } finally {
+      setResettingPassword(false);
+    }
   };
 
   const scrollContent = (
@@ -444,134 +484,6 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={[styles.gearIcon, { color: colors.textPrimary }]}>⚙️</Text>
               </TouchableOpacity>
             </View>
-          </View>
-
-          {/* Settings Drawer */}
-          {showSettings && (
-            <GlassCard style={styles.settingsCard}>
-              <Text style={[styles.settingsTitle, { color: colors.textPrimary }]}>⚙️ Server Configuration</Text>
-              {!settingsUnlocked ? (
-                <>
-                  <Text style={[styles.settingsDesc, { color: colors.textSecondary }]}>Enter Balaji password to access configuration:</Text>
-                  <TextInput
-                    style={[
-                      styles.settingsInput,
-                      isDark && {
-                        backgroundColor: "#F26A21",
-                        borderColor: "rgba(242, 106, 33, 0.9)",
-                        borderTopColor: "rgba(242, 106, 33, 0.9)",
-                        borderLeftColor: "rgba(242, 106, 33, 0.9)",
-                        borderRightColor: "rgba(242, 106, 33, 0.9)",
-                        borderBottomColor: "rgba(242, 106, 33, 0.9)",
-                      },
-                      { color: isDark ? "#000000" : colors.textPrimary },
-                    ]}
-                    secureTextEntry
-                    value={settingsPasswordInput}
-                    onChangeText={setSettingsPasswordInput}
-                    placeholder="Enter password"
-                    placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#9E9A96"}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    accessibilityLabel="Settings unlock password"
-                  />
-                  <GoldButton
-                    title="Unlock Settings"
-                    onPress={checkSettingsPassword}
-                    variant="primary"
-                    style={{ marginTop: 10 }}
-                    accessibilityLabel="Unlock settings"
-                  />
-                </>
-              ) : (
-                <>
-                  <Text style={[styles.settingsDesc, { color: colors.textSecondary }]}>Customize Server URL to connect local emulator or device network:</Text>
-                  <TextInput
-                    style={[
-                      styles.settingsInput,
-                      isDark && {
-                        backgroundColor: "#F26A21",
-                        borderColor: "rgba(242, 106, 33, 0.9)",
-                        borderTopColor: "rgba(242, 106, 33, 0.9)",
-                        borderLeftColor: "rgba(242, 106, 33, 0.9)",
-                        borderRightColor: "rgba(242, 106, 33, 0.9)",
-                        borderBottomColor: "rgba(242, 106, 33, 0.9)",
-                      },
-                      { color: isDark ? "#000000" : colors.textPrimary },
-                    ]}
-                    value={customUrlInput}
-                    onChangeText={setCustomUrlInput}
-                    placeholder="e.g. http://<your-server-ip>:5000/api"
-                    placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : "#9E9A96"}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    accessibilityLabel="Custom Server URL"
-                  />
-                  <View style={styles.settingsActions}>
-                    <GoldButton
-                      title="Save & Apply"
-                      onPress={saveCustomUrl}
-                      variant="primary"
-                      style={{ flex: 1 }}
-                      accessibilityLabel="Save and apply server URL"
-                    />
-                    <GoldButton
-                      title="Reset Default"
-                      onPress={resetCustomUrl}
-                      variant="secondary"
-                      style={{ flex: 1 }}
-                      accessibilityLabel="Reset server URL to default"
-                    />
-                  </View>
-
-                  <GoldButton
-                    title="🔍 Open Audit & Connection Diagnostics"
-                    onPress={() => navigation.navigate("Diagnostics")}
-                    variant="secondary"
-                    style={{ marginTop: 12 }}
-                    accessibilityLabel="Open Audit and Connection Diagnostics"
-                  />
-                </>
-              )}
-
-              {diagnostics && (
-                <View style={styles.diagContainer}>
-                  <Text style={[styles.diagTitle, { color: colors.textPrimary }]}>📊 Diagnostic Audit Results</Text>
-
-                  <View style={styles.diagRow}>
-                    <Text style={[styles.diagLabel, { color: colors.textMuted }]}>Server URL:</Text>
-                    <Text style={[styles.diagValue, { color: colors.textPrimary }]}>{diagnostics.serverUrl}</Text>
-                  </View>
-
-                  <View style={styles.diagRow}>
-                    <Text style={[styles.diagLabel, { color: colors.textMuted }]}>Host Reachable:</Text>
-                    <Text style={[
-                      styles.diagValue,
-                      { color: diagnostics.backendReachable === "Reachable" ? "#4ade80" : "#f87171" }
-                    ]}>
-                      {diagnostics.backendReachable}
-                    </Text>
-                  </View>
-
-                  <View style={styles.diagRow}>
-                    <Text style={[styles.diagLabel, { color: colors.textMuted }]}>Latency:</Text>
-                    <Text style={[styles.diagValue, { color: colors.textPrimary }]}>{diagnostics.responseTime}</Text>
-                  </View>
-
-                  <View style={styles.diagRow}>
-                    <Text style={[styles.diagLabel, { color: colors.textMuted }]}>API Version:</Text>
-                    <Text style={[styles.diagValue, { color: colors.textPrimary }]}>{diagnostics.apiVersion}</Text>
-                  </View>
-
-                  {diagnostics.lastError !== "None" && (
-                    <View style={styles.diagErrorBox}>
-                      <Text style={styles.diagErrorText}>Error: {diagnostics.lastError}</Text>
-                    </View>
-                  )}
-                </View>
-              )}
-            </GlassCard>
-          )}
 
           {/* Banner Card: "Smart Planning, Zero Wastage" */}
           <GlassCard style={styles.bannerCard}>
@@ -642,6 +554,30 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                     onChange={setResetOtp}
                     verified={resetOtp.length === 6}
                     accessibilityLabel="Reset verification code"
+                  />
+                  <Text style={[styles.label, { color: colors.textMuted, marginTop: 12 }]}>NEW PASSWORD</Text>
+                  <TextInput
+                    style={{
+                      borderWidth: 1,
+                      borderRadius: 12,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                      color: colors.textPrimary,
+                      borderColor: "rgba(242, 106, 33, 0.35)",
+                    }}
+                    secureTextEntry
+                    value={newResetPassword}
+                    onChangeText={setNewResetPassword}
+                    placeholder="At least 8 chars (letters + numbers)"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                  />
+                  <GoldButton
+                    title={resettingPassword ? "Resetting..." : "Confirm Password Reset"}
+                    onPress={handleResetPasswordSubmit}
+                    variant="primary"
+                    style={[styles.ctaPillBtn, { marginTop: 12 }]}
+                    accessibilityLabel="Confirm password reset"
                   />
                 </View>
               )}
@@ -1038,6 +974,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           )}
 
         </View>
+      </View>
     </ScrollView>
   );
 

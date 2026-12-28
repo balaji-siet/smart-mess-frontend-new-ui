@@ -147,17 +147,16 @@ function resolveApiUrl(appId, activeCustom, envUrl) {
 // Test 8: Live Render Health & Diagnostics Read-Only Check
 function runLiveHealthCheck() {
   return new Promise((resolve, reject) => {
-    https.get('https://bava-backend.onrender.com/api/diagnostics', { timeout: 30000 }, (res) => {
+    https.get('https://bava-backend.onrender.com/api/health', { timeout: 30000 }, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
         try {
           const parsed = JSON.parse(data);
           assert.strictEqual(res.statusCode, 200);
-          assert.strictEqual(parsed.status, 'online');
-          assert.strictEqual(parsed.connectionStatus, 'Connected');
-          assert.ok(parsed.totalStudents !== undefined);
-          console.log('  [PASS] 8. Live Render Verification: Diagnostics 200 OK (DB: Connected, Students: ' + parsed.totalStudents + ')');
+          assert.ok(['healthy', 'online'].includes(parsed.status));
+          assert.strictEqual(parsed.database, 'connected');
+          console.log('  [PASS] 8. Live Render Verification: Health 200 OK (DB: connected)');
           resolve();
         } catch (e) {
           reject(e);

@@ -22,6 +22,7 @@ interface AccountSettingsModalProps {
   unreadNotificationsCount?: number;
   /** Common actions */
   onOpenChangePassword: () => void;
+  onOpenServerConfig?: () => void;
   onSignOut: () => void;
 }
 
@@ -33,6 +34,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   onOpenNotifications,
   unreadNotificationsCount = 0,
   onOpenChangePassword,
+  onOpenServerConfig,
   onSignOut,
 }) => {
   const { isDark } = useTheme();
@@ -160,7 +162,28 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
           ]}
         />
 
-        {/* 2. Change Password & 3. Sign Out */}
+        {/* 2. Server Configuration (Supervisor-only), Change Password & 3. Sign Out */}
+        {onOpenServerConfig && (
+          <>
+            <TouchableOpacity
+              style={styles.actionRow}
+              onPress={() => {
+                safeHaptics.impactLight();
+                onClose();
+                onOpenServerConfig();
+              }}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Server Configuration"
+            >
+              <Text style={[{ fontSize: 15, fontWeight: '600' }, { color: isDark ? '#F5F5F4' : '#1A1918' }]}>
+                Server Configuration
+              </Text>
+              <Text style={[styles.chevron, { color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.4)' }]}>›</Text>
+            </TouchableOpacity>
+            <View style={styles.divider} />
+          </>
+        )}
         <View style={styles.actionsColumn}>
           <GoldButton
             title="Change Password"

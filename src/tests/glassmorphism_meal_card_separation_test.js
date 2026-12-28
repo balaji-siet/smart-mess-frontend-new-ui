@@ -16,10 +16,10 @@ assert(
 console.log('  [PASS] 1.1: Banner Card is an outer GlassCard');
 
 assert(
-  loginCode.includes('<GlassCard style={styles.settingsCard}>'),
-  '[FAIL] LoginScreen must contain outer GlassCard for settingsCard'
+  !loginCode.includes('<GlassCard style={styles.settingsCard}>'),
+  '[FAIL] LoginScreen must NOT expose Server Configuration settingsCard'
 );
-console.log('  [PASS] 1.2: Server Configuration is an outer GlassCard');
+console.log('  [PASS] 1.2: Server Configuration is removed from LoginScreen');
 
 assert(
   loginCode.includes('<GlassCard style={styles.resetCard}>'),

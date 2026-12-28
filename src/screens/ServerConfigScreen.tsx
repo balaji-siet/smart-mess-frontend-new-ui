@@ -11,10 +11,32 @@ import { useTheme } from '../context/ThemeContext';
 
 const ServerConfigScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
-  const { apiUrl, setCustomApiUrl } = useAuth();
+  const { user, apiUrl, setCustomApiUrl } = useAuth();
   const { isDark, colors } = useTheme();
   const [urlInput, setUrlInput] = useState(apiUrl);
   const [saving, setSaving] = useState(false);
+
+  if (user?.role !== 'supervisor') {
+    return (
+      <GlassBackground style={styles.container}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <GlassCard style={{ padding: 20, width: '100%' }}>
+            <Text style={{ color: colors.textPrimary, fontSize: 18, fontWeight: '700', marginBottom: 8 }}>
+              Supervisor Access Required
+            </Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 14, marginBottom: 16 }}>
+              Server Configuration is restricted to authenticated Mess Supervisors.
+            </Text>
+            <GoldButton
+              title="Go Back"
+              onPress={() => (navigation.canGoBack() ? navigation.goBack() : null)}
+              variant="primary"
+            />
+          </GlassCard>
+        </View>
+      </GlassBackground>
+    );
+  }
 
   const handleSave = async () => {
     if (saving) return;
