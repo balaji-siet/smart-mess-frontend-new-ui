@@ -66,6 +66,8 @@ const ReactionOrb: React.FC<ReactionOrbProps> = ({
     <Animated.View style={orbStyle}>
       <Pressable
         onPress={onPress}
+        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
         accessibilityRole="button"
         accessibilityLabel={item.label}
         accessibilityState={{ selected: isSelected }}
@@ -158,6 +160,8 @@ export const LiquidReactionDock: React.FC<LiquidReactionDockProps> = ({
               setInternalOpen((prev) => !prev);
             }
           }}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
           accessibilityRole="button"
           accessibilityLabel={activeItem ? `Reaction: ${activeItem.label}` : 'Reactions'}
           accessibilityState={{ expanded: isOpen }}

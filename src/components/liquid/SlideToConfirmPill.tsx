@@ -34,6 +34,7 @@ export interface SlideToConfirmPillProps {
   onConfirm: () => void;
   disabled?: boolean;
   resetOnConfirm?: boolean;
+  onDragChange?: (dragging: boolean) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -52,6 +53,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
   onConfirm,
   disabled = false,
   resetOnConfirm = false,
+  onDragChange,
   style,
 }) => {
   const { isDark } = useTheme();
@@ -62,15 +64,28 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
 
   const dragX = useSharedValue(0);
   const thresholdCrossedRef = useRef(false);
-  const maxTravel = Math.max(trackWidth - PUCK_SIZE - TRACK_PADDING * 2 - BORDER_WIDTH * 2, 1);
+  const safeTrackWidth = trackWidth > 0 ? trackWidth : 280;
+  const maxTravel = Math.max(safeTrackWidth - PUCK_SIZE - TRACK_PADDING * 2 - BORDER_WIDTH * 2, 1);
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => !disabled && !confirmed,
-        onMoveShouldSetPanResponder: () => !disabled && !confirmed,
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          !disabled &&
+          !confirmed &&
+          Math.abs(gesture.dx) > 6 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onMoveShouldSetPanResponderCapture: (_, gesture) =>
+          !disabled &&
+          !confirmed &&
+          Math.abs(gesture.dx) > 8 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
         onPanResponderGrant: () => {
           thresholdCrossedRef.current = false;
+          onDragChange?.(true);
           safeHaptics.impactLight();
         },
         onPanResponderMove: (_, gesture) => {
@@ -85,6 +100,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
           }
         },
         onPanResponderRelease: (_, gesture) => {
+          onDragChange?.(false);
           const next = clampValue(gesture.dx, 0, maxTravel);
           if (next / maxTravel >= 0.85) {
             dragX.value = reducedMotion
@@ -108,8 +124,14 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
               : withSpring(0, LIQUID_SPRING);
           }
         },
+        onPanResponderTerminate: () => {
+          onDragChange?.(false);
+          dragX.value = reducedMotion
+            ? withTiming(0, { duration: 0 })
+            : withSpring(0, LIQUID_SPRING);
+        },
       }),
-    [disabled, confirmed, maxTravel, reducedMotion, dragX, onConfirm, resetOnConfirm],
+    [disabled, confirmed, maxTravel, reducedMotion, dragX, onConfirm, resetOnConfirm, onDragChange],
   );
 
   const handleLayout = (e: LayoutChangeEvent) => {
@@ -168,6 +190,7 @@ export const SlideToConfirmPill: React.FC<SlideToConfirmPillProps> = ({
 
         <Animated.View
           {...panResponder.panHandlers}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           style={[styles.puck, puckStyle]}
           accessibilityRole="button"
           accessibilityLabel="Slide handle"

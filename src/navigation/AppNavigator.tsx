@@ -1,7 +1,7 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ActivityIndicator, View, StyleSheet, Text } from 'react-native';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, VALID_SUPERVISOR_ROUTES } from '../context/AuthContext';
 
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
@@ -23,7 +23,7 @@ import StudentComplaintHistoryScreen from '../screens/StudentComplaintHistoryScr
 
 export type RootStackParamList = {
   Login: undefined;
-  Register: undefined;
+  Register: { initialRole?: 'Student' | 'Supervisor' } | undefined;
   Home: undefined;
   Reservation: { bypassWindows?: boolean } | undefined;
   SupervisorDashboard: undefined;
@@ -44,7 +44,7 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const AppNavigator = () => {
-  const { token, isLoading, user, isSupervisor, isStudent } = useAuth();
+  const { token, isLoading, user, isSupervisor, lastSupervisorRoute, saveSupervisorRoute } = useAuth();
 
   // If initial authentication restore is in progress, or token exists but user state hasn't resolved yet
   if (isLoading || (token !== null && user === null)) {
@@ -56,9 +56,30 @@ const AppNavigator = () => {
     );
   }
 
+  const stackKey = token === null ? 'auth-stack' : isSupervisor ? 'supervisor-stack' : 'student-stack';
+  const resolvedInitialRoute: keyof RootStackParamList =
+    token === null
+      ? 'Login'
+      : isSupervisor
+      ? lastSupervisorRoute && VALID_SUPERVISOR_ROUTES.has(lastSupervisorRoute.name)
+        ? (lastSupervisorRoute.name as keyof RootStackParamList)
+        : 'SupervisorDashboard'
+      : 'Home';
+
   return (
     <Stack.Navigator
-      initialRouteName="Login"
+      key={stackKey}
+      initialRouteName={resolvedInitialRoute}
+      screenListeners={{
+        state: (e: any) => {
+          if (token === null || !isSupervisor) return;
+          const navState = e?.data?.state;
+          const activeRoute = navState?.routes?.[navState?.index ?? 0];
+          if (activeRoute?.name && VALID_SUPERVISOR_ROUTES.has(activeRoute.name)) {
+            void saveSupervisorRoute(activeRoute.name, activeRoute.params);
+          }
+        },
+      }}
       screenOptions={{
         headerShown: false,
         animation: 'fade',
@@ -168,7 +189,7 @@ const AppNavigator = () => {
             options={{ headerShown: false }}
           />
         </>
-      ) : isStudent ? (
+      ) : user && !isSupervisor ? (
         // ----------------------------------------------------------------
         // 3. STUDENT APPLICATION STACK (Student Only)
         // ----------------------------------------------------------------

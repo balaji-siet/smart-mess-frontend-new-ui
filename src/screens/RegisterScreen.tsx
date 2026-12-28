@@ -20,20 +20,29 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { RouteProp } from "@react-navigation/native";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import { isValidEmail, isValidPassword, validateIndianMobile } from "../utils/validationUtils";
 
 type RegisterScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "Register">;
+type RegisterScreenRouteProp = RouteProp<RootStackParamList, "Register">;
 
 interface Props {
   navigation: RegisterScreenNavigationProp;
+  route?: RegisterScreenRouteProp;
 }
 
-const RegisterScreen: React.FC<Props> = ({ navigation }) => {
+const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
-  const { register, error, clearError } = useAuth();
+  const { register, verifySupervisorCode, error, clearError } = useAuth();
   const { isDark, colors } = useTheme();
-  const [activeTab, setActiveTab] = useState<"Student" | "Supervisor">("Student");
+  const [activeTab, setActiveTab] = useState<"Student" | "Supervisor">(
+    route?.params?.initialRole === "Supervisor" ? "Supervisor" : "Student"
+  );
+  const [supervisorPasscode, setSupervisorPasscode] = useState("");
+  const [supervisorPasscodeVerified, setSupervisorPasscodeVerified] = useState(false);
+  const [verifyingPasscode, setVerifyingPasscode] = useState(false);
+  const [passcodeError, setPasscodeError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [rollNumber, setRollNumber] = useState("");
   const [department, setDepartment] = useState("");
@@ -170,7 +179,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
         activeTab === "Student" ? hostelBlock.trim() : undefined,
         phoneResult.digits || mobileNumber.trim(),
         activeTab === "Supervisor" ? "supervisor" : "student",
-        activeTab === "Supervisor" ? authorizationCode.trim() : undefined
+        activeTab === "Supervisor" ? (authorizationCode.trim() || supervisorPasscode.trim()) : undefined
       );
       safeHaptics.notificationSuccess();
       Alert.alert("Registration Successful", "Registration successful! Please log in.");
@@ -296,6 +305,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               onChange={(key) => {
                 clearError();
                 setFieldErrors({});
+                setPasscodeError(null);
                 setActiveTab(key as "Student" | "Supervisor");
               }}
               style={styles.roleTabs}
@@ -305,13 +315,91 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
             {/* 3. Floating Registration Form Card */}
             <GlassCard style={styles.card} strong>
               {/* Error Message Box */}
-              {error && (
+              {(error || passcodeError) && (
                 <View style={styles.errorContainer}>
-                  <Text style={styles.errorText}>{error}</Text>
+                  <Text style={styles.errorText}>{passcodeError || error}</Text>
                 </View>
               )}
 
-              {/* Registration Form */}
+              {activeTab === "Supervisor" && !supervisorPasscodeVerified ? (
+                <View style={styles.formContainer}>
+                  <View style={styles.inputGroup}>
+                    <Text style={[styles.label, { color: colors.textMuted }]}>SUPERVISOR REGISTRATION PASSCODE</Text>
+                    <OtpFusionInput
+                      length={4}
+                      value={supervisorPasscode}
+                      onChange={(code) => {
+                        setPasscodeError(null);
+                        clearError();
+                        setSupervisorPasscode(code);
+                      }}
+                      onComplete={async (code) => {
+                        if (verifyingPasscode) return;
+                        setVerifyingPasscode(true);
+                        setPasscodeError(null);
+                        const ok = await verifySupervisorCode(code);
+                        setVerifyingPasscode(false);
+                        if (ok) {
+                          setAuthorizationCode(code.trim());
+                          setSupervisorPasscodeVerified(true);
+                          safeHaptics.notificationSuccess();
+                        } else {
+                          setPasscodeError("Invalid supervisor registration passcode.");
+                          safeHaptics.notificationError();
+                        }
+                      }}
+                      verified={supervisorPasscodeVerified}
+                      verifiedLabel="Passcode Verified"
+                      accessibilityLabel="Supervisor registration passcode"
+                    />
+                  </View>
+
+                  <GoldButton
+                    title="Verify Passcode  →"
+                    onPress={async () => {
+                      if (verifyingPasscode) return;
+                      if (supervisorPasscode.trim().length < 4) {
+                        setPasscodeError("Enter the 4-digit supervisor registration passcode.");
+                        safeHaptics.notificationError();
+                        return;
+                      }
+                      setVerifyingPasscode(true);
+                      setPasscodeError(null);
+                      const ok = await verifySupervisorCode(supervisorPasscode);
+                      setVerifyingPasscode(false);
+                      if (ok) {
+                        setAuthorizationCode(supervisorPasscode.trim());
+                        setSupervisorPasscodeVerified(true);
+                        safeHaptics.notificationSuccess();
+                      } else {
+                        setPasscodeError("Invalid supervisor registration passcode.");
+                        safeHaptics.notificationError();
+                      }
+                    }}
+                    loading={verifyingPasscode}
+                    disabled={verifyingPasscode}
+                    variant="primary"
+                    style={styles.registerBtn}
+                    accessibilityLabel="Verify Supervisor Passcode"
+                  />
+
+                  <View style={styles.loginLinkContainer}>
+                    <Text style={[styles.loginText, { color: colors.textSecondary }]}>Already registered? </Text>
+                    <TouchableOpacity
+                      style={styles.signInLinkBtn}
+                      onPress={() => {
+                        clearError();
+                        navigation.navigate("Login");
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Sign In to existing account"
+                    >
+                      <Text style={[styles.loginLink, { color: isDark ? "#F26A21" : "#D94514" }]}>Sign In</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+              /* Registration Form */
               <View style={styles.formContainer}>
               {/* Full Name */}
               <View style={styles.inputGroup}>
@@ -677,6 +765,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                 </TouchableOpacity>
               </View>
               </View>
+              )}
             </GlassCard>
           </View>
         </ScrollView>

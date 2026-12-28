@@ -38,7 +38,11 @@ assert(code.includes("savedAccountSection: {\n    width: \"100%\",\n  }"), "save
 console.log("  [PASS] 5. Saved Account Isolation: Saved card and divider are grouped without displacing manual form layout");
 
 // Test 6: Navigation Integrity
-assert(code.includes("navigation.navigate(\"Register\")"), "Register navigation link must remain intact");
+assert(
+  code.includes('navigation.navigate("Register", { initialRole: activeTab })') ||
+    code.includes('navigation.navigate("Register")'),
+  "Register navigation link must remain intact"
+);
 console.log("  [PASS] 6. Navigation Integrity: Create Account link safely navigates to Register screen");
 
 // Test 7: Biometric & Forget Account Integrity

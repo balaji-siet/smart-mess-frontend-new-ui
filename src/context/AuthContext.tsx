@@ -106,6 +106,26 @@ interface User {
   points?: number;
 }
 
+export const VALID_SUPERVISOR_ROUTES = new Set<string>([
+  'SupervisorDashboard',
+  'FeedbackReview',
+  'MenuManagement',
+  'StudentManagement',
+  'AttendanceReports',
+  'WasteAnalytics',
+  'NfcAttendanceDashboard',
+  'NonAttendingStudents',
+  'ReservationSchedule',
+  'Diagnostics',
+]);
+
+const SUPERVISOR_LAST_ROUTE_KEY = 'smart_mess_supervisor_last_route';
+
+export interface SavedSupervisorRoute {
+  name: string;
+  params?: Record<string, any>;
+}
+
 interface AuthContextType {
   token: string | null;
   user: User | null;
@@ -114,7 +134,11 @@ interface AuthContextType {
   isStudent: boolean;
   login: (rollNumber: string, password: string, role?: string) => Promise<User>;
   register: (name: string, rollNumber: string, dept: string, email: string, pass: string, hostelBlock?: string, mobileNumber?: string, role?: string, authorizationCode?: string) => Promise<void>;
+  verifySupervisorCode: (code: string) => Promise<boolean>;
   logout: () => Promise<void>;
+  lastSupervisorRoute: SavedSupervisorRoute | null;
+  saveSupervisorRoute: (name: string, params?: Record<string, any>) => Promise<void>;
+  clearSupervisorRoute: () => Promise<void>;
   isLoading: boolean;
   error: string | null;
   clearError: () => void;
@@ -141,6 +165,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [lastSupervisorRoute, setLastSupervisorRoute] = useState<SavedSupervisorRoute | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [apiUrl, setApiUrl] = useState<string>(() => {
@@ -279,6 +304,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
 
       // Set state atomically
+      if (isSupervisor(canonicalRole)) {
+        try {
+          const rawRoute = await AsyncStorage.getItem(SUPERVISOR_LAST_ROUTE_KEY);
+          if (rawRoute) {
+            const parsed = JSON.parse(rawRoute);
+            if (parsed?.name && VALID_SUPERVISOR_ROUTES.has(parsed.name)) {
+              setLastSupervisorRoute({ name: parsed.name, params: parsed.params });
+            } else {
+              await AsyncStorage.removeItem(SUPERVISOR_LAST_ROUTE_KEY);
+              setLastSupervisorRoute(null);
+            }
+          }
+        } catch {
+          setLastSupervisorRoute(null);
+        }
+      } else {
+        setLastSupervisorRoute(null);
+        await AsyncStorage.removeItem(SUPERVISOR_LAST_ROUTE_KEY).catch(() => {});
+      }
+
       setToken(receivedToken);
       setUser(userObject);
       setCachedAuthToken(receivedToken);
@@ -363,15 +408,69 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const verifySupervisorCode = async (code: string): Promise<boolean> => {
+    setError(null);
+    const trimmed = code.trim();
+    if (!trimmed) {
+      return false;
+    }
+    try {
+      const response = await axios.post(
+        `${apiUrl}/verify-supervisor-code`,
+        { authorization_code: trimmed, code: trimmed },
+        { timeout: 15000 }
+      );
+      return Boolean(response.data?.valid ?? response.status === 200);
+    } catch (err: any) {
+      const errMsg = err?.response?.data?.error || 'Invalid supervisor registration passcode.';
+      setError(errMsg);
+      return false;
+    }
+  };
+
+  const saveSupervisorRoute = async (name: string, params?: Record<string, any>) => {
+    if (!user || !isSupervisor(normalizeRole(user.role))) {
+      return;
+    }
+    if (!VALID_SUPERVISOR_ROUTES.has(name)) {
+      return;
+    }
+    let safeParams: Record<string, any> | undefined;
+    if (params && typeof params === 'object') {
+      try {
+        safeParams = JSON.parse(JSON.stringify(params));
+      } catch {
+        safeParams = undefined;
+      }
+    }
+    const routeState: SavedSupervisorRoute = safeParams ? { name, params: safeParams } : { name };
+    setLastSupervisorRoute(routeState);
+    try {
+      await AsyncStorage.setItem(SUPERVISOR_LAST_ROUTE_KEY, JSON.stringify(routeState));
+    } catch {
+      // Ignore storage write errors
+    }
+  };
+
+  const clearSupervisorRoute = async () => {
+    setLastSupervisorRoute(null);
+    try {
+      await AsyncStorage.removeItem(SUPERVISOR_LAST_ROUTE_KEY);
+    } catch {
+      // Ignore storage remove errors
+    }
+  };
+
   const logout = async () => {
     setError(null);
     try {
       setToken(null);
       setUser(null);
+      setLastSupervisorRoute(null);
       setCachedAuthToken(null);
       delete axios.defaults.headers.common['Authorization'];
       const keys = getSessionStorageKeys();
-      await AsyncStorage.multiRemove([keys.SESSION, keys.TOKEN, keys.USER]);
+      await AsyncStorage.multiRemove([keys.SESSION, keys.TOKEN, keys.USER, SUPERVISOR_LAST_ROUTE_KEY]);
       if (process.env.EXPO_PUBLIC_LOCAL_PREVIEW === 'true') {
         await AsyncStorage.removeItem('auth_user');
       }
@@ -393,7 +492,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isStudent: isStudent(currentRole),
       login,
       register,
+      verifySupervisorCode,
       logout,
+      lastSupervisorRoute,
+      saveSupervisorRoute,
+      clearSupervisorRoute,
       isLoading,
       error,
       clearError,

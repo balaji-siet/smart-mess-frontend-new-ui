@@ -63,6 +63,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               safeHaptics.impactLight();
               onClose();
             }}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
             style={[
               styles.closeBtn,
               {
@@ -126,6 +128,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                 onClose();
                 onOpenNotifications?.();
               }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
               style={styles.actionRow}
               accessibilityRole="button"
               accessibilityLabel="Open Notification Preferences"
@@ -175,6 +179,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               onClose();
               onSignOut();
             }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
             style={[
               styles.signOutBtn,
               {

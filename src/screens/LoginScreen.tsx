@@ -1034,7 +1034,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   style={styles.linkTouchTarget}
                   onPress={() => {
                     clearError();
-                    navigation.navigate("Register");
+                    navigation.navigate("Register", { initialRole: activeTab });
                   }}
                   activeOpacity={0.7}
                   accessibilityRole="button"

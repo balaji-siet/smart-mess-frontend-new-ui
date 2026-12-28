@@ -26,6 +26,7 @@ import { GoldButton } from '../components/GoldButton';
 import { EclipseModeSwitch, LiquidReactionDock, LiquidStarRating } from '../components/liquid';
 import { AccountSettingsModal } from '../components/AccountSettingsModal';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useFocusEffect } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import axios from 'axios';
 
@@ -428,6 +429,15 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       setLoading(false);
     }
   };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      const task = InteractionManager.runAfterInteractions(() => {
+        fetchUserData();
+      });
+      return () => task.cancel();
+    }, [apiUrl])
+  );
 
   useEffect(() => {
     const onNetChange = () => { fetchUserData(); };

@@ -7,7 +7,6 @@ import { GlassCard } from "../components/GlassCard";
 import { GlassBottomNav } from "../components/GlassBottomNav";
 import {
   LiquidSegmentedTabs,
-  MagneticSavePill,
   SlideToConfirmPill,
   SplitConfirmPill,
 } from "../components/liquid";
@@ -21,8 +20,8 @@ import {
   StyleSheet,
   Text,
   View,
-  Switch,
   ActivityIndicator,
+  AppState,
   ScrollView,
   RefreshControl,
   Alert,
@@ -95,6 +94,7 @@ interface ReservationMealCardProps {
   onToggle: (meal: "breakfast" | "lunch" | "snacks" | "dinner") => void;
   onPickupTimeChange: (meal: "breakfast" | "lunch" | "snacks" | "dinner", display: string) => void;
   onFavoriteToggle: (meal: "breakfast" | "lunch" | "snacks" | "dinner", next: boolean) => void;
+  onSliderDragChange?: (dragging: boolean) => void;
 }
 
 const ReservationScreen: React.FC = () => {
@@ -106,9 +106,8 @@ const ReservationScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
 
-  const [activeTab, setActiveTab] = useState<"today" | "tomorrow" | "custom">("today");
-  const [customDate, setCustomDate] = useState<string>(getTodayDateString());
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [activeTab, setActiveTab] = useState<"today" | "tomorrow">("today");
+  const [todayKey, setTodayKey] = useState<string>(getTodayDateString());
   const [pickupTimes, setPickupTimes] = useState<{ breakfast: string; lunch: string; snacks: string; dinner: string }>({
     breakfast: "08:00 AM",
     lunch: "01:00 PM",
@@ -128,12 +127,15 @@ const ReservationScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [countdownTick, setCountdownTick] = useState(0);
+  const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const shakeAnim = React.useRef(new Animated.Value(0)).current;
 
-  // 30-second ticker for reservation window cutoff countdowns
+  // 30-second ticker for reservation window cutoff countdowns + midnight rollover
   useEffect(() => {
     const timer = setInterval(() => {
       setCountdownTick(t => t + 1);
+      const currentToday = getTodayDateString();
+      setTodayKey(prev => (prev !== currentToday ? currentToday : prev));
     }, 30000);
     return () => clearInterval(timer);
   }, []);
@@ -248,7 +250,7 @@ const ReservationScreen: React.FC = () => {
     return d.toISOString().split("T")[0];
   };
 
-  const targetDate = activeTab === "custom" ? customDate : getDateString(activeTab);
+  const targetDate = getDateString(activeTab);
 
   // Live reservation counts panel removed per owner spec; parseMealCount() preserved.
   const activeTargetDateRef = React.useRef<string>(targetDate);
@@ -394,17 +396,26 @@ const ReservationScreen: React.FC = () => {
 
   useFocusEffect(
     React.useCallback(() => {
+      const currentToday = getTodayDateString();
+      setTodayKey(prev => (prev !== currentToday ? currentToday : prev));
       const task = InteractionManager.runAfterInteractions(() => {
         // Load cached reservations first for instant render
         loadCachedReservations().catch(() => {});
         fetchReservations(Boolean(reservations));
       });
       return () => task.cancel();
-    }, [activeTab, customDate, devBypass, apiUrl])
+    }, [activeTab, todayKey, devBypass, apiUrl])
   );
 
   useEffect(() => {
     // Background listeners only - initial fetch handled by useFocusEffect
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        const currentToday = getTodayDateString();
+        setTodayKey(prev => (prev !== currentToday ? currentToday : prev));
+        fetchReservations(true);
+      }
+    });
 
     const interval = setInterval(() => {
       fetchReservations(true);
@@ -429,18 +440,127 @@ const ReservationScreen: React.FC = () => {
     offlineSyncService.on("stateChange", onSyncChange);
 
     return () => {
+      appStateSub.remove();
       clearInterval(interval);
       networkService.off("change", onNetChange);
       offlineSyncService.off("stateChange", onSyncChange);
     };
   }, [activeTab, devBypass]);
 
-  const handleToggle = (meal: "breakfast" | "lunch" | "snacks" | "dinner") => {
+  const handleToggle = async (meal: "breakfast" | "lunch" | "snacks" | "dinner") => {
+    if (saving) return;
     safeHaptics.selection();
-    setReservations(prev => ({
-      ...prev,
-      [meal]: !prev[meal]
-    }));
+    const nextReservations = {
+      ...reservations,
+      [meal]: !reservations[meal],
+    };
+    setReservations(nextReservations);
+    setSaving(true);
+    setSubmitStatus("submitting");
+
+    const studentRoll = user?.roll_number || "UNKNOWN";
+    const action = nextReservations[meal] ? `RESERVE_${meal.toUpperCase()}` : `CANCEL_${meal.toUpperCase()}`;
+    const operationId = `${targetDate}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const idempotencyKey = `${studentRoll}:${action}:${operationId}`;
+    const isOffline = !networkService.isBackendReachable() && networkService.getState() !== NetworkState.LOCAL_NETWORK;
+
+    if (isOffline) {
+      try {
+        const pendingOps = await getPendingOperations();
+        for (const op of pendingOps) {
+          const p = typeof op.payload_json === "string" ? JSON.parse(op.payload_json) : op.payload_json;
+          if (p.date === targetDate) {
+            await deleteOperation(op.operation_id);
+          }
+        }
+        const anyReserved = nextReservations.breakfast || nextReservations.lunch || nextReservations.snacks || nextReservations.dinner;
+        if (anyReserved) {
+          await addOperation({
+            user_identifier: studentRoll,
+            user_role: "student",
+            operation_type: "RESERVE_MEAL",
+            payload_json: {
+              date: targetDate,
+              breakfast: nextReservations.breakfast,
+              lunch: nextReservations.lunch,
+              snacks: nextReservations.snacks,
+              dinner: nextReservations.dinner,
+              roll_number: studentRoll,
+            },
+          });
+          setMealStatuses(prev => ({
+            ...prev,
+            [meal]: nextReservations[meal] ? "PENDING_SYNC" : "NOT_RESERVED",
+          }));
+        } else {
+          await addOperation({
+            user_identifier: studentRoll,
+            user_role: "student",
+            operation_type: "CANCEL_RESERVATION",
+            payload_json: {
+              date: targetDate,
+              roll_number: studentRoll,
+            },
+          });
+          setMealStatuses(prev => ({
+            ...prev,
+            [meal]: "CANCELLATION_PENDING",
+          }));
+        }
+        await offlineSyncService.updatePendingCount();
+        safeHaptics.notificationSuccess();
+        setSubmitStatus("success");
+        setTimeout(() => setSubmitStatus("idle"), 2000);
+      } catch (err: any) {
+        setReservations(reservations);
+        safeHaptics.notificationError();
+        setSubmitStatus("error");
+        triggerShake();
+        setTimeout(() => setSubmitStatus("idle"), 2500);
+        Alert.alert("Error", "Failed to save offline reservation");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    try {
+      await axios.post(
+        `${apiUrl}/reservations`,
+        {
+          date: targetDate,
+          breakfast: nextReservations.breakfast,
+          lunch: nextReservations.lunch,
+          snacks: nextReservations.snacks,
+          dinner: nextReservations.dinner,
+        },
+        { headers: { "Idempotency-Key": idempotencyKey } }
+      );
+
+      if (nextReservations[meal]) {
+        notificationService.onMealReserved(targetDate, meal);
+      } else {
+        notificationService.onMealReservationCancelled(targetDate, meal, { date: targetDate, ...windowDetails } as any);
+      }
+
+      setMealStatuses(prev => ({
+        ...prev,
+        [meal]: nextReservations[meal] ? "CONFIRMED" : "NOT_RESERVED",
+      }));
+      safeHaptics.notificationSuccess();
+      setSubmitStatus("success");
+      setTimeout(() => setSubmitStatus("idle"), 2000);
+    } catch (err: any) {
+      setReservations(reservations);
+      safeHaptics.notificationError();
+      setSubmitStatus("error");
+      triggerShake();
+      setTimeout(() => setSubmitStatus("idle"), 2500);
+      const msg = err?.response?.data?.detail || "Failed to update reservation";
+      Alert.alert("Reservation Update Failed", typeof msg === "string" ? msg : "Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const onRefresh = async () => {
@@ -577,18 +697,6 @@ const ReservationScreen: React.FC = () => {
     }
   };
 
-  const handleDateChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
-    if (Platform.OS === "android") {
-      setShowDatePicker(false);
-    }
-    if (event.type === "set" && selectedDate) {
-      const canonical = parseDateToCanonical(selectedDate);
-      activeTargetDateRef.current = canonical;
-      setCustomDate(canonical);
-      setActiveTab("custom");
-    }
-  };
-
   const getStatusText = (status: MealStatus, isOpen: boolean, isReserved: boolean) => {
     if (isReserved) return "Reserved";
     if (status === "PENDING_SYNC") return "Pending Sync";
@@ -642,6 +750,7 @@ const ReservationScreen: React.FC = () => {
         onToggle={handleToggle}
         onPickupTimeChange={handlePickupTimeChange}
         onFavoriteToggle={handleFavoriteToggle}
+        onSliderDragChange={setIsDraggingSlider}
       />
     );
   };
@@ -651,6 +760,7 @@ const ReservationScreen: React.FC = () => {
     <SafeAreaView style={styles.container} edges={["top"]}>
     <ScrollView
       style={[styles.container, { backgroundColor: "transparent" }]}
+      scrollEnabled={!isDraggingSlider}
       contentContainerStyle={[
         styles.contentContainer,
         {
@@ -721,46 +831,13 @@ const ReservationScreen: React.FC = () => {
 
       {/* 1. Floating Reservation Date Selector Hero Card */}
       <GlassCard style={styles.dateHeroCard}>
-        <Text style={[styles.dateSectionTitle, { color: secondaryInk }]}>SELECT RESERVATION / PICKUP DATE</Text>
-
-        {/* Target Date Card */}
-        <TouchableOpacity
-          style={[styles.targetDateCard, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
-          onPress={() => setShowDatePicker(true)}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel={`Select target reservation date, currently ${formatDisplayDate(targetDate)}`}
-        >
-          <View style={styles.targetDateLeft}>
-            <Text style={[styles.calendarIconText, { marginRight: 12 }]}>🗓️</Text>
-            <View style={styles.targetDateTextWrap}>
-              <Text style={[styles.targetDateSubLabel, { color: secondaryInk }]}>TARGET DATE</Text>
-              <Text style={[styles.targetDateValue, { color: accentInk }]}>{formatDisplayDate(targetDate)}</Text>
-            </View>
-          </View>
-          <View style={styles.chevronBox}>
-            <Text style={[styles.chevronText, { color: accentInk }]}>⌵</Text>
-          </View>
-        </TouchableOpacity>
-
-        {/* Native DateTimePicker */}
-        {showDatePicker && Platform.OS !== "web" && (
-          <DateTimePicker
-            value={dateStringToDate(targetDate)}
-            mode="date"
-            display={Platform.OS === "android" ? "calendar" : "spinner"}
-            onChange={handleDateChange}
-            themeVariant="light"
-          />
-        )}
-
         {/* Today / Tomorrow Tab Selector (SDF LiquidSegmentedTabs) */}
         <LiquidSegmentedTabs
           tabs={[
             { key: "today", label: `Today (${getDateString("today")})` },
             { key: "tomorrow", label: `Tomorrow (${getDateString("tomorrow")})` },
           ]}
-          activeKey={activeTab === "custom" ? "today" : activeTab}
+          activeKey={activeTab}
           onChange={(key) => {
             const tab = key as "today" | "tomorrow";
             const dateStr = getDateString(tab);
@@ -804,38 +881,6 @@ const ReservationScreen: React.FC = () => {
         </View>
       )}
 
-      {/* Submit Button with 120ms Spring Press Feedback, shake and multi-state UI */}
-      <TouchableOpacity
-        style={[
-          styles.submitButton,
-          (saving || submitStatus === 'submitting') && styles.submitButtonDisabled,
-          submitStatus === 'success' && styles.submitButtonSuccess,
-          submitStatus === 'error' && styles.submitButtonError,
-        ]}
-        onPress={handleSubmit}
-        onPressIn={handleSubmitIn}
-        onPressOut={handleSubmitOut}
-        activeOpacity={0.9}
-        disabled={saving || submitStatus === 'submitting'}
-        accessibilityRole="button"
-        accessibilityLabel="Submit meal reservations"
-      >
-        <Animated.View style={{ width: "100%", alignItems: "center", justifyContent: "center", transform: [{ scale: submitScale }, { translateX: shakeAnim }] }}>
-          {saving || submitStatus === 'submitting' ? (
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
-              <ActivityIndicator color="#FFFFFF" size="small" style={{ marginRight: 8 }} />
-              <Text style={styles.submitButtonText}>Submitting...</Text>
-            </View>
-          ) : submitStatus === 'success' ? (
-            <Text style={styles.submitButtonText}>✓ Reservations Confirmed</Text>
-          ) : submitStatus === 'error' ? (
-            <Text style={styles.submitButtonText}>⚠ Submit Denied - Try Again</Text>
-          ) : (
-            <Text style={styles.submitButtonText}>Submit Reservations  ›</Text>
-          )}
-        </Animated.View>
-      </TouchableOpacity>
-
     </ScrollView>
     </SafeAreaView>
     <GlassBottomNav role="student" activeRoute="Reservation" navigation={navigation} />
@@ -863,6 +908,7 @@ const ReservationMealCard = React.memo<ReservationMealCardProps>(({
   onToggle,
   onPickupTimeChange,
   onFavoriteToggle,
+  onSliderDragChange,
 }) => {
   const config = meal === "breakfast"
     ? {
@@ -930,7 +976,7 @@ const ReservationMealCard = React.memo<ReservationMealCardProps>(({
           </View>
 
           <View style={[styles.statusBadge, { backgroundColor: "transparent", borderWidth: 0 }]}>
-            <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>
+            <Text style={[styles.statusBadgeText, { color: statusBadge.color }]} numberOfLines={1}>
               {statusBadge.label}
             </Text>
           </View>
@@ -947,47 +993,8 @@ const ReservationMealCard = React.memo<ReservationMealCardProps>(({
           </View>
         </View>
 
-        {/* Bottom Actions Row */}
-        <View style={[styles.bottomActionsRow, !isDark && { borderTopColor: "rgba(26, 25, 24, 0.08)" }]}>
-          <View style={styles.switchContainer}>
-            <Text
-              style={[
-                styles.reserveLabelText,
-                { color: isDark ? "#FF9E57" : "#D94514" },
-              ]}
-            >
-              Reserve
-            </Text>
-            <Switch
-              value={isReserved}
-              onValueChange={() => onToggle(meal)}
-              disabled={saving || (!isOpen && !isOfflineMode)}
-              trackColor={{ false: isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(26, 25, 24, 0.18)", true: "#22C55E" }}
-              thumbColor="#FFFFFF"
-              accessibilityRole="switch"
-              accessibilityLabel={`${title} reservation toggle, currently ${isReserved ? "reserved" : "not reserved"}`}
-            />
-          </View>
-        </View>
-
         <View style={{ marginTop: 10, gap: 6, marginBottom: 0 }}>
-          <MagneticSavePill
-            saved={isFavorite}
-            onToggle={(next) => onFavoriteToggle(meal, next)}
-            label="Save Favorite"
-            savedLabel="Favorited"
-            collectionLabel={title}
-            style={{ paddingBottom: 0, marginBottom: isFavorite ? 4 : -26 }}
-          />
-          {!isReserved && (isOpen || isOfflineMode) ? (
-            <SlideToConfirmPill
-              label={`Slide to Lock In ${title}`}
-              confirmedLabel="Locked In ✓"
-              onConfirm={() => onToggle(meal)}
-              disabled={saving}
-              resetOnConfirm
-            />
-          ) : isReserved && (isOpen || isOfflineMode) ? (
+          {isReserved && (isOpen || isOfflineMode) ? (
             <SplitConfirmPill
               label={`Cancel ${title}`}
               cancelLabel="Keep"
@@ -996,7 +1003,16 @@ const ReservationMealCard = React.memo<ReservationMealCardProps>(({
               onConfirm={() => onToggle(meal)}
               disabled={saving}
             />
-          ) : null}
+          ) : (
+            <SlideToConfirmPill
+              label={`Slide to Lock In ${title}`}
+              confirmedLabel="Locked In ✓"
+              onConfirm={() => onToggle(meal)}
+              disabled={saving || (!isOpen && !isOfflineMode)}
+              resetOnConfirm
+              onDragChange={onSliderDragChange}
+            />
+          )}
         </View>
 
       </GlassCard>
@@ -1251,7 +1267,9 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   statusBadge: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
+    minWidth: 64,
+    flexShrink: 0,
     height: 26,
     alignItems: "center",
     justifyContent: "center",
