@@ -637,10 +637,10 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.resetOtpWrap}>
                   <Text style={[styles.label, { color: colors.textMuted }]}>VERIFICATION CODE</Text>
                   <OtpFusionInput
-                    length={4}
+                    length={6}
                     value={resetOtp}
                     onChange={setResetOtp}
-                    verified={resetOtp.length === 4}
+                    verified={resetOtp.length === 6}
                     accessibilityLabel="Reset verification code"
                   />
                 </View>

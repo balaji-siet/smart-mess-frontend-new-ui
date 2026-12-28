@@ -22,6 +22,7 @@ import { EclipseModeSwitch, LiquidSegmentedTabs } from "../components/liquid";
 import { AccountSettingsModal } from "../components/AccountSettingsModal";
 import { useTheme } from "../context/ThemeContext";
 import { smartMessGlassTheme } from "../theme/smartMessGlassTheme";
+import * as Notifications from "expo-notifications";
 import { safeHaptics } from "../utils/haptics";
 import { SkeletonCard } from "../components/SkeletonCard";
 import React, { useState, useEffect } from "react";
@@ -157,6 +158,23 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     await fetchData();
     setRefreshing(false);
   };
+
+  React.useEffect(() => {
+    if (Platform.OS === "web") return;
+    (async () => {
+      try {
+        const { status } = await Notifications.getPermissionsAsync();
+        if (status !== "granted") return;
+        const tokenData = await Notifications.getExpoPushTokenAsync();
+        const pushToken = tokenData?.data;
+        if (pushToken && pushToken.startsWith("ExponentPushToken[")) {
+          await axios.post(`${apiUrl}/notifications/push-token`, { pushToken });
+        }
+      } catch {
+        // Gracefully no-op on simulator or network error
+      }
+    })();
+  }, [apiUrl]);
   const [todayCounts, setTodayCounts] = useState<{
     breakfast_count: number | null;
     lunch_count: number | null;
