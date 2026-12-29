@@ -398,7 +398,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                   ref={nameInputRef}
                   style={[
                     styles.input,
-                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderWidth: 1, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.10)", borderRadius: 22, paddingHorizontal: 16, minHeight: 50, color: isDark ? "#000000" : "#1C1917" },
                     focusedField === "name" && styles.inputFocused,
                     !!fieldErrors.name && styles.inputError
                   ]}
@@ -434,7 +434,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                   ref={rollInputRef}
                   style={[
                     styles.input,
-                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderWidth: 1, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.10)", borderRadius: 22, paddingHorizontal: 16, minHeight: 50, color: isDark ? "#000000" : "#1C1917" },
                     styles.tabularInput,
                     focusedField === "rollNumber" && styles.inputFocused,
                     !!fieldErrors.rollNumber && styles.inputError
@@ -478,7 +478,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                     ref={authCodeInputRef}
                     style={[
                       styles.input,
-                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderWidth: 1, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.10)", borderRadius: 22, paddingHorizontal: 16, minHeight: 50, color: isDark ? "#000000" : "#1C1917" },
                       focusedField === "authorizationCode" && styles.inputFocused,
                       !!fieldErrors.authorizationCode && styles.inputError
                     ]}
@@ -517,7 +517,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                     <TouchableOpacity
                       style={[
                         styles.input,
-                        { justifyContent: "center", minHeight: 48, backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)" },
+                        { justifyContent: "center", minHeight: 50, borderRadius: 22, paddingHorizontal: 16, backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderWidth: 1, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.10)" },
                         !!fieldErrors.department && styles.inputError
                       ]}
                       onPress={() => setActivePicker("department")}
@@ -539,7 +539,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                     <TouchableOpacity
                       style={[
                         styles.input,
-                        { justifyContent: "center", minHeight: 48, backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)" },
+                        { justifyContent: "center", minHeight: 50, borderRadius: 22, paddingHorizontal: 16, backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderWidth: 1, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.10)" },
                         !!fieldErrors.hostelBlock && styles.inputError
                       ]}
                       onPress={() => setActivePicker("hostelBlock")}
@@ -563,14 +563,24 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                     onRequestClose={() => setActivePicker(null)}
                   >
                     <Pressable
-                      style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center", padding: 24 }}
+                      style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.52)", justifyContent: "center", padding: 24 }}
                       onPress={() => setActivePicker(null)}
                     >
-                      <GlassCard style={{ maxHeight: 420, padding: 16 }}>
+                      <View
+                        style={{
+                          maxHeight: 420,
+                          borderRadius: 24,
+                          backgroundColor: isDark ? "#1C1917" : "#FFFFFF",
+                          paddingTop: 18,
+                          paddingHorizontal: 18,
+                          paddingBottom: 18,
+                          overflow: "hidden",
+                        }}
+                      >
                         <Text style={{ color: isDark ? "#FF9E57" : "#D94514", fontSize: 16, fontWeight: "700", marginBottom: 10 }}>
                           {activePicker === "department" ? "Select Department" : "Select Hostel Block"}
                         </Text>
-                        <ScrollView showsVerticalScrollIndicator={false}>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
                           {(activePicker === "department" ? DEPARTMENTS : HOSTEL_BLOCKS).map((opt) => {
                             const selected = activePicker === "department" ? department === opt : hostelBlock === opt;
                             return (
@@ -601,7 +611,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                             );
                           })}
                         </ScrollView>
-                      </GlassCard>
+                      </View>
                     </Pressable>
                   </Modal>
                 </>
@@ -614,7 +624,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                   ref={mobileInputRef}
                   style={[
                     styles.input,
-                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderWidth: 1, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.10)", borderRadius: 22, paddingHorizontal: 16, minHeight: 50, color: isDark ? "#000000" : "#1C1917" },
                     styles.tabularInput,
                     focusedField === "mobileNumber" && styles.inputFocused,
                     !!fieldErrors.mobileNumber && styles.inputError
@@ -651,7 +661,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                   ref={emailInputRef}
                   style={[
                     styles.input,
-                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
+                    { backgroundColor: isDark ? "#F26A21" : "#FFFFFF", borderWidth: 1, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.10)", borderRadius: 22, paddingHorizontal: 16, minHeight: 50, color: isDark ? "#000000" : "#1C1917" },
                     focusedField === "email" && styles.inputFocused,
                     !!fieldErrors.email && styles.inputError
                   ]}
