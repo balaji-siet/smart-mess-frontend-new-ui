@@ -531,7 +531,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
               <View style={styles.halfCol}>
                 <Text style={[styles.fieldLabel, darkSubtext]}>OPENING TIME</Text>
                 <TouchableOpacity
-                  style={[styles.timeBox, darkOrangeBlank]}
+                  style={[styles.timeBox, !isDark ? { backgroundColor: "#FFFFFF", borderColor: "rgba(26, 25, 24, 0.12)" } : darkOrangeBlank]}
                   onPress={() => setActiveTimePicker({ meal, field: "open_time" })}
                   activeOpacity={0.75}
                   accessibilityRole="button"
@@ -546,7 +546,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
               <View style={styles.halfCol}>
                 <Text style={[styles.fieldLabel, darkSubtext]}>CLOSING TIME</Text>
                 <TouchableOpacity
-                  style={[styles.timeBox, darkOrangeBlank]}
+                  style={[styles.timeBox, !isDark ? { backgroundColor: "#FFFFFF", borderColor: "rgba(26, 25, 24, 0.12)" } : darkOrangeBlank]}
                   onPress={() => setActiveTimePicker({ meal, field: "close_time" })}
                   activeOpacity={0.75}
                   accessibilityRole="button"

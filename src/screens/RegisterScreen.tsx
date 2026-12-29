@@ -14,7 +14,9 @@ import {
   Platform,
   ScrollView,
   Alert,
-  TouchableOpacity
+  TouchableOpacity,
+  Modal,
+  Pressable
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
@@ -47,6 +49,9 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
   const [rollNumber, setRollNumber] = useState("");
   const [department, setDepartment] = useState("");
   const [hostelBlock, setHostelBlock] = useState("");
+  const [activePicker, setActivePicker] = useState<"department" | "hostelBlock" | null>(null);
+  const DEPARTMENTS = ["CSE", "EEE", "ECE", "MECH", "CYS", "BIO", "DS", "ML", "CIVIL", "AGRI", "IT", "VLSI"] as const;
+  const HOSTEL_BLOCKS = ["A", "B", "C", "D", "E"] as const;
   const [mobileNumber, setMobileNumber] = useState("");
   const [email, setEmail] = useState("");
   const [authorizationCode, setAuthorizationCode] = useState("");
@@ -237,6 +242,7 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                 <TouchableOpacity
                   style={[
                     styles.backBtn,
+                    { backgroundColor: "transparent", borderWidth: 1.25, borderColor: isDark ? "rgba(255, 255, 255, 0.35)" : "rgba(26, 25, 24, 0.18)" },
                     isDark && {
                       backgroundColor: "rgba(16, 14, 13, 0.78)",
                       borderColor: "rgba(255, 255, 255, 0.16)",
@@ -277,20 +283,6 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
               </View>
 
               <Text style={[styles.pageTitle, { color: colors.textPrimary }]} accessibilityRole="header">Register</Text>
-
-              {/* Banner Sub-card: "Account Setup" */}
-              <View style={styles.bannerCard}>
-                <View style={styles.bannerLeftIcon}>
-                  <Text style={styles.bannerIconText}>📄</Text>
-                </View>
-                <View style={styles.bannerContent}>
-                  <View style={styles.bannerTitleRow}>
-                    <Text style={[styles.bannerTitle, { color: colors.textPrimary }]}>Account Setup</Text>
-                    <View style={styles.bannerGreenDot} />
-                  </View>
-                  <Text style={[styles.bannerDesc, { color: colors.textSecondary }]}>Provide your valid details to access SMART MESS features.</Text>
-                </View>
-              </View>
             </GlassCard>
 
             {/* 2. Floating Role Segmented Control */}
@@ -522,33 +514,21 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                 <>
                   <View style={styles.inputGroup}>
                     <Text style={[styles.label, { color: colors.textMuted }]}>DEPARTMENT</Text>
-                    <TextInput
-                      ref={departmentInputRef}
+                    <TouchableOpacity
                       style={[
                         styles.input,
-                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
-                        focusedField === "department" && styles.inputFocused,
+                        { justifyContent: "center", minHeight: 48, backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)" },
                         !!fieldErrors.department && styles.inputError
                       ]}
-                      onFocus={() => setFocusedField("department")}
-                      onBlur={() => setFocusedField(null)}
-                      autoComplete="off"
-                      importantForAutofill="no"
-                      textContentType="none"
-                      cursorColor="#E8531E"
-                      selectionColor="rgba(232, 83, 30, 0.25)"
-                      placeholder="E.G. CSE"
-                      placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
-                      accessibilityLabel="Department"
-                      value={department}
-                      onChangeText={(text) => {
-                        clearFieldError("department");
-                        setDepartment(text);
-                      }}
-                      autoCapitalize="characters"
-                      returnKeyType="next"
-                      onSubmitEditing={() => hostelBlockInputRef.current?.focus()}
-                    />
+                      onPress={() => setActivePicker("department")}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel="Select Department"
+                    >
+                      <Text style={{ color: department ? (isDark ? "#000000" : colors.textPrimary) : (isDark ? "rgba(0,0,0,0.65)" : colors.textMuted), fontSize: 15 }}>
+                        {department || "Select Department"}
+                      </Text>
+                    </TouchableOpacity>
                     {fieldErrors.department && (
                       <Text style={styles.inlineErrorText}>{fieldErrors.department}</Text>
                     )}
@@ -556,36 +536,74 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
 
                   <View style={styles.inputGroup}>
                     <Text style={[styles.label, { color: colors.textMuted }]}>HOSTEL BLOCK</Text>
-                    <TextInput
-                      ref={hostelBlockInputRef}
+                    <TouchableOpacity
                       style={[
                         styles.input,
-                    { backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)", color: isDark ? "#000000" : colors.textPrimary },
-                        focusedField === "hostelBlock" && styles.inputFocused,
+                        { justifyContent: "center", minHeight: 48, backgroundColor: isDark ? "#F26A21" : "transparent", borderWidth: isDark ? 1 : 0, borderColor: isDark ? "rgba(242, 106, 33, 0.9)" : "transparent", borderBottomWidth: isDark ? 1 : StyleSheet.hairlineWidth, borderBottomColor: isDark ? "rgba(242, 106, 33, 0.9)" : "rgba(26, 25, 24, 0.08)" },
                         !!fieldErrors.hostelBlock && styles.inputError
                       ]}
-                      onFocus={() => setFocusedField("hostelBlock")}
-                      onBlur={() => setFocusedField(null)}
-                      autoComplete="off"
-                      importantForAutofill="no"
-                      textContentType="none"
-                      cursorColor="#E8531E"
-                      selectionColor="rgba(232, 83, 30, 0.25)"
-                      placeholder="e.g. A-Block"
-                      placeholderTextColor={isDark ? "rgba(0, 0, 0, 0.65)" : colors.textMuted}
-                      accessibilityLabel="Hostel Block"
-                      value={hostelBlock}
-                      onChangeText={(text) => {
-                        clearFieldError("hostelBlock");
-                        setHostelBlock(text);
-                      }}
-                      returnKeyType="next"
-                      onSubmitEditing={() => mobileInputRef.current?.focus()}
-                    />
+                      onPress={() => setActivePicker("hostelBlock")}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel="Select Hostel Block"
+                    >
+                      <Text style={{ color: hostelBlock ? (isDark ? "#000000" : colors.textPrimary) : (isDark ? "rgba(0,0,0,0.65)" : colors.textMuted), fontSize: 15 }}>
+                        {hostelBlock ? `Block ${hostelBlock}` : "Select Hostel Block"}
+                      </Text>
+                    </TouchableOpacity>
                     {fieldErrors.hostelBlock && (
                       <Text style={styles.inlineErrorText}>{fieldErrors.hostelBlock}</Text>
                     )}
                   </View>
+
+                  <Modal
+                    visible={activePicker !== null}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setActivePicker(null)}
+                  >
+                    <Pressable
+                      style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center", padding: 24 }}
+                      onPress={() => setActivePicker(null)}
+                    >
+                      <GlassCard style={{ maxHeight: 420, padding: 16 }}>
+                        <Text style={{ color: isDark ? "#FF9E57" : "#D94514", fontSize: 16, fontWeight: "700", marginBottom: 10 }}>
+                          {activePicker === "department" ? "Select Department" : "Select Hostel Block"}
+                        </Text>
+                        <ScrollView showsVerticalScrollIndicator={false}>
+                          {(activePicker === "department" ? DEPARTMENTS : HOSTEL_BLOCKS).map((opt) => {
+                            const selected = activePicker === "department" ? department === opt : hostelBlock === opt;
+                            return (
+                              <TouchableOpacity
+                                key={opt}
+                                style={{
+                                  minHeight: 48,
+                                  justifyContent: "center",
+                                  paddingHorizontal: 12,
+                                  borderRadius: 10,
+                                  backgroundColor: selected ? "rgba(242, 106, 33, 0.18)" : "transparent",
+                                }}
+                                onPress={() => {
+                                  if (activePicker === "department") {
+                                    clearFieldError("department");
+                                    setDepartment(opt);
+                                  } else {
+                                    clearFieldError("hostelBlock");
+                                    setHostelBlock(opt);
+                                  }
+                                  setActivePicker(null);
+                                }}
+                              >
+                                <Text style={{ color: isDark ? "#FFFFFF" : "#1A1918", fontSize: 15, fontWeight: selected ? "700" : "500" }}>
+                                  {activePicker === "hostelBlock" ? `Block ${opt}` : opt}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+                      </GlassCard>
+                    </Pressable>
+                  </Modal>
                 </>
               )}
 
@@ -614,9 +632,10 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                   value={mobileNumber}
                   onChangeText={(text) => {
                     clearFieldError("mobileNumber");
-                    setMobileNumber(text);
+                    setMobileNumber(text.replace(/\D/g, "").slice(0, 10));
                   }}
-                  keyboardType="phone-pad"
+                  keyboardType="number-pad"
+                  maxLength={10}
                   returnKeyType="next"
                   onSubmitEditing={() => emailInputRef.current?.focus()}
                 />
