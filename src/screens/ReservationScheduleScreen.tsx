@@ -544,7 +544,16 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
 
               {/* Closing Time */}
               <View style={styles.halfCol}>
-                <Text style={[styles.fieldLabel, darkSubtext]}>CLOSING TIME</Text>
+                <Text style={[styles.fieldLabel, darkSubtext]}>
+                  {meal === "breakfast"
+                    ? (() => {
+                        const [yy, mm, dd] = selectedDate.split("-").map(Number);
+                        const prev = new Date(Date.UTC(yy, mm - 1, dd - 1));
+                        const prevStr = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}-${String(prev.getUTCDate()).padStart(2, "0")}`;
+                        return `CLOSING TIME · Locks on ${prevStr} (prev night)`;
+                      })()
+                    : `CLOSING TIME · Locks on ${selectedDate} (same day)`}
+                </Text>
                 <TouchableOpacity
                   style={[styles.timeBox, !isDark ? { backgroundColor: "#FFFFFF", borderColor: "rgba(26, 25, 24, 0.12)" } : darkOrangeBlank]}
                   onPress={() => setActiveTimePicker({ meal, field: "close_time" })}
