@@ -36,10 +36,13 @@ for (const label of [
   'Having trouble? Download in browser',
   'Download in browser',
   'Allow from this source',
+  'THANKS FOR DOWNLOADING',
+  'Open download link again',
 ]) {
   assert(modalSrc.includes(label), `UpdateAvailableModal must contain "${label}"`);
 }
-console.log('  [PASS] 4. All modal UI states & Android helper text present');
+assert(modalSrc.includes("backgroundColor: cardBg") && modalSrc.includes("borderRadius: 28"), 'Modal must use solid opaque card with borderRadius 28');
+console.log('  [PASS] 4. All modal UI states, THANKS FOR DOWNLOADING & solid card verified');
 
 // 5. Android REQUEST_INSTALL_PACKAGES parity (manifest + config plugin)
 assert(manifestSrc.includes('android.permission.REQUEST_INSTALL_PACKAGES'), 'AndroidManifest.xml must declare REQUEST_INSTALL_PACKAGES');
