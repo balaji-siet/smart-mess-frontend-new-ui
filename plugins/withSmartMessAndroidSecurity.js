@@ -31,15 +31,20 @@ const withSmartMessAndroidSecurity = (config) => {
   config = withAndroidManifest(config, (modConfig) => {
     const manifest = modConfig.modResults.manifest;
 
-    // Ensure CAMERA permission is declared
+    // Ensure CAMERA and REQUEST_INSTALL_PACKAGES permissions are declared
     manifest['uses-permission'] = manifest['uses-permission'] || [];
-    const hasCamera = manifest['uses-permission'].some(
-      (p) => p.$ && p.$['android:name'] === 'android.permission.CAMERA',
-    );
-    if (!hasCamera) {
-      manifest['uses-permission'].push({
-        $: { 'android:name': 'android.permission.CAMERA' },
-      });
+    for (const permName of [
+      'android.permission.CAMERA',
+      'android.permission.REQUEST_INSTALL_PACKAGES',
+    ]) {
+      const hasPerm = manifest['uses-permission'].some(
+        (p) => p.$ && p.$['android:name'] === permName,
+      );
+      if (!hasPerm) {
+        manifest['uses-permission'].push({
+          $: { 'android:name': permName },
+        });
+      }
     }
 
     // Apply allowBackup="false" and networkSecurityConfig on <application>
