@@ -167,7 +167,7 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
               </Text>
             </View>
             <Text style={[styles.navSubtitleText, { color: colors.textMuted }]} numberOfLines={1}>
-              SMART MESS XP RANKINGS
+              Saffron XP RANKINGS
             </Text>
           </View>
 
@@ -249,7 +249,7 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
               <View style={styles.sectionHeaderLeft}>
                 <Text style={[styles.sectionHeaderTitle, { color: accentInk }]}>Ranked Students</Text>
                 <View style={styles.totalCountPill}>
-                  <Text style={styles.totalCountText}>{leaderboard.length} Total</Text>
+                  <Text style={[styles.totalCountText, { color: isDark ? 'rgba(255, 255, 255, 0.92)' : '#1A1918' }]}>{leaderboard.length} Total</Text>
                 </View>
               </View>
             </View>
@@ -258,19 +258,21 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
           </>
         }
         renderItem={({ item, index: idx }) => {
-          const rankLabel = `#${idx + 1}`;
-          const isTop3 = idx < 3;
+          const points = item.points || 0;
+          const firstTieIdx = leaderboard.findIndex((entry) => (entry.points || 0) === points);
+          const competitionRank = (firstTieIdx >= 0 ? firstTieIdx : idx) + 1;
+          const rankLabel = points === 0 ? '—' : `#${competitionRank}`;
+          const isTop3 = points > 0 && competitionRank <= 3;
           const isCurrentUser = Boolean(
             user?.roll_number &&
             item.roll_number &&
             item.roll_number.toLowerCase() === user.roll_number.toLowerCase()
           );
-          const points = item.points || 0;
           return (
             <GlassCard
               style={[styles.rankCard, isCurrentUser && styles.rankCardHighlight]}
               onPress={() => safeHaptics.impactLight()}
-              accessibilityLabel={`Rank ${idx + 1}, ${item.name}, ${item.roll_number}, ${points} XP`}
+              accessibilityLabel={`Rank ${points === 0 ? 'unranked' : competitionRank}, ${item.name}, ${item.roll_number}, ${points} XP`}
             >
               <View style={[styles.rankPill, isTop3 && styles.rankPillTop, isCurrentUser && styles.rankPillYou]}>
                 <Text style={[styles.rankBadge, { color: secondaryInk }, isTop3 && styles.rankBadgeTop, isCurrentUser && styles.rankBadgeYou]}>
@@ -288,7 +290,7 @@ export const LeaderboardScreen: React.FC<{ navigation?: any }> = ({ navigation }
                     </View>
                   )}
                 </View>
-                <Text style={[styles.metaText, { color: secondaryInk }]} numberOfLines={1}>
+                <Text style={[styles.metaText, { color: secondaryInk }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                   {item.roll_number} • {item.department}
                   {item.hostel_block ? ` (${item.hostel_block})` : ''}
                 </Text>

@@ -31,7 +31,7 @@ export const getApplicationId = (): string => {
 };
 
 /**
- * Validates that the runtime application ID matches an exact recognized SMART MESS package.
+ * Validates that the runtime application ID matches an exact recognized Saffron package.
  * Unknown or arbitrary package identities must fail closed.
  */
 export const isValidBuildIdentity = (appId?: string): boolean => {
@@ -242,9 +242,16 @@ export const auditAndSanitizeSavedApiUrl = (savedUrl: string | null | undefined)
  * Both recognized Android package variants resolve strictly to the approved Render API.
  * Fails closed if native application identity is unknown or unrecognized.
  */
+const isLocalDevWebPreview = (): boolean =>
+  typeof __DEV__ !== 'undefined' &&
+  __DEV__ &&
+  Platform.OS === 'web' &&
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
 export const getApiUrl = (): string => {
   const appId = getApplicationId();
-  if (!isValidBuildIdentity(appId)) {
+  if (!isValidBuildIdentity(appId) && !isLocalDevWebPreview()) {
     const errorMsg = `Configuration Error: Unknown application identity [${appId}]. API network access is blocked.`;
     console.error(`[API CONFIG BLOCKED] ${errorMsg}`);
     throw new Error(errorMsg);
@@ -320,7 +327,7 @@ export const getActiveAuthToken = async (): Promise<string | null> => {
 export const requestSecurityInterceptor = async (config: any) => {
   // Identity verification gate: block requests if running under unknown application ID
   const appId = getApplicationId();
-  if (!isValidBuildIdentity(appId)) {
+  if (!isValidBuildIdentity(appId) && !isLocalDevWebPreview()) {
     const identityErr = new Error(`Configuration Error: Unknown application identity [${appId}]. API network access is blocked.`);
     console.error('[API SECURITY BLOCKED]', identityErr.message);
     return Promise.reject(identityErr);
@@ -360,7 +367,9 @@ export const requestSecurityInterceptor = async (config: any) => {
   }
 
   if (config.headers) {
-    config.headers['Accept-Encoding'] = 'gzip, deflate';
+    if (Platform.OS !== 'web') {
+      config.headers['Accept-Encoding'] = 'gzip, deflate';
+    }
     config.headers['Bypass-Tunnel-Reminder'] = 'true';
     if (method === 'GET') {
       config.headers['Cache-Control'] = 'no-cache, no-store';

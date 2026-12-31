@@ -1,5 +1,5 @@
 /**
- * SMART MESS - Mock API Snacks Support Regression Test Suite
+ * Saffron - Mock API Snacks Support Regression Test Suite
  * 
  * Verifies that mock/demo mode (frontend/src/context/mockApi.ts) achieves
  * 100% functional parity with the backend for Snacks reservations, counts,
@@ -79,7 +79,7 @@ function reportFail(msg, err) {
 
 async function runTests() {
   console.log('============================================================');
-  console.log('SMART MESS — MOCK API SNACKS SUPPORT REGRESSION SUITE');
+  console.log('Saffron — MOCK API SNACKS SUPPORT REGRESSION SUITE');
   console.log('============================================================\n');
 
   try {

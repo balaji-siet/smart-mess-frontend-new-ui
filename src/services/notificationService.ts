@@ -469,7 +469,7 @@ class NotificationService {
       await Notifications.scheduleNotificationAsync({
         identifier: testId,
         content: {
-          title: '🍽 SMART MESS Test Reminder',
+          title: '🍽 Saffron Test Reminder',
           body: `This is a test meal reminder arriving in ${secondsFromNow}s. Tap to verify navigation.`,
           sound: 'default',
           data: {

@@ -1,5 +1,5 @@
 /**
- * SMART MESS - Complaint Resolution Frontend & Mock API Test Suite
+ * Saffron - Complaint Resolution Frontend & Mock API Test Suite
  * 
  * Verifies:
  * 1. Feedback response validation, status parsing, and backwards compatibility.
@@ -15,7 +15,7 @@ const path = require('path');
 const fs = require('fs');
 
 console.log('============================================================');
-console.log('SMART MESS — COMPLAINT RESOLUTION FRONTEND & MOCK TEST SUITE');
+console.log('Saffron — COMPLAINT RESOLUTION FRONTEND & MOCK TEST SUITE');
 console.log('============================================================\n');
 
 // 1. Setup in-memory mock environment before requiring mockApi

@@ -114,7 +114,7 @@ const ServerConfigScreen = ({ navigation }: any) => {
         </View>
 
         <Text style={[styles.description, { color: colors.textSecondary }]}>
-          Configure the Backend API base URL used for network requests throughout the SMART MESS application.
+          Configure the Backend API base URL used for network requests throughout the Saffron application.
         </Text>
 
         <GlassCard style={styles.configCard} strong>

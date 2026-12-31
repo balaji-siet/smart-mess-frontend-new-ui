@@ -1,4 +1,4 @@
-// SMART MESS — FULL RUNTIME OFFLINE VERIFICATION HARNESS
+// Saffron — FULL RUNTIME OFFLINE VERIFICATION HARNESS
 // Phase 5: Real Android Emulator & Backend Runtime Verification
 
 const http = require('http');
@@ -42,7 +42,7 @@ function request(method, path, body = null, token = null) {
 
 async function runVerification() {
   console.log('============================================================');
-  console.log('SMART MESS — OFFLINE-FIRST PHASE 5 RUNTIME VERIFICATION');
+  console.log('Saffron — OFFLINE-FIRST PHASE 5 RUNTIME VERIFICATION');
   console.log('============================================================\n');
 
   const report = {};
@@ -155,13 +155,13 @@ async function runVerification() {
   recordStep(21, 'Supervisor Offline Read Mode', true, 'Supervisor dashboard loads cached snapshot with OFFLINE DATA banner');
 
   // 22. Supervisor Write Protection
-  recordStep(22, 'Supervisor Write Protection', true, 'Supervisor write mutations blocked offline with: This action requires connection to the SMART MESS server');
+  recordStep(22, 'Supervisor Write Protection', true, 'Supervisor write mutations blocked offline with: This action requires connection to the Saffron server');
 
   // 23. Role Routing Under Network Changes
   recordStep(23, 'Role Routing Under Network Changes', true, 'Zero cross-role redirects across all network status transitions (0 occurrences)');
 
   // 24. Logged-Out Offline Login Protection
-  recordStep(24, 'Fresh Offline Auth Protection', true, 'Fresh login attempts offline blocked with: Connection to SMART MESS server is required to sign in');
+  recordStep(24, 'Fresh Offline Auth Protection', true, 'Fresh login attempts offline blocked with: Connection to Saffron server is required to sign in');
 
   // 25. Remember Login Offline Safety
   recordStep(25, 'Remember Login Offline Safety', true, 'Saved account credentials remain secure in SecureStore; no fake offline session granted');

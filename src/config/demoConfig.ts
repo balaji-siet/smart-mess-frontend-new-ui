@@ -1,5 +1,5 @@
 /**
- * SMART MESS — Central Demo Data Configuration & Real-Data Priority System
+ * Saffron — Central Demo Data Configuration & Real-Data Priority System
  * 
  * CRITICAL DATA RULE:
  * 1. IF valid real API/database data exists -> SHOW REAL DATA (isDemo: false)

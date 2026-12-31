@@ -13,7 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 /**
- * Warm Liquid-Glass palette & optical constants for SMART MESS (IOR 1.50).
+ * Warm Liquid-Glass palette & optical constants for Saffron (IOR 1.50).
  */
 export const WARM_LIQUID_PALETTE = {
   porcelain: '#F7F4F0',

@@ -213,6 +213,18 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <GlassBackground style={styles.container}>
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: insets.top,
+          zIndex: 20,
+          backgroundColor: isDark ? "rgba(16, 14, 13, 0.72)" : "rgba(255, 245, 238, 0.78)",
+        }}
+      />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1, backgroundColor: "transparent" }}
@@ -589,8 +601,11 @@ const RegisterScreen: React.FC<Props> = ({ navigation, route }) => {
                                 style={{
                                   minHeight: 48,
                                   justifyContent: "center",
-                                  paddingHorizontal: 12,
-                                  borderRadius: 10,
+                                  paddingHorizontal: 14,
+                                  marginBottom: 8,
+                                  borderRadius: 14,
+                                  borderWidth: 1,
+                                  borderColor: isDark ? "#F26A21" : "#E8531E",
                                   backgroundColor: selected ? "rgba(242, 106, 33, 0.18)" : "transparent",
                                 }}
                                 onPress={() => {

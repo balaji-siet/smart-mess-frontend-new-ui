@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 console.log('============================================================');
-console.log('SMART MESS — MONOTONIC CACHE GUARD & DEDUP TEST SUITE');
+console.log('Saffron — MONOTONIC CACHE GUARD & DEDUP TEST SUITE');
 console.log('============================================================');
 
 // Mirror isPayloadNewer contract from CacheService.ts

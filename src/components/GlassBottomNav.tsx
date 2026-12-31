@@ -176,7 +176,7 @@ export const GlassBottomNav: React.FC<GlassBottomNavProps> = ({
           styles.dockContainer,
           isDark
             ? {
-                backgroundColor: 'rgba(16, 14, 13, 0.64)',
+                backgroundColor: 'rgba(16, 14, 13, 0.90)',
                 borderWidth: 1.25,
                 borderTopColor: 'rgba(255, 255, 255, 0.34)',
                 borderLeftColor: 'rgba(255, 255, 255, 0.34)',
@@ -187,7 +187,7 @@ export const GlassBottomNav: React.FC<GlassBottomNavProps> = ({
                 elevation: 0,
               }
             : {
-                backgroundColor: 'rgba(255, 255, 255, 0.44)',
+                backgroundColor: 'rgba(255, 255, 255, 0.84)',
                 borderWidth: 1.25,
                 borderTopColor: 'rgba(255, 255, 255, 0.96)',
                 borderLeftColor: 'rgba(255, 255, 255, 0.96)',

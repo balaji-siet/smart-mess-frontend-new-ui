@@ -50,7 +50,7 @@ export const checkBiometricAvailability = async (): Promise<BiometricStatus> => 
 export const authenticateWithBiometric = async (): Promise<boolean> => {
   try {
     const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Login to SMART MESS',
+      promptMessage: 'Login to Saffron',
       cancelLabel: 'Cancel',
       disableDeviceFallback: false,
     });

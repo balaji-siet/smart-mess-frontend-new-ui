@@ -539,15 +539,10 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     setPhotoStates(prev => ({ ...prev, [meal]: 'PROCESSING' }));
 
     try {
-      const manipulated = await manipulateAsync(
-        asset.uri,
-        [{ resize: { width: 800 } }],
-        { compress: 0.65, format: SaveFormat.JPEG }
-      );
       const optimized = await optimizeFeedbackPhoto({
-        uri: manipulated.uri,
-        width: manipulated.width,
-        height: manipulated.height,
+        uri: asset.uri,
+        width: asset.width,
+        height: asset.height,
         fileSize: asset.fileSize,
       });
       setRatingPhotos(prev => ({
@@ -777,7 +772,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       )}
 
       {/* ======================================================= */}
-      {/* 1. SMART MESS HEADER / STUDENT INFORMATION              */}
+      {/* 1. Saffron HEADER / STUDENT INFORMATION              */}
       {/* ======================================================= */}
       <AnimatedCard style={styles.headerCard}>
         <View style={styles.headerTopRow}>
@@ -876,16 +871,31 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             </View>
             <Text style={[styles.reminderTitle, { color: accentInk }]}>Reservation Pending!</Text>
             <View style={styles.actionReqBadge}>
-              <Text style={styles.actionReqBadgeText}>ACTION REQ.</Text>
+              <Text style={styles.actionReqBadgeText}>
+                {(() => {
+                  const now = new Date();
+                  const istMs = now.getTime() + 5.5 * 3600 * 1000;
+                  const ist = new Date(istMs);
+                  const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+                  const cutoffs = [9 * 60, 15 * 60, 18 * 60, 22 * 60];
+                  const next = cutoffs.find((c) => c > mins);
+                  const diff = next !== undefined ? next - mins : 24 * 60 - mins + 9 * 60;
+                  const h = Math.floor(diff / 60);
+                  const m = diff % 60;
+                  if (h === 0) return `Closes in ${m} mins`;
+                  if (m === 0) return `Closes in ${h} hrs`;
+                  return `Closes in ${h}h ${m}m`;
+                })()}
+              </Text>
             </View>
           </View>
           <Text style={[styles.reminderText, { color: secondaryInk }]}>
-            You haven't reserved your meals for tomorrow. Reserve now to prevent food waste.
+            You haven&apos;t reserved your meals yet. Reserve now to prevent food waste.
           </Text>
           <GoldButton
-            title="Reserve Tomorrow's Meals"
+            title="Reserve Meals Now"
             onPress={() => navigation.navigate('Reservation')}
-            accessibilityLabel="Reserve tomorrow's meals"
+            accessibilityLabel="Reserve meals now"
           />
         </AnimatedCard>
       )}

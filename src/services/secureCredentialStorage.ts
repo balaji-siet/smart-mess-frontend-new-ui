@@ -1,5 +1,5 @@
 /**
- * SMART MESS - SECURE CREDENTIAL STORAGE SERVICE
+ * Saffron - SECURE CREDENTIAL STORAGE SERVICE
  * 
  * Uses hardware-backed Android Keystore / EncryptedSharedPreferences (via Expo SecureStore)
  * and iOS Keychain. Never logs passwords or stores credentials in plaintext/AsyncStorage.

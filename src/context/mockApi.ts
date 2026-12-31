@@ -105,7 +105,7 @@ const seedInitialDemoData = async () => {
 
   if (!notificationsRaw) {
     const defaultNotifications = [
-      { id: 1, title: 'Welcome to SMART MESS', message: 'Reserve your meals efficiently and reduce wastage.', target_audience: 'all', created_at: new Date().toISOString() },
+      { id: 1, title: 'Welcome to Saffron', message: 'Reserve your meals efficiently and reduce wastage.', target_audience: 'all', created_at: new Date().toISOString() },
       { id: 2, title: 'Breakfast Cutoff Warning', message: 'Reserve tomorrow\'s breakfast before 10:00 PM today.', target_audience: 'students', created_at: new Date().toISOString() }
     ];
     await AsyncStorage.setItem('demo_notifications', JSON.stringify(defaultNotifications));
@@ -198,7 +198,7 @@ if (isLocalPreview) {
     // 1. Check Ping
     if (url.endsWith('/') || url.endsWith('/api') || url.split('?')[0].endsWith('/api') || url.split('?')[0].endsWith('/')) {
       return successResponse({
-        message: 'Welcome to the SRI Shakthi Smart Mess API Server (Demo Mode)',
+        message: 'Welcome to the Saffron API Server (Demo Mode)',
         status: 'online',
         version: '1.0.0',
         documentation: 'Offline Demo Mode Active'
@@ -831,7 +831,7 @@ if (isLocalPreview) {
       const reservations = JSON.parse((await AsyncStorage.getItem('demo_reservations')) || '[]');
       const count = reservations.filter((r: any) => r.reservation_date === date && (r.meal_type || '').toLowerCase() === normMeal && (r.reservation_status === 'confirmed' || r.reservation_status === 'reserved' || r.status === 'active')).length;
 
-      const log = `Sri Shakthi Smart Mess final ${normMeal.toUpperCase()} report for ${date}: ${count} student(s) confirmed. Cutoff closed at ${time}. MOCK SMS sent to ${targetPhone}.`;
+      const log = `Saffron final ${normMeal.toUpperCase()} report for ${date}: ${count} student(s) confirmed. Cutoff closed at ${time}. MOCK SMS sent to ${targetPhone}.`;
       return successResponse({
         success: true,
         message: 'Notification triggered successfully',

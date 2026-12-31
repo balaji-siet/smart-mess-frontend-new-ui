@@ -319,7 +319,7 @@ const AttendanceReportsScreen: React.FC<Props> = ({ navigation }) => {
             </TouchableOpacity>
 
             <View style={styles.navTitleRow}>
-              <Text style={[styles.navTitleText, darkHeading]} numberOfLines={1}>SMART MESS</Text>
+              <Text style={[styles.navTitleText, darkHeading]} numberOfLines={1}>Saffron</Text>
             </View>
 
             <TouchableOpacity

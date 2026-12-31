@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Smart Mess",
+    "name": "Saffron",
     "slug": "ssm-app",
-    "version": "9.0.0",
+    "version": "9.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "splash": {
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.shakthimess.smartmessv9",
-      "versionCode": 600,
+      "versionCode": 601,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#1e2329"

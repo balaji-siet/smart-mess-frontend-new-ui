@@ -162,7 +162,7 @@ class MockSQLiteDB {
 
 async function runTests() {
   console.log('============================================================');
-  console.log('SMART MESS — OFFLINE SYNC ENGINE VERIFICATION HARNESS');
+  console.log('Saffron — OFFLINE SYNC ENGINE VERIFICATION HARNESS');
   console.log('============================================================\n');
 
   const db = new MockSQLiteDB();

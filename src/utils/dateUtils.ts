@@ -1,5 +1,5 @@
 /**
- * Date and Timestamp Utilities for SMART MESS
+ * Date and Timestamp Utilities for Saffron
  * Canonical Formats:
  * - API / DB Date: YYYY-MM-DD (e.g. "2026-09-15")
  * - API / DB Time: HH:mm 24-hour (e.g. "07:30", "19:30", "00:00", "12:00")

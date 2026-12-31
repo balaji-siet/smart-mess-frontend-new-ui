@@ -1,5 +1,5 @@
 /**
- * SMART MESS - CENTRALIZED INPUT VALIDATION UTILITIES
+ * Saffron - CENTRALIZED INPUT VALIDATION UTILITIES
  */
 
 import { normalizeIndianPhoneNumber, PhoneNormalizationResult } from './phoneUtils';

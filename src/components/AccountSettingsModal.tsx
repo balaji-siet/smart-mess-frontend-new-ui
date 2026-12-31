@@ -192,7 +192,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               onClose();
               onOpenChangePassword();
             }}
-            style={styles.actionButton}
+            style={[styles.actionButton, { borderWidth: 1.5, borderColor: isDark ? '#F26A21' : '#E8531E', borderRadius: 24, overflow: 'visible' }]}
             accessibilityLabel="Change Password"
           />
 
@@ -212,7 +212,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                   : 'rgba(255, 255, 255, 0.44)',
                 borderColor: isDark
                   ? 'rgba(255, 158, 87, 0.34)'
-                  : 'rgba(217, 69, 20, 0.32)',
+                  : '#E8531E',
               },
             ]}
             accessibilityRole="button"

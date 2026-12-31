@@ -35,6 +35,7 @@ export interface OtpFusionInputProps {
   verified?: boolean;
   error?: boolean;
   verifiedLabel?: string;
+  showCode?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }
@@ -52,6 +53,7 @@ export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
   verified = false,
   error = false,
   verifiedLabel = '✓ Verified',
+  showCode = true,
   style,
   accessibilityLabel = 'One-time passcode input',
 }) => {
@@ -92,10 +94,10 @@ export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
   };
 
   const containerStyle = useAnimatedStyle(() => {
-    const gapMerge = smin(10, 10 * (1 - fusionProgress.value), 6);
-    const scale = 1 - verifiedProgress.value * 0.03;
+    const gapMerge = smin(6, 6 * (1 - fusionProgress.value), 4);
+    const scale = 1 - verifiedProgress.value * 0.02;
     return {
-      gap: Math.max(gapMerge, 0),
+      gap: Math.max(gapMerge, 2),
       transform: [{ scale }],
     };
   });
@@ -114,7 +116,7 @@ export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
       verifiedProgress.value,
       [0, 1],
       [
-        error ? WARM_LIQUID_PALETTE.vermilionSoft : WARM_LIQUID_PALETTE.glassCore,
+        error ? WARM_LIQUID_PALETTE.vermilionSoft : '#F26A21',
         WARM_LIQUID_PALETTE.warmOrange,
       ],
     );
@@ -172,7 +174,7 @@ export const OtpFusionInput: React.FC<OtpFusionInputProps> = ({
                   ]}
                 >
                   <Text style={[styles.digitText, isDark && styles.digitTextDark]}>
-                    {digit || '•'}
+                    {digit ? (showCode ? digit : '•') : '•'}
                   </Text>
                 </View>
               );
@@ -207,9 +209,10 @@ const styles = StyleSheet.create({
     minHeight: 56,
   },
   innerStage: {
-    minHeight: 56,
+    minHeight: 58,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 8,
+    backgroundColor: '#F26A21',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -217,26 +220,29 @@ const styles = StyleSheet.create({
   },
   tilesRow: {
     flexDirection: 'row',
+    width: '100%',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
   },
   digitTile: {
-    minWidth: 48,
-    minHeight: 48,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+    flex: 1,
+    minWidth: 0,
+    maxWidth: 48,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#0D0D0D',
     borderWidth: 1,
-    borderColor: 'rgba(28, 26, 24, 0.12)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   digitTileDark: {
-    backgroundColor: '#F26A21',
-    borderColor: 'rgba(242, 106, 33, 0.9)',
+    backgroundColor: '#0D0D0D',
+    borderColor: 'rgba(255, 255, 255, 0.22)',
   },
   digitTileFocused: {
-    borderColor: WARM_LIQUID_PALETTE.warmOrange,
-    backgroundColor: 'rgba(232, 83, 30, 0.08)',
+    borderColor: '#FFFFFF',
+    backgroundColor: '#1A1918',
   },
   digitTileError: {
     borderColor: WARM_LIQUID_PALETTE.vermilion,
@@ -249,11 +255,11 @@ const styles = StyleSheet.create({
   digitText: {
     fontSize: 20,
     fontWeight: '700',
-    color: WARM_LIQUID_PALETTE.inkPrimary,
+    color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
   },
   digitTextDark: {
-    color: '#000000',
+    color: '#FFFFFF',
   },
   verifiedOverlay: {
     ...StyleSheet.absoluteFillObject,

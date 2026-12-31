@@ -1,5 +1,5 @@
 /**
- * SMART MESS - CANONICAL ROLE MANAGEMENT SYSTEM
+ * Saffron - CANONICAL ROLE MANAGEMENT SYSTEM
  * Centralized role definitions, normalization, and permission guards.
  */
 

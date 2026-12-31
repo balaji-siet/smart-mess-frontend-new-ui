@@ -1,5 +1,5 @@
 /**
- * SMART MESS - LOGIN KEYBOARD & FORGET ACCOUNT REGRESSION TEST HARNESS
+ * Saffron - LOGIN KEYBOARD & FORGET ACCOUNT REGRESSION TEST HARNESS
  *
  * Validates:
  * 1. Android KeyboardAvoidingView behavior (undefined on Android, padding on iOS, enabled on iOS only)
@@ -29,7 +29,7 @@ const path = require("path");
 const assert = require("assert");
 
 console.log("================================================================");
-console.log("SMART MESS — LOGIN KEYBOARD & FORGET ACCOUNT REGRESSION SUITE");
+console.log("Saffron — LOGIN KEYBOARD & FORGET ACCOUNT REGRESSION SUITE");
 console.log("================================================================\n");
 
 let passedCount = 0;

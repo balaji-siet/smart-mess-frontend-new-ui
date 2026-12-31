@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 /**
- * Safe, subtle haptic feedback utility for SMART MESS.
+ * Safe, subtle haptic feedback utility for Saffron.
  * Protects against unsupported platforms and errors.
  */
 export const safeHaptics = {

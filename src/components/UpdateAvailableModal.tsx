@@ -179,7 +179,7 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
                 THANKS FOR DOWNLOADING
               </Text>
               <Text style={[styles.thanksBody, { color: bodyColor }]}>
-                Your latest SMART MESS v{latestVersion} update is downloading in your browser. Tap the downloaded APK to install directly over your current app.
+                Your latest Saffron v{latestVersion} update is downloading in your browser. Tap the downloaded APK to install directly over your current app.
               </Text>
               {!forceUpdate && (
                 <TouchableOpacity
@@ -218,7 +218,7 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
                 </View>
                 <View style={styles.versionTextCol}>
                   <Text style={[styles.versionTitle, { color: titleColor }]} numberOfLines={1}>
-                    SMART MESS v{latestVersion}
+                    Saffron v{latestVersion}
                   </Text>
                   <Text style={[styles.versionSub, { color: mutedColor }]} numberOfLines={1}>
                     {subtitleText}
@@ -236,7 +236,7 @@ export const UpdateAvailableModal: React.FC<UpdateAvailableModalProps> = ({
                     onPress={handleUpdateNow}
                     activeOpacity={0.85}
                     accessibilityRole="button"
-                    accessibilityLabel={`Update SMART MESS to version ${latestVersion}`}
+                    accessibilityLabel={`Update Saffron to version ${latestVersion}`}
                   >
                     <LinearGradient
                       colors={['#D94514', '#F26A21']}

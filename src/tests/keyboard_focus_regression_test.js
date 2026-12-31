@@ -2,10 +2,10 @@ const fs = require("fs");
 const assert = require("assert");
 
 console.log("================================================================");
-console.log("SMART MESS — KEYBOARD & LOGIN COMPONENT REGRESSION TEST SUITE");
+console.log("Saffron — KEYBOARD & LOGIN COMPONENT REGRESSION TEST SUITE");
 console.log("================================================================");
 
-const loginScreenPath = "/mnt/shared/Hari/SMART MESS/SMART_MESS_WORKSPACE/frontend/src/screens/LoginScreen.tsx";
+const loginScreenPath = "/mnt/shared/Hari/Saffron/SMART_MESS_WORKSPACE/frontend/src/screens/LoginScreen.tsx";
 const code = fs.readFileSync(loginScreenPath, "utf8");
 
 // Test 1: Platform-specific KeyboardAvoidingView (Never on Android)

@@ -2,7 +2,7 @@ const assert = require('assert');
 const http = require('http');
 
 console.log('============================================================');
-console.log('SMART MESS — QA NETWORK & IDENTITY SAFETY TEST SUITE');
+console.log('Saffron — QA NETWORK & IDENTITY SAFETY TEST SUITE');
 console.log('============================================================');
 
 // Test 1: QA build identity detection

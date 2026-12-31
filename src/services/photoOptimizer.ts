@@ -30,14 +30,16 @@ export interface RawAssetInput {
   base64?: string | null;
 }
 
-const MAX_LONG_EDGE = 1280;
-const JPEG_QUALITY = 0.75;
-const BYPASS_SIZE_THRESHOLD_BYTES = 250 * 1024; // 250 KB
+const MAX_LONG_EDGE = 800;
+const JPEG_QUALITY = 0.55;
+const FALLBACK_JPEG_QUALITY = 0.4;
+const STEP_DOWN_THRESHOLD_BYTES = 100 * 1024; // 100 KB
+const BYPASS_SIZE_THRESHOLD_BYTES = 100 * 1024; // 100 KB
 
 /**
  * Optimizes an image asset in background:
- * - Checks dimensions: resizes long edge to max 1280px maintaining aspect ratio
- * - Compresses with JPEG at 0.75 quality
+ * - Checks dimensions: resizes long edge to max 800px maintaining aspect ratio
+ * - Compresses with JPEG at 0.55 quality (steps down to 0.4 if still > 100 KB)
  * - Generates clean base64 payload
  * - Measures processing duration and compression ratio
  */
@@ -98,16 +100,31 @@ export async function optimizeFeedbackPhoto(
   }
 
   // Perform async manipulation (off the main thread)
-  const result = await manipulateAsync(asset.uri, actions, {
+  let result = await manipulateAsync(asset.uri, actions, {
     compress: JPEG_QUALITY,
     format: SaveFormat.JPEG,
     base64: true,
   });
 
-  const durationMs = Date.now() - startTime;
-  const processedBase64 = result.base64 || '';
+  let processedBase64 = result.base64 || '';
   // Estimate byte size from base64 length: (len * 3) / 4 - padding
-  const processedSizeBytes = Math.round((processedBase64.length * 3) / 4);
+  let processedSizeBytes = Math.round((processedBase64.length * 3) / 4);
+
+  // Step down JPEG quality to 0.4 if still above 100 KB
+  if (processedSizeBytes > STEP_DOWN_THRESHOLD_BYTES) {
+    const stepped = await manipulateAsync(result.uri, [], {
+      compress: FALLBACK_JPEG_QUALITY,
+      format: SaveFormat.JPEG,
+      base64: true,
+    });
+    if (stepped.base64) {
+      result = stepped;
+      processedBase64 = stepped.base64;
+      processedSizeBytes = Math.round((processedBase64.length * 3) / 4);
+    }
+  }
+
+  const durationMs = Date.now() - startTime;
 
   const baselineSize = originalSize > 0 ? originalSize : processedSizeBytes * 4; // realistic camera fallback
   const reductionBytes = Math.max(0, baselineSize - processedSizeBytes);

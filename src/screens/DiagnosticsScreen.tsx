@@ -174,7 +174,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
     diagnostics.databaseName !== "---" &&
     diagnostics.databaseName.toUpperCase() !== "BAVA"
       ? diagnostics.databaseName
-      : "SMART MESS";
+      : "Saffron";
 
   return (
     <GlassBackground style={styles.container}>
@@ -366,7 +366,7 @@ const DiagnosticsScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           </View>
 
-          {/* Row 3: Database Name (SMART MESS badge) */}
+          {/* Row 3: Database Name (Saffron badge) */}
           <View style={[styles.diagSurfaceRow, { borderBottomColor: isDark ? "rgba(255, 255, 255, 0.10)" : "rgba(26, 25, 24, 0.08)" }]}>
             <View style={styles.rowLeft}>
               <Text style={[styles.rowEmoji, { marginRight: 10 }]}>💾</Text>

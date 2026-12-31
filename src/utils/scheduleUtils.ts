@@ -1,5 +1,5 @@
 /**
- * Schedule & Timing Utilities for SMART MESS
+ * Schedule & Timing Utilities for Saffron
  * Formats meal reservation windows and calculates dynamic open/closed status.
  */
 
@@ -49,10 +49,10 @@ export const formatWindowSchedule = (
   const openDate = window?.openDate || window?.open_date;
 
   if (!openTime || !closeTime) {
-    if (mealType === 'breakfast') return 'Opens previous day 6:00 PM – 10:00 PM';
-    if (mealType === 'lunch') return 'Opens same day 10:30 AM – 1:00 PM';
-    if (mealType === 'snacks') return 'Opens same day 1:00 PM – 3:00 PM';
-    if (mealType === 'dinner') return 'Opens same day 5:00 PM – 8:00 PM';
+    if (mealType === 'breakfast') return 'Closes previous day 10:00 PM IST';
+    if (mealType === 'lunch') return 'Closes same day 9:00 AM IST';
+    if (mealType === 'snacks') return 'Closes same day 3:00 PM IST';
+    if (mealType === 'dinner') return 'Closes same day 6:00 PM IST';
     return 'Schedule not set';
   }
 

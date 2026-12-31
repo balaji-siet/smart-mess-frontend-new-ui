@@ -1,10 +1,10 @@
-// SMART MESS — FULL REGRESSION TEST SUITE
+// Saffron — FULL REGRESSION TEST SUITE
 // Verifies: Role Routing, Remember Login, Offline Mode & Storage Isolation
 
 const assert = require('assert');
 
 console.log('============================================================');
-console.log('SMART MESS — OFFLINE-FIRST & SYSTEM REGRESSION TEST HARNESS');
+console.log('Saffron — OFFLINE-FIRST & SYSTEM REGRESSION TEST HARNESS');
 console.log('============================================================');
 
 let passed = 0;

@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 console.log('============================================================');
-console.log('SMART MESS — WAVE 3 SECURE JWT MIGRATION & CAPTURE GUARD TEST');
+console.log('Saffron — WAVE 3 SECURE JWT MIGRATION & CAPTURE GUARD TEST');
 console.log('============================================================');
 
 const storageSrc = fs.readFileSync(path.join(__dirname, '../services/secureCredentialStorage.ts'), 'utf8');

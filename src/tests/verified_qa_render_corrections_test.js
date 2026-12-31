@@ -27,7 +27,7 @@ process.on('uncaughtException', (err) => {
 });
 
 console.log('================================================================');
-console.log('SMART MESS — VERIFIED NETWORK SECURITY & EFFECTIVE URL SUITE');
+console.log('Saffron — VERIFIED NETWORK SECURITY & EFFECTIVE URL SUITE');
 console.log('================================================================');
 
 // 1. Setup Sucrase TypeScript require hooks

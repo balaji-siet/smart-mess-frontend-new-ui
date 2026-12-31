@@ -24,7 +24,7 @@ export const GlassBackground: React.FC<GlassBackgroundProps> = ({ children, styl
               : require('../../assets/warm_ambient_bg.png')
           }
           resizeMode="cover"
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFillObject, { width: '100%', height: '100%' }]}
         />
       </View>
       {children}

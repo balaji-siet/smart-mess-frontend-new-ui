@@ -40,7 +40,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
             <View style={styles.iconCircle}>
               <Text style={styles.iconText}>🛡️</Text>
             </View>
-            <Text style={styles.appTitle}>SMART MESS Active Protection</Text>
+            <Text style={styles.appTitle}>Saffron Active Protection</Text>
             <Text style={styles.appSubtitle}>
               An unexpected display issue was safely contained. Your session and data remain secure.
             </Text>

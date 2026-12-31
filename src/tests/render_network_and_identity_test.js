@@ -2,7 +2,7 @@ const assert = require('assert');
 const https = require('https');
 
 console.log('============================================================');
-console.log('SMART MESS — RENDER BACKEND & IDENTITY VALIDATION SUITE');
+console.log('Saffron — RENDER BACKEND & IDENTITY VALIDATION SUITE');
 console.log('============================================================');
 
 const CANONICAL_RENDER_API_URL = 'https://bava-backend.onrender.com/api';

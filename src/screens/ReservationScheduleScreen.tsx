@@ -248,7 +248,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
     if (isOffline) {
       Alert.alert(
         "Action Blocked Offline",
-        "This action requires connection to the SMART MESS server."
+        "This action requires connection to the Saffron server."
       );
       return;
     }
@@ -283,7 +283,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
     if (isOffline) {
       Alert.alert(
         "Action Blocked Offline",
-        "This action requires connection to the SMART MESS server."
+        "This action requires connection to the Saffron server."
       );
       return;
     }
@@ -307,7 +307,7 @@ const ReservationScheduleScreen: React.FC<Props> = ({ navigation }) => {
     if (isOffline) {
       Alert.alert(
         "Action Blocked Offline",
-        "This action requires connection to the SMART MESS server."
+        "This action requires connection to the Saffron server."
       );
       return;
     }

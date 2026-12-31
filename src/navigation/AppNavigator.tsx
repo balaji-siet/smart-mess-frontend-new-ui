@@ -51,7 +51,7 @@ const AppNavigator = () => {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#E8531E" />
-        <Text style={styles.loadingText}>Loading SMART MESS...</Text>
+        <Text style={styles.loadingText}>Loading Saffron...</Text>
       </View>
     );
   }

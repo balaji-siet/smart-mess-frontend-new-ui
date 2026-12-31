@@ -1,5 +1,5 @@
 /**
- * SMART MESS - Frontend Snacks Reservation Regression Test Suite
+ * Saffron - Frontend Snacks Reservation Regression Test Suite
  * 
  * Verifies:
  * 1. calculateDailyTotal with 4 meal parameters (Breakfast, Lunch, Snacks, Dinner)
@@ -56,7 +56,7 @@ function assert(condition, testName) {
 
 function runFrontendSnacksTests() {
   console.log('============================================================');
-  console.log('SMART MESS — FRONTEND SNACKS RESERVATION REGRESSION SUITE');
+  console.log('Saffron — FRONTEND SNACKS RESERVATION REGRESSION SUITE');
   console.log('============================================================\n');
 
   // -------------------------------------------------------------
@@ -139,7 +139,7 @@ function runFrontendSnacksTests() {
 
   // Default fallback when timing not set
   const fallbackSnacks = formatWindowSchedule(null, '2026-11-04', 'snacks');
-  assert(fallbackSnacks === 'Opens same day 1:00 PM – 3:00 PM', `Fallback for snacks: "${fallbackSnacks}"`);
+  assert(fallbackSnacks === 'Closes same day 3:00 PM IST', `Fallback for snacks: "${fallbackSnacks}"`);
 
   // 12-hour converter
   assert(formatTime12Hour('13:00') === '1:00 PM', 'formatTime12Hour 13:00 is 1:00 PM');

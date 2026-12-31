@@ -104,7 +104,7 @@ function createFingerprintFlow({ store, biometricResult = true, backendLogin, bi
 
 async function runFingerprintRegression() {
   console.log('============================================================');
-  console.log('SMART MESS — FINGERPRINT AUTHENTICATION REGRESSION SUITE');
+  console.log('Saffron — FINGERPRINT AUTHENTICATION REGRESSION SUITE');
   console.log('============================================================\n');
 
   let passed = 0;

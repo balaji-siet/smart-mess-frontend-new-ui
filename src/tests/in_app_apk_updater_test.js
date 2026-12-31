@@ -5,7 +5,7 @@ const assert = require('assert');
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
 console.log('============================================================');
-console.log('SMART MESS — IN-APP APK UPDATER UNIT TEST SUITE');
+console.log('Saffron — IN-APP APK UPDATER UNIT TEST SUITE');
 console.log('============================================================');
 
 const serviceSrc = read('services/appUpdateService.ts');

@@ -5,7 +5,7 @@ const assert = require('assert');
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
 console.log('============================================================');
-console.log('SMART MESS — SUPERVISOR CUTOFF & SERVER CONFIG ROLE TEST');
+console.log('Saffron — SUPERVISOR CUTOFF & SERVER CONFIG ROLE TEST');
 console.log('============================================================');
 
 const loginSrc = read('screens/LoginScreen.tsx');

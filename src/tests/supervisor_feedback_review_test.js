@@ -11,7 +11,7 @@ if (!module.paths.includes(frontendNodeModules)) {
 const sucrase = require("sucrase");
 
 console.log("============================================================");
-console.log("SMART MESS — SUPERVISOR FEEDBACK & PHOTO REVIEW TEST SUITE");
+console.log("Saffron — SUPERVISOR FEEDBACK & PHOTO REVIEW TEST SUITE");
 console.log("============================================================");
 
 // Compile and load actual production TypeScript helper exports

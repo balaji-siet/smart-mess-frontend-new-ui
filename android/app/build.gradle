@@ -124,8 +124,8 @@ android {
         applicationId 'com.shakthimess.smartmessv9'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 600
-        versionName "9.0.0"
+        versionCode 601
+        versionName "9.1.1"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }

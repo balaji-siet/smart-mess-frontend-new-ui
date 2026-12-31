@@ -395,11 +395,39 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
+  const [resetOtpVerified, setResetOtpVerified] = useState(false);
+  const [verifyingResetOtp, setVerifyingResetOtp] = useState(false);
+
+  const handleVerifyResetOtpSubmit = async () => {
+    const cleanId = recoveryRoll.trim();
+    const cleanOtp = resetOtp.trim();
+    if (!cleanId || cleanOtp.length !== 6) {
+      Alert.alert("Validation Error", "Enter your Roll Number/Email and the 6-digit verification code.");
+      return;
+    }
+    if (verifyingResetOtp) return;
+    setVerifyingResetOtp(true);
+    try {
+      await axios.post(`${apiUrl}/auth/verify-reset-otp`, {
+        identifier: cleanId,
+        otp: cleanOtp,
+      });
+      setResetOtpVerified(true);
+      safeHaptics.notificationSuccess();
+    } catch (err: any) {
+      setResetOtpVerified(false);
+      const errMsg = err?.response?.data?.error || "Invalid or expired verification code.";
+      Alert.alert("Verification Failed", errMsg);
+    } finally {
+      setVerifyingResetOtp(false);
+    }
+  };
+
   const handleResetPasswordSubmit = async () => {
     const cleanId = recoveryRoll.trim();
     const cleanOtp = resetOtp.trim();
-    if (!cleanId || cleanOtp.length !== 6 || !newResetPassword) {
-      Alert.alert("Validation Error", "Enter your Roll Number/Email, 6-digit OTP, and new password.");
+    if (!cleanId || cleanOtp.length !== 6 || !/(?=.*[A-Za-z])(?=.*\d).{8,}/.test(newResetPassword)) {
+      Alert.alert("Validation Error", "Password must be at least 8 characters and include both letters and numbers.");
       return;
     }
     if (resettingPassword) return;
@@ -412,6 +440,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
       });
       Alert.alert("Password Reset", res.data?.message || "Password reset successfully. Please sign in.");
       setShowResetOtp(false);
+      setResetOtpVerified(false);
       setResetOtp("");
       setNewResetPassword("");
       setResetConfirmation(null);
@@ -450,14 +479,14 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.headerTitleWrap}>
               {isForgotPassword ? (
                 <View>
-                  <Text style={[styles.headerEyebrow, { color: colors.textSecondary }]}>SMART MESS</Text>
+                  <Text style={[styles.headerEyebrow, { color: colors.textSecondary }]}>Saffron</Text>
                   <Text style={[styles.headerTitle, { color: colors.textPrimary }]} accessibilityRole="header">
                     Reset Password
                   </Text>
                 </View>
               ) : (
                 <Text style={[styles.headerTitle, { color: colors.textPrimary }]} accessibilityRole="header">
-                  SMART MESS
+                  Saffron
                 </Text>
               )}
             </View>
@@ -532,44 +561,70 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   <OtpFusionInput
                     length={6}
                     value={resetOtp}
-                    onChange={setResetOtp}
-                    verified={resetOtp.length === 6}
+                    onChange={(val) => {
+                      setResetOtp(val);
+                      if (resetOtpVerified) setResetOtpVerified(false);
+                    }}
+                    verified={resetOtpVerified}
+                    showCode={showResetOtp}
                     accessibilityLabel="Reset verification code"
                   />
-                  <Text style={[styles.label, { color: colors.textMuted, marginTop: 12 }]}>NEW PASSWORD</Text>
-                  <TextInput
-                    style={{
-                      borderWidth: 1,
-                      borderRadius: 12,
-                      paddingHorizontal: 14,
-                      paddingVertical: 12,
-                      color: colors.textPrimary,
-                      borderColor: "rgba(242, 106, 33, 0.35)",
-                    }}
-                    secureTextEntry
-                    value={newResetPassword}
-                    onChangeText={setNewResetPassword}
-                    placeholder="At least 8 chars (letters + numbers)"
-                    placeholderTextColor={colors.textMuted}
-                    autoCapitalize="none"
-                  />
-                  <GoldButton
-                    title={resettingPassword ? "Resetting..." : "Confirm Password Reset"}
-                    onPress={handleResetPasswordSubmit}
-                    variant="primary"
-                    style={[styles.ctaPillBtn, { marginTop: 12 }]}
-                    accessibilityLabel="Confirm password reset"
-                  />
+                  {!resetOtpVerified ? (
+                    <GoldButton
+                      title={verifyingResetOtp ? "Verifying..." : "Verify Code"}
+                      onPress={handleVerifyResetOtpSubmit}
+                      variant="primary"
+                      style={[styles.ctaPillBtn, { marginTop: 12, alignItems: "center", justifyContent: "center" }]}
+                      textStyle={{ textAlign: "center", width: "100%" }}
+                      accessibilityLabel="Verify reset code"
+                    />
+                  ) : (
+                    <>
+                      <Text style={[styles.label, { color: colors.textMuted, marginTop: 12 }]}>NEW PASSWORD</Text>
+                      <TextInput
+                        style={{
+                          borderWidth: 1,
+                          borderRadius: 12,
+                          paddingHorizontal: 14,
+                          paddingVertical: 12,
+                          backgroundColor: "#F26A21",
+                          color: "#000000",
+                          borderColor: "rgba(242, 106, 33, 0.9)",
+                        }}
+                        secureTextEntry
+                        value={newResetPassword}
+                        onChangeText={setNewResetPassword}
+                        placeholder="At least 8 chars (letters + numbers)"
+                        placeholderTextColor="rgba(0, 0, 0, 0.65)"
+                        autoCapitalize="none"
+                      />
+                      {newResetPassword.length > 0 && !/(?=.*[A-Za-z])(?=.*\d).{8,}/.test(newResetPassword) && (
+                        <Text style={{ color: "#D94514", fontSize: 12, marginTop: 4 }}>
+                          Use at least 8 characters with letters and numbers.
+                        </Text>
+                      )}
+                      <GoldButton
+                        title={resettingPassword ? "Resetting..." : "Confirm Reset"}
+                        onPress={handleResetPasswordSubmit}
+                        variant="primary"
+                        style={[styles.ctaPillBtn, { marginTop: 12, alignItems: "center", justifyContent: "center" }]}
+                        textStyle={{ textAlign: "center", width: "100%" }}
+                        accessibilityLabel="Confirm password reset"
+                      />
+                    </>
+                  )}
                 </View>
               )}
 
-              <GoldButton
-                title="Send Reset Link  →"
-                onPress={handleForgotPasswordSubmit}
-                variant="primary"
-                style={styles.ctaPillBtn}
-                accessibilityLabel="Send password reset link"
-              />
+              {!showResetOtp && (
+                <GoldButton
+                  title="Send Reset Link  →"
+                  onPress={handleForgotPasswordSubmit}
+                  variant="primary"
+                  style={styles.ctaPillBtn}
+                  accessibilityLabel="Send password reset link"
+                />
+              )}
 
               <TouchableOpacity
                 style={styles.otpToggleBtn}
@@ -862,7 +917,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
               >
                 <View style={styles.toggleRowLeft}>
                   <Text style={styles.toggleRowIcon}>🛡️</Text>
-                  <Text style={[styles.rememberToggleLabel, { color: colors.textPrimary }]}>Remember this account securely</Text>
+                  <Text style={[styles.rememberToggleLabel, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>Remember this account securely</Text>
                 </View>
                 <View style={[styles.pillSwitchTrack, !isDark && { backgroundColor: "rgba(26, 25, 24, 0.16)" }, rememberAccount && styles.pillSwitchTrackActive]}>
                   <View style={[styles.pillSwitchThumb, rememberAccount && styles.pillSwitchThumbActive]} />
@@ -960,6 +1015,18 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <GlassBackground style={styles.container}>
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: insets.top,
+          zIndex: 20,
+          backgroundColor: isDark ? "rgba(16, 14, 13, 0.72)" : "rgba(255, 245, 238, 0.78)",
+        }}
+      />
       {Platform.OS === "ios" ? (
         <KeyboardAvoidingView
           behavior="padding"

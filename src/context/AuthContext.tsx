@@ -236,6 +236,63 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     const resetSessionOnLaunch = async () => {
       try {
+        if (
+          typeof __DEV__ !== 'undefined' &&
+          __DEV__ &&
+          Platform.OS === 'web' &&
+          typeof window !== 'undefined' &&
+          (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+        ) {
+          const previewParam = new URLSearchParams(window.location.search).get('preview');
+          const path = window.location.pathname.toLowerCase();
+          const supervisorPaths = [
+            '/supervisor-dashboard',
+            '/menu-management',
+            '/feedback-review',
+            '/reservation-schedule',
+            '/nfc-attendance',
+            '/non-attending',
+            '/attendance-reports',
+            '/waste-analytics',
+            '/student-management',
+          ];
+          const studentPaths = ['/home', '/reservation', '/attendance', '/leaderboard', '/complaints'];
+          const previewRole =
+            previewParam === 'student' || previewParam === 'supervisor'
+              ? previewParam
+              : supervisorPaths.some((p) => path.startsWith(p))
+              ? 'supervisor'
+              : studentPaths.some((p) => path.startsWith(p))
+              ? 'student'
+              : null;
+          if (previewRole === 'student' || previewRole === 'supervisor') {
+            setToken('dev-preview-token');
+            setUser(
+              previewRole === 'supervisor'
+                ? {
+                    id: 'preview-sup-1',
+                    name: 'Preview Supervisor',
+                    email: 'supervisor@smartmess.dev',
+                    role: 'supervisor',
+                    roll_number: 'SUP-001',
+                    department: 'MESS',
+                    points: 0,
+                  }
+                : {
+                    id: 'preview-stu-1',
+                    name: 'Preview Student',
+                    email: 'student@smartmess.dev',
+                    role: 'student',
+                    roll_number: '25CY001',
+                    department: 'CSE',
+                    points: 120,
+                  }
+            );
+            setIsLoading(false);
+            return;
+          }
+        }
+
         delete axios.defaults.headers.common['Authorization'];
         setToken(null);
         setUser(null);

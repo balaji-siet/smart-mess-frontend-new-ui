@@ -848,24 +848,32 @@ const ReservationScreen: React.FC = () => {
 
       {/* Top Header */}
       <View style={styles.topBar}>
-        <View style={styles.topTitleCol}>
-          <Text style={[styles.topBarTitle, { color: accentInk }]} accessibilityRole="header">Meal Reservation</Text>
+        <TouchableOpacity
+          style={[styles.backBtn, { minWidth: 48, minHeight: 48 }, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
+          onPress={() => navigation.goBack()}
+          activeOpacity={0.7}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Text style={[styles.backIcon, { color: accentInk }]}>‹</Text>
+        </TouchableOpacity>
+
+        <View style={[styles.topTitleCol, { marginLeft: 12 }]}>
+          <Text
+            style={[styles.topBarTitle, { color: accentInk }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            accessibilityRole="header"
+          >
+            Meal Reservation
+          </Text>
         </View>
 
         <View style={styles.topRightActions}>
           <View style={styles.messBadge}>
-            <Text style={[styles.messBadgeText, !isDark && { color: "#D94514" }]}>SMART MESS</Text>
+            <Text style={[styles.messBadgeText, !isDark && { color: "#D94514" }]}>Saffron</Text>
           </View>
-          <TouchableOpacity
-            style={[styles.backBtn, isDark && { backgroundColor: "rgba(16, 14, 13, 0.72)", borderColor: "rgba(255, 255, 255, 0.14)" }]}
-            onPress={() => navigation.goBack()}
-            activeOpacity={0.7}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Text style={[styles.backIcon, { color: accentInk }]}>‹</Text>
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -923,22 +931,30 @@ const ReservationScreen: React.FC = () => {
           {renderMealItem(
             "breakfast",
             "Breakfast",
-            formatWindowSchedule(windowDetails.breakfast, targetDate, "breakfast")
+            windowDetails.breakfast?.closeTime || windowDetails.breakfast?.close_time
+              ? `Closes previous day ${windowDetails.breakfast?.closeTime === "22:00" || windowDetails.breakfast?.close_time === "22:00" ? "10:00 PM" : formatWindowSchedule(windowDetails.breakfast, targetDate, "breakfast")} IST`
+              : formatWindowSchedule(windowDetails.breakfast, targetDate, "breakfast")
           )}
           {renderMealItem(
             "lunch",
             "Lunch",
-            formatWindowSchedule(windowDetails.lunch, targetDate, "lunch")
+            windowDetails.lunch?.closeTime || windowDetails.lunch?.close_time
+              ? `Closes same day ${windowDetails.lunch?.closeTime === "09:00" || windowDetails.lunch?.close_time === "09:00" ? "9:00 AM" : formatWindowSchedule(windowDetails.lunch, targetDate, "lunch")} IST`
+              : formatWindowSchedule(windowDetails.lunch, targetDate, "lunch")
           )}
           {renderMealItem(
             "snacks",
             "Snacks",
-            formatWindowSchedule(windowDetails.snacks, targetDate, "snacks")
+            windowDetails.snacks?.closeTime || windowDetails.snacks?.close_time
+              ? `Closes same day ${windowDetails.snacks?.closeTime === "15:00" || windowDetails.snacks?.close_time === "15:00" ? "3:00 PM" : formatWindowSchedule(windowDetails.snacks, targetDate, "snacks")} IST`
+              : formatWindowSchedule(windowDetails.snacks, targetDate, "snacks")
           )}
           {renderMealItem(
             "dinner",
             "Dinner",
-            formatWindowSchedule(windowDetails.dinner, targetDate, "dinner")
+            windowDetails.dinner?.closeTime || windowDetails.dinner?.close_time
+              ? `Closes same day ${windowDetails.dinner?.closeTime === "18:00" || windowDetails.dinner?.close_time === "18:00" ? "6:00 PM" : formatWindowSchedule(windowDetails.dinner, targetDate, "dinner")} IST`
+              : formatWindowSchedule(windowDetails.dinner, targetDate, "dinner")
           )}
         </View>
       )}

@@ -1,5 +1,5 @@
 /**
- * SMART MESS OFFLINE SYNC ENGINE TEST HARNESS
+ * Saffron OFFLINE SYNC ENGINE TEST HARNESS
  * 
  * Tests:
  * A. Queue reservation -> backend reachable -> SYNCED
@@ -36,7 +36,7 @@ export interface TestResult {
 
 export const runOfflineSyncTests = async (): Promise<{ results: TestResult[]; summary: string }> => {
   const results: TestResult[] = [];
-  console.log('=== STARTING SMART MESS OFFLINE SYNC ENGINE TESTS ===\n');
+  console.log('=== STARTING Saffron OFFLINE SYNC ENGINE TESTS ===\n');
 
   try {
     // 0. Initialize Database and clean test state

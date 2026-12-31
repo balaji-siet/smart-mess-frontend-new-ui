@@ -1,5 +1,5 @@
 /**
- * SRI SHAKTHI SMART MESS - APPLICATION VARIANT CONFIGURATION
+ * Saffron - APPLICATION VARIANT CONFIGURATION
  * 
  * Provides synchronous fallback constants for runtime package identity.
  * For the QA build, applicationId is com.shakthimess.smartmessv9.qa.

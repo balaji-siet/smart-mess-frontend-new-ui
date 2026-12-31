@@ -1,5 +1,5 @@
 /**
- * SMART MESS — PHASE 1 BUG RECTIFICATION & BEHAVIORAL VERIFICATION TEST SUITE
+ * Saffron — PHASE 1 BUG RECTIFICATION & BEHAVIORAL VERIFICATION TEST SUITE
  *
  * Verifies the three targeted Phase 1 final corrections:
  * 1. Reservation count accuracy (valid zero vs missing/invalid counts, stale async drop, tab deduplication, cached stale state)
@@ -13,7 +13,7 @@ const path = require('path');
 const sucrase = require('sucrase');
 
 console.log('============================================================');
-console.log('SMART MESS — PHASE 1 FINAL CORRECTIONS REGRESSION SUITE');
+console.log('Saffron — PHASE 1 FINAL CORRECTIONS REGRESSION SUITE');
 console.log('============================================================\n');
 
 let totalTests = 0;

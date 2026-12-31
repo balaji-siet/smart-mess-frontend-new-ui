@@ -2,7 +2,7 @@ const fs = require('fs');
 const assert = require('assert');
 
 console.log('================================================================');
-console.log('SMART MESS — GLASSMORPHISM & THREE SEPARATE MEAL CARDS REGRESSION SUITE');
+console.log('Saffron — GLASSMORPHISM & THREE SEPARATE MEAL CARDS REGRESSION SUITE');
 console.log('================================================================');
 
 // 1. Verify LoginScreen.tsx Outer Glass Cards

@@ -171,7 +171,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
       const count = parseMealCount(payload?.reservedCount) ?? 0;
       setNotificationCount(prev => prev + 1);
       Alert.alert(
-        `SMART MESS · ${meal} Cutoff Closed`,
+        `Saffron · ${meal} Cutoff Closed`,
         `${date}${cutoffTime ? ` (${cutoffTime} IST)` : ""}\nReserved students: ${count}`
       );
     };
@@ -478,7 +478,7 @@ const SupervisorDashboardScreen: React.FC<Props> = ({ navigation }) => {
     if (isOffline) {
       Alert.alert(
         "Action Blocked Offline",
-        "This action requires connection to the SMART MESS server."
+        "This action requires connection to the Saffron server."
       );
       return;
     }
